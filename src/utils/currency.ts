@@ -1,0 +1,337 @@
+import { StoreSettings } from '../types/pharmacy';
+
+export interface CurrencyDefinition {
+  code: string;
+  symbol: string;
+  nativeSymbol: string;
+  name: string;
+  nameUrdu: string;
+  country: string;
+  countryFlag: string;
+  defaultPosition: 'prefix' | 'suffix';
+  defaultDecimals: number;
+}
+
+export const SUPPORTED_CURRENCIES: CurrencyDefinition[] = [
+  {
+    code: 'PKR',
+    symbol: 'Rs.',
+    nativeSymbol: '₨',
+    name: 'Pakistani Rupee',
+    nameUrdu: 'پاکستانی روپیہ',
+    country: 'Pakistan',
+    countryFlag: '🇵🇰',
+    defaultPosition: 'prefix',
+    defaultDecimals: 0,
+  },
+  {
+    code: 'USD',
+    symbol: '$',
+    nativeSymbol: '$',
+    name: 'US Dollar',
+    nameUrdu: 'امریکی ڈالر',
+    country: 'United States',
+    countryFlag: '🇺🇸',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'AED',
+    symbol: 'AED',
+    nativeSymbol: 'د.إ',
+    name: 'UAE Dirham',
+    nameUrdu: 'اماراتی درہم',
+    country: 'United Arab Emirates',
+    countryFlag: '🇦🇪',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'SAR',
+    symbol: 'SAR',
+    nativeSymbol: 'ر.س',
+    name: 'Saudi Riyal',
+    nameUrdu: 'سعودی ریال',
+    country: 'Saudi Arabia',
+    countryFlag: '🇸🇦',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'QAR',
+    symbol: 'QAR',
+    nativeSymbol: 'ر.ق',
+    name: 'Qatari Riyal',
+    nameUrdu: 'قطری ریال',
+    country: 'Qatar',
+    countryFlag: '🇶🇦',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'OMR',
+    symbol: 'OMR',
+    nativeSymbol: 'ر.ع',
+    name: 'Omani Rial',
+    nameUrdu: 'عمانی ریال',
+    country: 'Oman',
+    countryFlag: '🇴🇲',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'KWD',
+    symbol: 'KWD',
+    nativeSymbol: 'د.ك',
+    name: 'Kuwaiti Dinar',
+    nameUrdu: 'کویتی دینار',
+    country: 'Kuwait',
+    countryFlag: '🇰🇼',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'BHD',
+    symbol: 'BHD',
+    nativeSymbol: 'د.ب',
+    name: 'Bahraini Dinar',
+    nameUrdu: 'بحرینی دینار',
+    country: 'Bahrain',
+    countryFlag: '🇧🇭',
+    defaultPosition: 'suffix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'EUR',
+    symbol: '€',
+    nativeSymbol: '€',
+    name: 'Euro',
+    nameUrdu: 'یورو',
+    country: 'European Union',
+    countryFlag: '🇪🇺',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'GBP',
+    symbol: '£',
+    nativeSymbol: '£',
+    name: 'British Pound',
+    nameUrdu: 'برطانوی پاؤنڈ',
+    country: 'United Kingdom',
+    countryFlag: '🇬🇧',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'CAD',
+    symbol: 'CA$',
+    nativeSymbol: '$',
+    name: 'Canadian Dollar',
+    nameUrdu: 'کینیڈین ڈالر',
+    country: 'Canada',
+    countryFlag: '🇨🇦',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'AUD',
+    symbol: 'AU$',
+    nativeSymbol: '$',
+    name: 'Australian Dollar',
+    nameUrdu: 'آسٹریلین ڈالر',
+    country: 'Australia',
+    countryFlag: '🇦🇺',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'TRY',
+    symbol: '₺',
+    nativeSymbol: '₺',
+    name: 'Turkish Lira',
+    nameUrdu: 'ترکش لیرا',
+    country: 'Turkey',
+    countryFlag: '🇹🇷',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'INR',
+    symbol: '₹',
+    nativeSymbol: '₹',
+    name: 'Indian Rupee',
+    nameUrdu: 'بھارتی روپیہ',
+    country: 'India',
+    countryFlag: '🇮🇳',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'AFN',
+    symbol: 'AFN',
+    nativeSymbol: '؋',
+    name: 'Afghan Afghani',
+    nameUrdu: 'افغان افغانی',
+    country: 'Afghanistan',
+    countryFlag: '🇦🇫',
+    defaultPosition: 'suffix',
+    defaultDecimals: 0,
+  },
+  {
+    code: 'BDT',
+    symbol: '৳',
+    nativeSymbol: '৳',
+    name: 'Bangladeshi Taka',
+    nameUrdu: 'بنگلہ دیشی ٹکہ',
+    country: 'Bangladesh',
+    countryFlag: '🇧🇩',
+    defaultPosition: 'prefix',
+    defaultDecimals: 0,
+  },
+  {
+    code: 'MYR',
+    symbol: 'RM',
+    nativeSymbol: 'RM',
+    name: 'Malaysian Ringgit',
+    nameUrdu: 'ملائیشین رنگٹ',
+    country: 'Malaysia',
+    countryFlag: '🇲🇾',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  },
+  {
+    code: 'CUSTOM',
+    symbol: 'Custom',
+    nativeSymbol: 'Custom',
+    name: 'Custom Currency',
+    nameUrdu: 'اپنی مرضی کی کرنسی',
+    country: 'Other / International',
+    countryFlag: '🌐',
+    defaultPosition: 'prefix',
+    defaultDecimals: 2,
+  }
+];
+
+export interface CountryPreset {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  flag: string;
+  currencyCode: string;
+  currencySymbol: string;
+  currencyPosition: 'prefix' | 'suffix';
+  currencyDecimalPlaces: number;
+  taxEnabled: boolean;
+  taxName: string;
+  taxRate: number;
+  dateFormat: string;
+}
+
+export const COUNTRY_PRESETS: CountryPreset[] = [
+  {
+    id: 'PK',
+    name: 'Pakistan',
+    nameUrdu: 'پاکستان',
+    flag: '🇵🇰',
+    currencyCode: 'PKR',
+    currencySymbol: 'Rs.',
+    currencyPosition: 'prefix',
+    currencyDecimalPlaces: 0,
+    taxEnabled: false,
+    taxName: 'GST',
+    taxRate: 0,
+    dateFormat: 'DD/MM/YYYY',
+  },
+  {
+    id: 'AE',
+    name: 'UAE',
+    nameUrdu: 'متحدہ عرب امارات',
+    flag: '🇦🇪',
+    currencyCode: 'AED',
+    currencySymbol: 'AED',
+    currencyPosition: 'suffix',
+    currencyDecimalPlaces: 2,
+    taxEnabled: true,
+    taxName: 'VAT',
+    taxRate: 5,
+    dateFormat: 'DD/MM/YYYY',
+  },
+  {
+    id: 'SA',
+    name: 'Saudi Arabia',
+    nameUrdu: 'سعودی عرب',
+    flag: '🇸🇦',
+    currencyCode: 'SAR',
+    currencySymbol: 'SAR',
+    currencyPosition: 'suffix',
+    currencyDecimalPlaces: 2,
+    taxEnabled: true,
+    taxName: 'VAT',
+    taxRate: 15,
+    dateFormat: 'DD/MM/YYYY',
+  },
+  {
+    id: 'US',
+    name: 'USA',
+    nameUrdu: 'امریکہ',
+    flag: '🇺🇸',
+    currencyCode: 'USD',
+    currencySymbol: '$',
+    currencyPosition: 'prefix',
+    currencyDecimalPlaces: 2,
+    taxEnabled: false,
+    taxName: 'Sales Tax',
+    taxRate: 0,
+    dateFormat: 'MM/DD/YYYY',
+  },
+  {
+    id: 'GB',
+    name: 'UK',
+    nameUrdu: 'برطانیہ',
+    flag: '🇬🇧',
+    currencyCode: 'GBP',
+    currencySymbol: '£',
+    currencyPosition: 'prefix',
+    currencyDecimalPlaces: 2,
+    taxEnabled: true,
+    taxName: 'VAT',
+    taxRate: 20,
+    dateFormat: 'DD/MM/YYYY',
+  }
+];
+
+export const getCurrencySymbol = (settings?: Partial<StoreSettings>): string => {
+  return settings?.currencySymbol || 'Rs.';
+};
+
+export const getCurrencyCode = (settings?: Partial<StoreSettings>): string => {
+  return settings?.currencyCode || 'PKR';
+};
+
+/**
+ * Enterprise multi-currency formatter for Pharmigo Cloud ERP.
+ * Dynamically handles prefix/suffix position, decimal precision, and grouping.
+ */
+export const formatCurrency = (
+  amount: number | null | undefined,
+  settings?: Partial<StoreSettings>
+): string => {
+  if (amount === null || amount === undefined || isNaN(amount)) {
+    amount = 0;
+  }
+
+  const symbol = settings?.currencySymbol ?? 'Rs.';
+  const position = settings?.currencyPosition ?? (['AED', 'SAR', 'QAR', 'OMR', 'KWD', 'BHD', 'AFN'].includes(symbol) ? 'suffix' : 'prefix');
+  const decimals = typeof settings?.currencyDecimalPlaces === 'number' ? settings.currencyDecimalPlaces : 2;
+
+  const numStr = Number(amount).toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+
+  if (position === 'suffix') {
+    return `${numStr} ${symbol}`;
+  }
+  return `${symbol} ${numStr}`;
+};

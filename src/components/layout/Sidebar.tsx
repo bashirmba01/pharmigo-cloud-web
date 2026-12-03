@@ -1,0 +1,279 @@
+import React from 'react';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import { useAuth } from '../../context/AuthContext.tsx';
+import { useCart } from '../../context/CartContext.tsx';
+import { db } from '../../services/db.ts';
+import { 
+  LayoutDashboard, Building2, ShoppingCart, PackagePlus, RotateCcw, 
+  History, Boxes, Users, Truck, Tag, ShieldAlert, 
+  Receipt, UserCheck, Wallet, BarChart3, Settings, 
+  LogOut, AlertTriangle, X 
+} from 'lucide-react';
+import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { subscriptionService } from '../../services/subscriptionService.ts';
+
+export type NavTab = 
+  | 'dashboard' | 'partners' | 'pos' | 'purchase' | 'returns' 
+  | 'sales' | 'inventory' | 'customers' | 'suppliers' 
+  | 'pricing' | 'narcotics' | 'expenses' | 'staff' 
+  | 'payroll' | 'reports' | 'settings';
+
+interface SidebarProps {
+  currentTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+  expiringSoonCount: number;
+  lowStockCount: number;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  currentTab,
+  onSelectTab,
+  expiringSoonCount,
+  lowStockCount,
+  isMobileOpen,
+  onCloseMobile
+}) => {
+  const { t, isRTL } = useLanguage();
+  const { user, logout } = useAuth();
+  const { heldCarts } = useCart();
+  const agencies = db.getAgencies();
+  const [settings, setSettings] = React.useState(() => db.getSettings());
+
+  React.useEffect(() => {
+    const handleUpdate = () => setSettings(db.getSettings());
+    window.addEventListener('pharmigo_settings_updated', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+      window.removeEventListener('pharmigo_settings_updated', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
+  }, []);
+
+  const brandStyles = getBrandStyles(settings);
+
+  const isPartnerAllowed = subscriptionService.isPartnerAllowed();
+
+  const navGroups = [
+    {
+      title: t('sec_overview'),
+      items: [
+        { id: 'dashboard' as NavTab, label: t('nav_dashboard'), icon: LayoutDashboard },
+        { 
+          id: 'partners' as NavTab, 
+          label: t('nav_partners'), 
+          icon: Building2, 
+          badge: `${agencies.length}`, 
+          badgeColor: 'bg-emerald-500 text-slate-950 font-black' 
+        }
+      ]
+    },
+    {
+      title: t('sec_operations'),
+      items: [
+        { id: 'pos' as NavTab, label: t('nav_pos'), icon: ShoppingCart, badge: heldCarts.length > 0 ? `${heldCarts.length}` : undefined, badgeColor: 'bg-amber-500 text-slate-950 font-black' },
+        { id: 'purchase' as NavTab, label: t('nav_purchase'), icon: PackagePlus },
+        { id: 'returns' as NavTab, label: t('nav_returns'), icon: RotateCcw }
+      ]
+    },
+    {
+      title: t('sec_records'),
+      items: [
+        { id: 'sales' as NavTab, label: t('nav_sales'), icon: History },
+        { id: 'inventory' as NavTab, label: t('nav_inventory'), icon: Boxes, badge: lowStockCount > 0 ? `${lowStockCount}` : undefined, badgeColor: 'bg-rose-500 text-white font-black' },
+        { id: 'customers' as NavTab, label: t('nav_customers'), icon: Users },
+        { id: 'suppliers' as NavTab, label: t('nav_suppliers'), icon: Truck },
+        { id: 'pricing' as NavTab, label: t('nav_pricing'), icon: Tag },
+        { id: 'narcotics' as NavTab, label: t('nav_narcotics'), icon: ShieldAlert, badge: 'DRAP', badgeColor: 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30' }
+      ]
+    },
+    {
+      title: t('sec_finance'),
+      items: [
+        { id: 'expenses' as NavTab, label: t('nav_expenses'), icon: Receipt },
+        { id: 'staff' as NavTab, label: t('nav_staff'), icon: UserCheck },
+        { id: 'payroll' as NavTab, label: t('nav_payroll'), icon: Wallet },
+        { id: 'reports' as NavTab, label: t('nav_reports'), icon: BarChart3, badge: expiringSoonCount > 0 ? `${expiringSoonCount}` : undefined, badgeColor: 'bg-amber-500 text-slate-950 font-black' }
+      ]
+    },
+    {
+      title: t('sec_system'),
+      items: [
+        { id: 'settings' as NavTab, label: t('nav_settings'), icon: Settings }
+      ]
+    }
+  ];
+
+  const renderNavContent = (isDrawer = false) => (
+    <>
+      {/* Navigation List with Safe Spacing to avoid Urdu Tab Overlap */}
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6 custom-scrollbar">
+        {navGroups.map((group, gIdx) => (
+          <div key={gIdx} className="space-y-1.5">
+            <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 font-mono mb-1 flex items-center gap-1.5">
+              <span className="w-1 h-1 rounded-full bg-emerald-500/70 shadow-[0_0_6px_#10b981]" />
+              <span>{group.title}</span>
+            </div>
+            <div className="space-y-1.5">
+              {group.items.map(item => {
+                const isActive = currentTab === item.id;
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      onSelectTab(item.id);
+                      if (isDrawer && onCloseMobile) {
+                        onCloseMobile();
+                      }
+                    }}
+                    className={`sidebar-tab-item w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold leading-normal group relative cursor-pointer ${
+                      isActive
+                        ? 'sidebar-tab-active font-extrabold text-white bg-emerald-600 dark:bg-emerald-600 border border-emerald-500 shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700/80 border border-transparent'
+                    }`}
+                  >
+                    {isActive && <div className="sidebar-indicator-bar" />}
+                    
+                    <div className="flex items-center gap-3 min-w-0 ps-1">
+                      <Icon className={`w-4 h-4 flex-shrink-0 transition-all duration-200 group-hover:scale-110 ${
+                        isActive 
+                          ? 'text-white' 
+                          : 'text-slate-400 dark:text-slate-400 group-hover:text-emerald-500 dark:group-hover:text-emerald-400'
+                      }`} />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 ms-2 flex-shrink-0">
+                      {isActive && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                      )}
+                      {item.badge && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shadow-sm ${item.badgeColor || 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Expiry Early Warning Mini Card in Sidebar */}
+      {expiringSoonCount > 0 && (
+        <div 
+          className="mx-3 mb-3 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/15 transition-all shadow-sm"
+          onClick={() => {
+            onSelectTab('reports');
+            if (isDrawer && onCloseMobile) onCloseMobile();
+          }}
+        >
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 animate-bounce text-amber-500" />
+          <div className="text-[11px] font-medium leading-snug">
+            <span className="font-bold">{expiringSoonCount} Batches</span> expiring within 90 days.
+          </div>
+        </div>
+      )}
+
+      {/* Footer Profile & Explicit Logout */}
+      <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/40">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-xs font-black text-slate-950 shadow">
+              PH
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.fullName}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">{user.role}</p>
+            </div>
+          </div>
+          <button
+            onClick={logout}
+            title={isRTL ? "لاگ آؤٹ" : "Logout"}
+            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* MBA Software Hub Branding Watermark */}
+        <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[9.5px] text-slate-400 dark:text-slate-500 font-mono">
+          <span className="flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-emerald-500">⚡</span>
+            <span>MBA Software Hub</span>
+          </span>
+          <a
+            href="https://mbasofthub.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold transition-colors cursor-pointer"
+          >
+            mbasofthub.com
+          </a>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Sidebar (hidden on mobile, visible on md and above) */}
+      <aside className="hidden md:flex w-64 lg:w-72 flex-shrink-0 flex-col h-full min-h-0 border-e border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/60 backdrop-blur-xl select-none transition-colors">
+        {renderNavContent(false)}
+      </aside>
+
+      {/* Mobile Slide-Out Drawer (visible only when isMobileOpen is true on mobile) */}
+      {isMobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+            onClick={onCloseMobile}
+          />
+
+          {/* Drawer Content */}
+          <aside className="relative z-50 w-72 max-w-[85vw] flex flex-col h-full bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 shadow-2xl animate-in slide-in-from-start duration-200 select-none">
+            {/* Drawer Header */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
+              <div className="flex items-center gap-2">
+                <div 
+                  className={`w-8 h-8 rounded-xl text-white font-black text-base flex items-center justify-center shadow-md transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
+                  style={brandStyles.crossInlineStyle}
+                >
+                  ✚
+                </div>
+                <div>
+                  <span 
+                    className={`font-extrabold text-sm block transition-all ${brandStyles.titleGradientClass || 'text-slate-900 dark:text-white'}`}
+                    style={brandStyles.titleInlineStyle}
+                  >
+                    {brandStyles.brandName}
+                  </span>
+                  <span 
+                    className="text-[10px] block font-semibold leading-none mt-0.5"
+                    style={brandStyles.accentTextInlineStyle}
+                  >
+                    {brandStyles.subtitle || 'Navigation Menu'}
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={onCloseMobile}
+                className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer transition-colors"
+                title={isRTL ? "مینو بند کریں" : "Close Menu"}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {renderNavContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+};

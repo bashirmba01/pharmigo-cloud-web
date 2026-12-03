@@ -1,0 +1,396 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { CartItem, Customer, MedicineBatch, Product, UnitDispenseType, HoldCart, WALK_IN_CUSTOMER } from '../types/pharmacy.ts';
+import { db } from '../services/db.ts';
+import { sound } from '../services/soundService.ts';
+
+interface CartContextType {
+  items: CartItem[];
+  customer: Customer;
+  setCustomer: (cust: Customer) => void;
+  doctorName: string;
+  setDoctorName: (doc: string) => void;
+  doctorPhone: string;
+  setDoctorPhone: (phone: string) => void;
+  patientCnic: string;
+  setPatientCnic: (cnic: string) => void;
+  discountPercent: number;
+  setDiscountPercent: (disc: number) => void;
+  manualDiscountRs: number;
+  setManualDiscountRs: (disc: number) => void;
+  privacyMode: boolean;
+  togglePrivacyMode: () => void;
+  
+  // Cart Actions
+  addToCart: (product: Product, chosenBatch?: MedicineBatch, unit?: UnitDispenseType, qty?: number) => { success: boolean; error?: string; batchId?: string };
+  removeFromCart: (batchId: string) => void;
+  updateQuantity: (batchId: string, qty: number) => void;
+  updateBonusQuantity: (batchId: string, bonusQty: number) => void;
+  updateCartItem: (batchId: string, updates: { quantity?: number; bonusQty?: number; unitPrice?: number; discountPercent?: number; tp?: number; tpPercent?: number }) => void;
+  changeUnitType: (batchId: string, unit: UnitDispenseType) => void;
+  clearCart: () => void;
+  
+  // Multi-Basket Hold & Resume
+  heldCarts: HoldCart[];
+  holdCurrentCart: (note?: string) => void;
+  resumeHeldCart: (cartId: string) => void;
+  deleteHeldCart: (cartId: string) => void;
+
+  // Calculated totals
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  isNarcoticPresent: boolean;
+  totalItemsCount: number;
+}
+
+const CartContext = createContext<CartContextType | undefined>(undefined);
+
+export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [customers] = useState<Customer[]>(() => db.getCustomers());
+  const [customer, setCustomer] = useState<Customer>(() => {
+    const list = db.getCustomers();
+    const found = list.find(c => c.id === 'c1');
+    return found || WALK_IN_CUSTOMER;
+  });
+
+  const [doctorName, setDoctorName] = useState<string>('');
+  const [doctorPhone, setDoctorPhone] = useState<string>('');
+  const [patientCnic, setPatientCnic] = useState<string>('');
+  const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [manualDiscountRs, setManualDiscountRs] = useState<number>(0);
+  const [heldCarts, setHeldCarts] = useState<HoldCart[]>(() => db.getHeldCarts());
+  const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
+    return localStorage.getItem('pharmigo_privacy_mode') === 'true';
+  });
+
+  const togglePrivacyMode = () => {
+    setPrivacyMode(prev => {
+      const next = !prev;
+      localStorage.setItem('pharmigo_privacy_mode', String(next));
+      return next;
+    });
+  };
+
+  // Unit price calculation helper
+  const calculateUnitPrice = (productPrice: number, packSize: number, unit: UnitDispenseType): number => {
+    if (unit === 'pack') return productPrice;
+    if (unit === 'strip') {
+      const stripsPerPack = Math.max(1, Math.round(packSize / 10));
+      return Math.round((productPrice / stripsPerPack) * 100) / 100;
+    }
+    // single tablet / unit
+    return Math.round((productPrice / Math.max(1, packSize)) * 100) / 100;
+  };
+
+  const addToCart = (
+    product: Product,
+    chosenBatch?: MedicineBatch,
+    unit: UnitDispenseType = 'pack',
+    qty: number = 1
+  ): { success: boolean; error?: string; batchId?: string } => {
+    const settings = db.getSettings();
+    let batch = chosenBatch;
+    if (!batch) {
+      // Find batches with positive stock first
+      const fefoBatches = db.getFefoBatchesForProduct(product.id).filter(b => b.stockQty > 0);
+      if (fefoBatches.length > 0) {
+        batch = fefoBatches[0];
+      } else {
+        const allBatchesForProduct = db.getBatches().filter(b => b.productId === product.id);
+        const positiveBatch = allBatchesForProduct.find(b => b.stockQty > 0);
+        if (positiveBatch) {
+          batch = positiveBatch;
+        } else if (settings.allowNegativeStock) {
+          // Negative stock is explicitly enabled in settings
+          batch = allBatchesForProduct[0] || {
+            id: `b_zero_${product.id}_${Date.now()}`,
+            productId: product.id,
+            productName: product.name,
+            batchNo: 'DEF-01',
+            mfgDate: new Date().toISOString().split('T')[0],
+            expiryDate: new Date(Date.now() + 730 * 24 * 3600 * 1000).toISOString().split('T')[0],
+            tp: product.tp || Math.round(product.salePrice * 0.85 * 100) / 100,
+            mrp: product.mrp || product.salePrice,
+            salePrice: product.salePrice,
+            stockQty: 0,
+            freeBonusQty: 0,
+            supplierId: 's1',
+            supplierName: 'Primary Pharma Distributor'
+          };
+        } else {
+          // Out of stock
+          sound.playErrorAlert();
+          return { 
+            success: false, 
+            error: `"${product.name}" Out of Stock (اسٹاک ختم) ہے! برائے مہربانی پہلے پرچیز انوائس یا انوینٹری بیچ شامل کریں۔` 
+          };
+        }
+      }
+    }
+
+    // Check if expired
+    const today = new Date().toISOString().split('T')[0];
+    if (batch.expiryDate < today) {
+      const validBatches = db.getBatches().filter(b => b.productId === product.id && b.expiryDate >= today && b.stockQty > 0);
+      if (validBatches.length > 0) {
+        batch = validBatches[0];
+      }
+    }
+
+    // Check stock limit
+    const existing = items.find(i => i.batchId === batch!.id && i.unitType === unit);
+    const currentQtyInCart = existing ? existing.quantity : 0;
+    if (!settings.allowNegativeStock && (batch.stockQty <= 0 || currentQtyInCart + qty > batch.stockQty) && unit === 'pack') {
+      sound.playErrorAlert();
+      return { success: false, error: `"${product.name}" (Batch ${batch.batchNo}) کا دستیاب اسٹاک صرف ${batch.stockQty} پیکس ہے!` };
+    }
+
+    const unitPrice = calculateUnitPrice(product.salePrice, product.packSize, unit);
+
+    setItems(prev => {
+      const idx = prev.findIndex(i => i.batchId === batch!.id && i.unitType === unit);
+      if (idx >= 0) {
+        const updated = [...prev];
+        const newQty = updated[idx].quantity + qty;
+        updated[idx] = {
+          ...updated[idx],
+          quantity: newQty,
+          lineTotal: Math.round(newQty * updated[idx].unitPrice * 100) / 100
+        };
+        return updated;
+      } else {
+        const newItem: CartItem = {
+          id: 'cart_' + Date.now() + Math.random().toString(36).substring(2, 5),
+          productId: product.id,
+          batchId: batch!.id,
+          batchNo: batch!.batchNo,
+          productName: product.name,
+          salt: product.salt,
+          packSize: product.packSize,
+          unitType: unit,
+          quantity: qty,
+          bonusQty: 0,
+          unitPrice: product.tp || Math.round(product.salePrice * 0.85 * 100) / 100,
+          tp: (batch && batch.tp) ? batch.tp : (product.tp || Math.round(product.salePrice * 0.85 * 100) / 100),
+          tpPercent: product.mrp && product.tp ? Math.round(((product.mrp - product.tp) / product.mrp) * 100 * 10) / 10 : 15,
+          purchaseRate: (batch && (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp)) ? (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp) : (product.tp || Math.round(product.salePrice * 0.85 * 100) / 100),
+          mrp: product.mrp || product.salePrice,
+          discountPercent: customer.customDiscountPercent || 0,
+          lineTotal: Math.round(qty * ((product.tp || Math.round(product.salePrice * 0.85 * 100) / 100) * (1 - (customer.customDiscountPercent || 0) / 100)) * 100) / 100,
+          isNarcotic: product.isNarcotic,
+          category: product.category,
+          image: product.image,
+          availableStock: batch!.stockQty,
+          expiryDate: batch!.expiryDate,
+          rackLocation: product.rackLocation || 'Shelf 1'
+        };
+        return [...prev, newItem];
+      }
+    });
+
+    sound.playScanBeep();
+    return { success: true, batchId: batch!.id };
+  };
+
+  const removeFromCart = (batchId: string) => {
+    setItems(prev => prev.filter(i => i.batchId !== batchId));
+    sound.playSoftBeep();
+  };
+
+  const updateQuantity = (batchId: string, qty: number) => {
+    if (qty <= 0) {
+      removeFromCart(batchId);
+      return;
+    }
+    setItems(prev => prev.map(item => {
+      if (item.batchId === batchId) {
+        return {
+          ...item,
+          quantity: qty,
+          lineTotal: Math.round(qty * item.unitPrice * 100) / 100
+        };
+      }
+      return item;
+    }));
+  };
+
+  const updateBonusQuantity = (batchId: string, bonusQty: number) => {
+    setItems(prev => prev.map(item => {
+      if (item.batchId === batchId) {
+        return {
+          ...item,
+          bonusQty: Math.max(0, bonusQty)
+        };
+      }
+      return item;
+    }));
+  };
+
+  const updateCartItem = (
+    batchId: string,
+    updates: {
+      quantity?: number;
+      bonusQty?: number;
+      unitPrice?: number;
+      discountPercent?: number;
+      tp?: number;
+      tpPercent?: number;
+    }
+  ) => {
+    setItems(prev => prev.map(item => {
+      if (item.batchId === batchId) {
+        const qty = updates.quantity !== undefined ? updates.quantity : item.quantity;
+        const bonusQty = updates.bonusQty !== undefined ? Math.max(0, updates.bonusQty) : (item.bonusQty || 0);
+        const mrp = item.mrp || item.unitPrice || 1;
+        
+        let tpVal = item.tp !== undefined ? item.tp : item.unitPrice;
+        let tpPct = item.tpPercent !== undefined ? item.tpPercent : (mrp > 0 ? Math.round(((mrp - tpVal) / mrp) * 100 * 10) / 10 : 15);
+
+        if (updates.tpPercent !== undefined) {
+          tpPct = updates.tpPercent;
+          tpVal = Math.round(mrp * (1 - tpPct / 100) * 100) / 100;
+        } else if (updates.tp !== undefined) {
+          tpVal = updates.tp;
+          tpPct = mrp > 0 ? Math.round(((mrp - tpVal) / mrp) * 100 * 10) / 10 : 15;
+        } else if (updates.unitPrice !== undefined) {
+          tpVal = updates.unitPrice;
+          tpPct = mrp > 0 ? Math.round(((mrp - tpVal) / mrp) * 100 * 10) / 10 : 15;
+        }
+
+        const disc = updates.discountPercent !== undefined ? updates.discountPercent : (item.discountPercent || 0);
+        const discountedUnitPrice = tpVal * (1 - disc / 100);
+        const lineTotal = Math.round(qty * discountedUnitPrice * 100) / 100;
+
+        return {
+          ...item,
+          quantity: qty,
+          bonusQty,
+          unitPrice: tpVal,
+          discountPercent: disc,
+          tp: tpVal,
+          tpPercent: tpPct,
+          lineTotal
+        };
+      }
+      return item;
+    }));
+  };
+
+  const changeUnitType = (batchId: string, unit: UnitDispenseType) => {
+    setItems(prev => prev.map(item => {
+      if (item.batchId === batchId) {
+        const product = db.getProducts().find(p => p.id === item.productId);
+        const newPrice = product ? calculateUnitPrice(product.salePrice, product.packSize, unit) : item.unitPrice;
+        return {
+          ...item,
+          unitType: unit,
+          unitPrice: newPrice,
+          lineTotal: Math.round(item.quantity * newPrice * 100) / 100
+        };
+      }
+      return item;
+    }));
+  };
+
+  const clearCart = () => {
+    setItems([]);
+    setCustomer(WALK_IN_CUSTOMER);
+    setDoctorName('');
+    setDoctorPhone('');
+    setPatientCnic('');
+    setDiscountPercent(0);
+    setManualDiscountRs(0);
+  };
+
+  // Hold current cart basket
+  const holdCurrentCart = (note?: string) => {
+    if (items.length === 0) return;
+    const newHeld: HoldCart = {
+      id: 'held_' + Date.now(),
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      items: [...items],
+      subtotal,
+      totalAmount,
+      heldAt: new Date().toISOString(),
+      note: note || `Held by ${customer.name}`
+    };
+    db.saveHeldCart(newHeld);
+    setHeldCarts(db.getHeldCarts());
+    clearCart();
+    sound.playSoftBeep();
+  };
+
+  // Resume held cart
+  const resumeHeldCart = (cartId: string) => {
+    const held = heldCarts.find(c => c.id === cartId);
+    if (!held) return;
+    // If active cart has items, hold it first
+    if (items.length > 0) {
+      holdCurrentCart('Auto-held for resumption');
+    }
+    setItems(held.items);
+    db.removeHeldCart(cartId);
+    setHeldCarts(db.getHeldCarts());
+    sound.playSuccessChime();
+  };
+
+  const deleteHeldCart = (cartId: string) => {
+    db.removeHeldCart(cartId);
+    setHeldCarts(db.getHeldCarts());
+    sound.playSoftBeep();
+  };
+
+  // Totals
+  const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const percentageDiscount = (subtotal * discountPercent) / 100;
+  const discountAmount = Math.min(subtotal, percentageDiscount + manualDiscountRs);
+  const totalAmount = Math.max(0, subtotal - discountAmount);
+  const isNarcoticPresent = items.some(i => i.isNarcotic);
+  const totalItemsCount = items.reduce((sum, i) => sum + i.quantity, 0);
+
+  return (
+    <CartContext.Provider value={{
+      items,
+      customer,
+      setCustomer,
+      doctorName,
+      setDoctorName,
+      doctorPhone,
+      setDoctorPhone,
+      patientCnic,
+      setPatientCnic,
+      discountPercent,
+      setDiscountPercent,
+      manualDiscountRs,
+      setManualDiscountRs,
+      privacyMode,
+      togglePrivacyMode,
+      addToCart,
+      removeFromCart,
+      updateQuantity,
+      updateBonusQuantity,
+      updateCartItem,
+      changeUnitType,
+      clearCart,
+      heldCarts,
+      holdCurrentCart,
+      resumeHeldCart,
+      deleteHeldCart,
+      subtotal,
+      discountAmount,
+      totalAmount,
+      isNarcoticPresent,
+      totalItemsCount
+    }}>
+      {children}
+    </CartContext.Provider>
+  );
+};
+
+export const useCart = () => {
+  const context = useContext(CartContext);
+  if (!context) throw new Error('useCart must be used within CartProvider');
+  return context;
+};

@@ -1,0 +1,35 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+dist-ssr/
+release/
+*.zip
+*.exe
+*.tsbuildinfo
+*.local
+__pycache__/
+*.pyc
+
+# Logs & OS files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+.DS_Store
+
+# Cloudflare Wrangler & Local Test/License/Data
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.test_profile_modal/
+.pharmigo_shared_license.json
+data/
+*.db
+*.sqlite*
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
