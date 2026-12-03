@@ -291,23 +291,31 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
     const lower = text.toLowerCase();
     const romanUrduKeywords = [
       'kaise', 'kese', 'kesy', 'kase', 'kisy', 'karo', 'karna', 'karen', 'kya', 'kia', 'kaya', 'kiya',
-      'hai', 'hain', 'he', 'hin', 'mein', 'main', 'mai', 'me', 'ko', 'se', 'batao', 'bata', 'bataiye',
+      'hai', 'hain', 'he', 'hin', 'ho', 'horha', 'raha', 'rahi', 'mein', 'main', 'mai', 'me', 'ko', 'se', 'batao', 'bata', 'bataiye',
       'samjhao', 'sale', 'sales', 'bill', 'pos', 'dawa', 'dawae', 'medicine', 'expiry', 'batch',
       'stock', 'kitna', 'kitni', 'kitnay', 'shukriya', 'rate', 'tp', 'mrp', 'narcotic', 'khata',
-      'supplier', 'customer', 'kardo', 'kar do', 'kr do', 'kro', 'hata', 'nikal', 'daal', 'dalo',
+      'supplier', 'customer', 'kardo', 'kar do', 'kr do', 'kro', 'kr', 'khud', 'skty', 'sakte', 'hata', 'nikal', 'daal', 'dalo',
       'bhai', 'aj', 'aaj', 'kal', 'wala', 'wali', 'parchi', 'chalan', 'munafa', 'nuqsan', 'badal', 'tadad',
       'tedad', 'maal', 'qeemat', 'keemat', 'tariqa', 'tareeqa', 'lay', 'le', 'lein', 'lo', 'liye', 'leye',
-      'chez', 'cheez', 'chiz', 'software', 'pharmacy', 'pharmigo', 'kholein', 'kholo', 'khabar', 'khabrain'
+      'chez', 'cheez', 'chiz', 'software', 'pharmacy', 'pharmigo', 'kholein', 'kholo', 'khol', 'khabar', 'khabrain',
+      'ap', 'aap', 'koi', 'ye', 'yeh', 'wo', 'abi', 'abhi', 'tak', 'nai', 'nahi', 'han', 'haan', 'ji', 'deshbord', 'tarikh', 'waqt'
     ];
-    const words = lower.split(/[\s,.\-!?:;]+/);
+    const words = lower.split(/[\s,.\-!?:;]+/).filter(Boolean);
     const matches = words.filter((w) => romanUrduKeywords.includes(w)).length;
     if (
       matches >= 1 ||
-      /kardo|krdo|kese|kesy|kaise|batao|kitna|kitnay|hoga|khatam|daal|bhai|hata|nikal|kya|kia|kaya|mai|mein|leye|liye/i.test(
+      /kardo|krdo|kese|kesy|kaise|batao|kitna|kitnay|hoga|khatam|daal|bhai|hata|nikal|kya|kia|kaya|mai|mein|leye|liye|khud|skty|horha|kholo|abhi|nahi/i.test(
         lower
       )
     ) {
       return 'roman_urdu';
+    }
+    if (words.length <= 4) {
+      const recentUser = [...messages].reverse().filter((m) => m.role === 'user').slice(0, 3);
+      for (const rm of recentUser) {
+        if (rm.detectedLang === 'roman') return 'roman_urdu';
+        if (rm.detectedLang === 'ur') return 'ur_script';
+      }
     }
     return isUrduBase ? 'ur_script' : 'en';
   };
@@ -945,6 +953,43 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
       };
     }
 
+    // 0C-1. INSTANT LIVE CLOCK / DATE QUERY
+    if (/(?:what\s+time|current\s+time|time\s+kya|kya\s+time|kitna\s+baja|kitne\s+baje|aaj\s+kya\s+date|today'?s?\s+date|tarikh|تاریخ|وقت|کتنے بجے)/i.test(q)) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+      const dateStr = now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      return {
+        detectedLang,
+        text: isRoman ? `🕒 Abhi waqt **${timeStr}** hai aur aaj **${dateStr}** hai.` : respondInUrdu ? `🕒 اس وقت **${timeStr}** بجے ہیں اور آج **${dateStr}** ہے۔` : `🕒 Current time is **${timeStr}** on **${dateStr}**.`,
+        speechText: isRoman ? `Abhi ${timeStr} ho rahe hain.` : respondInUrdu ? `اس وقت ${timeStr} بجے ہیں۔` : `The current time is ${timeStr}.`,
+      };
+    }
+
+    // 0C-2. INSTANT DIRECT NAVIGATION ("setting kholo", "pos open kro", "inventory open karo")
+    if (!/kaise|kese|how to|tariqa|tareeqa|طریقہ|کیسے|guide/i.test(q) && /(?:\bopen\b|\bkholo\b|\bkhol\b|\bkholna\b|\bdikhao\b|\ble\s*jao\b|\bgo\s*to\b|کھولو|کھولیں)/i.test(q) && !/(?:\badd\b|\bdelete\b|\bremove\b|\bedit\b|\bupdate\b|\bshamil\b)/i.test(q)) {
+      const pharmNav: { match: RegExp; tab: NavTab; label: string }[] = [
+        { match: /setting|سیٹنگ/i, tab: 'settings', label: 'Settings' },
+        { match: /pos|bill|کاؤنٹر/i, tab: 'pos', label: 'POS Billing' },
+        { match: /inventory|stock|medicine|dawa|ادویات|اسٹاک/i, tab: 'inventory', label: 'Inventory' },
+        { match: /expiry|ایکسپائری/i, tab: 'reports', label: 'Expiry Alerts' },
+        { match: /supplier|سپلائر/i, tab: 'suppliers', label: 'Suppliers' },
+        { match: /customer|گاہک/i, tab: 'customers', label: 'Customers' },
+        { match: /narcotic|نارکوٹک/i, tab: 'narcotics', label: 'Narcotic Register' },
+        { match: /report|رپورٹ/i, tab: 'reports', label: 'Reports' },
+        { match: /dashboard|deshbord|ڈیش بورڈ/i, tab: 'dashboard', label: 'Dashboard' },
+      ];
+      const hit = pharmNav.find((n) => n.match.test(q));
+      if (hit && onNavigateTab) {
+        onNavigateTab(hit.tab);
+        return {
+          detectedLang,
+          text: isRoman ? `🚀 **${hit.label}** screen open kar di gayi hai!` : respondInUrdu ? `🚀 **${hit.label}** اسکرین کھول دی گئی ہے!` : `🚀 Opened **${hit.label}** for you!`,
+          isAgentAction: true,
+          actions: [{ label: hit.label, tab: hit.tab }],
+        };
+      }
+    }
+
     // 0D-1. HOW-TO: Add Medicine to Inventory / انوینٹری میں دوا شامل کرنے کا طریقہ
     const isAddMedicineHowTo =
       (q.includes('inventory') || q.includes('medicine') || q.includes('medican') || q.includes('dawa') || q.includes('dawai') || q.includes('product') || q.includes('item') || q.includes('انوینٹری') || q.includes('دوا')) &&
@@ -1372,15 +1417,54 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
       });
       if (cloudRes && cloudRes.reply) {
         if (cloudRes.mood) setAiMood(cloudRes.mood);
+        let replyText = cloudRes.reply;
+        let executedCloudAction = false;
+        let actionButtons: { label: string; tab: NavTab }[] | undefined = localData.actions;
+        const act = cloudRes.action;
+
+        if (act && typeof act === 'object' && act.type) {
+          if (act.type === 'navigate' && act.tab && onNavigateTab) {
+            onNavigateTab(String(act.tab) as NavTab);
+            executedCloudAction = true;
+            actionButtons = [{ label: `🚀 Open ${String(act.tab)}`, tab: String(act.tab) as NavTab }];
+          } else if (act.type === 'add_medicine' && act.name) {
+            const mrp = Number(String(act.price || '0').replace(/[^0-9.]/g, '')) || 50;
+            db.saveProduct({
+              id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: String(act.name).trim(),
+              salt: String(act.salt || 'Standard Formulation'),
+              company: String(act.company || 'Standard'),
+              category: String(act.category || 'Tablets'),
+              packSize: 20,
+              packSizeUnit: 'Tablets',
+              salePrice: mrp,
+              mrp,
+              tp: Math.round(mrp * 0.85 * 100) / 100,
+              sku: `896${Math.floor(1000000000 + Math.random() * 9000000000)}`,
+              brand: String(act.company || 'Standard'),
+              rackLocation: 'Shelf A-1',
+              isNarcotic: false,
+              minStockAlert: 10,
+              isActive: true,
+            });
+            window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products', count: 1 } }));
+            setRefreshKey((k) => k + 1);
+            executedCloudAction = true;
+            replyText = `${replyText}\n\n✅ **Catalog Updated:** **${String(act.name).trim()}** saved with 0 stock (record Purchase Invoice to add stock).`;
+            actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+          }
+        }
+
         const cloudDetected: 'ur' | 'en' | 'roman' =
-          /[\u0600-\u06FF]/.test(cloudRes.reply) ? 'ur' : cloudRes.languageMode === 'roman_urdu' || detectQueryLang(cloudRes.reply) === 'roman_urdu' ? 'roman' : 'en';
+          /[\u0600-\u06FF]/.test(replyText) ? 'ur' : cloudRes.languageMode === 'roman_urdu' || detectQueryLang(replyText) === 'roman_urdu' ? 'roman' : 'en';
         finalResponse = {
           detectedLang: cloudDetected,
-          text: cloudRes.reply,
+          text: replyText,
           speechText: cloudRes.speechText,
           emotionHint: cloudRes.emotionHint,
           mood: cloudRes.mood,
-          actions: localData.actions,
+          isAgentAction: executedCloudAction,
+          actions: actionButtons,
         };
       }
     }
