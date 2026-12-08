@@ -23,7 +23,17 @@ interface PortalTarget {
 
 export const LoginScreen: React.FC = () => {
   const { login, resetAdminPassword } = useAuth();
-  const { t, language, setLanguage } = useLanguage();
+  const { language, setLanguage } = useLanguage();
+  const isEn = language === 'en';
+  const isUr = language === 'ur';
+  const isPs = language === 'ps';
+  const isAr = language === 'ar';
+  function tr(enText: string, urText: string, psText?: string, arText?: string): string;
+  function tr(enText: React.ReactNode, urText: React.ReactNode, psText?: React.ReactNode, arText?: React.ReactNode): React.ReactNode;
+  function tr(enText: React.ReactNode, urText: React.ReactNode, psText?: React.ReactNode, arText?: React.ReactNode) {
+    return isUr ? urText : isPs ? (psText || urText) : isAr ? (arText || urText) : enText;
+  }
+  const fontCls = isEn ? '' : 'font-urdu';
   const { isDark, setTheme } = useTheme();
   const [showMobileModal, setShowMobileModal] = useState(false);
   const [settings, setSettings] = useState(() => db.getSettings());
@@ -50,7 +60,13 @@ export const LoginScreen: React.FC = () => {
     const saas = subscriptionService.getSaasCache();
     if (saas && saas.licenseKey && !saas.isTrial && !saas.isLocked) {
       setRecoveryBusy(false);
-      setRecoveryMsg({ ok: false, text: 'Please enter your Portal Cloud License Key (MBA-SAAS-PHM-...) to reset Admin password.' });
+      setRecoveryMsg({
+        ok: false,
+        text: tr(
+          'Please enter your Portal Cloud License Key (MBA-SAAS-PHM-...) to reset Admin password.',
+          'ایڈمن پاس ورڈ ری سیٹ کرنے کے لیے اپنا کلاؤڈ لائسنس کی (MBA-SAAS-PHM-...) درج کریں۔'
+        )
+      });
       return;
     }
     const norm = val.replace(/[\s-]/g, '').toLowerCase();
@@ -60,9 +76,21 @@ export const LoginScreen: React.FC = () => {
     setRecoveryBusy(false);
     if (matched) {
       setRecoveryVerified(true);
-      setRecoveryMsg({ ok: true, text: 'Registered store contact verified! Set a new Admin password below.' });
+      setRecoveryMsg({
+        ok: true,
+        text: tr(
+          'Registered store contact verified! Set a new Admin password below.',
+          'رجسٹرڈ اسٹور فون یا ای میل تصدیق ہو گئی! اب نیا ایڈمن پاس ورڈ سیٹ کریں۔'
+        )
+      });
     } else {
-      setRecoveryMsg({ ok: false, text: 'Invalid Cloud Key or Store Phone/Email. Contact MBA SoftHub support if needed.' });
+      setRecoveryMsg({
+        ok: false,
+        text: tr(
+          'Invalid Cloud Key or Store Phone/Email. Contact MBA SoftHub support if needed.',
+          'غلط لائسنس کی یا رجسٹرڈ فون/ای میل۔ مدد کے لیے MBA SoftHub سپورٹ سے رابطہ کریں۔'
+        )
+      });
     }
   };
 
@@ -101,10 +129,10 @@ export const LoginScreen: React.FC = () => {
         {
           id: 'hq',
           type: 'hq',
-          name: 'Central Super Admin & Headquarters',
-          city: 'Central HQ (Quetta & Nationwide)',
-          partnerName: 'Executive Directorate',
-          shortLabel: '🏛️ Central HQ'
+          name: tr('Central Super Admin & Headquarters', 'مرکزی ہیڈ آفس و سپر ایڈمن'),
+          city: tr('Central HQ (Headquarters)', 'مرکزی ہیڈ آفس'),
+          partnerName: tr('Executive Directorate', 'ایگزیکٹو ڈائریکٹوریٹ'),
+          shortLabel: tr('🏛️ Central HQ', '🏛️ مرکزی ہیڈ آفس')
         },
         ...agencies.map(ag => ({
           id: ag.id,
@@ -120,10 +148,10 @@ export const LoginScreen: React.FC = () => {
         {
           id: 'hq',
           type: 'hq',
-          name: 'Main Pharmacy Store Admin',
-          city: settings.address || 'Quetta',
-          partnerName: 'Store Administrator',
-          shortLabel: '🏪 Store Admin'
+          name: tr('Main Pharmacy Store Admin', 'مرکزی فارمیسی اسٹور ایڈمن'),
+          city: settings.address || tr('Headquarters', 'مرکزی برانچ'),
+          partnerName: tr('Store Administrator', 'اسٹور ایڈمنسٹریٹر'),
+          shortLabel: tr('🏪 Store Admin', '🏪 اسٹور ایڈمن')
         }
       ];
 
@@ -149,7 +177,7 @@ export const LoginScreen: React.FC = () => {
     setTimeout(() => {
       const res = login(username.trim(), password.trim(), selectedPortalId);
       if (!res.success) {
-        setError(res.error || 'Invalid User ID or Password / غلط صارف نام یا پاس ورڈ');
+        setError(res.error || tr('Invalid User ID or Password', 'غلط صارف نام یا پاس ورڈ'));
         setIsLoading(false);
       }
     }, 200);
@@ -173,7 +201,7 @@ export const LoginScreen: React.FC = () => {
             {/* Brand Pill */}
             <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-white/10 border border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-blue-100">
               <span>✦</span>
-              <span>SMART PHARMACY ERP</span>
+              <span className={fontCls}>{tr('SMART PHARMACY ERP', 'اسمارٹ فارمیسی ای آر پی')}</span>
               <span>✦</span>
             </div>
 
@@ -217,8 +245,8 @@ export const LoginScreen: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-t from-[#061533]/80 via-transparent to-transparent pointer-events-none" />
           </div>
 
-          <div className="text-center text-[10px] sm:text-[11px] text-blue-200/90 font-medium tracking-wide mt-2 sm:mt-0">
-            Multi-Branch Enterprise • Autonomous Franchises & POS Terminals
+          <div className={`text-center text-[10px] sm:text-[11px] text-blue-200/90 font-medium tracking-wide mt-2 sm:mt-0 ${fontCls}`}>
+            {tr('Multi-Branch Enterprise • Autonomous Franchises & POS Terminals', 'ملٹی برانچ انٹرپرائز • خودکار فرنچائز اور پی او ایس کاؤنٹرز')}
           </div>
         </div>
 
@@ -230,10 +258,10 @@ export const LoginScreen: React.FC = () => {
               type="button"
               onClick={() => setTheme(isDark ? 'light' : 'dark')}
               className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-              title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+              title={isDark ? tr('Switch to Light Theme', 'روشن تھیم آن کریں') : tr('Switch to Dark Theme', 'تاریک تھیم آن کریں')}
             >
               {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-sky-400" />}
-              <span>{isDark ? 'Light' : 'Dark'}</span>
+              <span>{isDark ? tr('Light', 'روشن') : tr('Dark', 'تاریک')}</span>
             </button>
 
             <div className="flex items-center gap-1.5">
@@ -241,34 +269,55 @@ export const LoginScreen: React.FC = () => {
                 type="button"
                 onClick={() => setShowMobileModal(true)}
                 className="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                title="Mobile Portal QR Code & Wi-Fi Address (موبائل پورٹل کیو آر کوڈ)"
+                title={tr('Mobile Portal QR Code & Wi-Fi Address', 'موبائل پورٹل کیو آر کوڈ اور وائی فائی ایڈریس')}
               >
                 <Smartphone className="w-3.5 h-3.5 text-indigo-300" />
-                <span className="hidden sm:inline">Mobile Portal</span>
+                <span className={`hidden sm:inline ${fontCls}`}>{tr('Mobile Portal', 'موبائل پورٹل')}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
+                onClick={() => setLanguage(isEn ? 'ur' : 'en')}
                 className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                title="Change Language"
+                title={tr('Change Language', 'زبان تبدیل کریں')}
               >
                 <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="font-mono uppercase">{language === 'en' ? 'اردو' : 'English'}</span>
+                <span className="font-mono uppercase">{isEn ? 'اردو' : 'English'}</span>
               </button>
             </div>
           </div>
 
           <div>
+            {(() => {
+              const qp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+              const customShop = qp?.get('shop');
+              const isTrialLink = qp?.get('trial') === '1' || Boolean(customShop);
+              if (!isTrialLink) return null;
+              return (
+                <div dir={isEn ? 'ltr' : 'rtl'} className="mb-3.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-lime-400/15 to-emerald-400/15 border border-lime-400/35 text-xs flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className={`text-[10px] font-black uppercase tracking-wider text-lime-300 ${fontCls}`}>
+                      ⚡ {tr('1-Month Personalized Trial Workspace', '1 ماہ کا ذاتی ٹرائل ورک اسپیس')}
+                    </div>
+                    <div className="font-bold text-white truncate">
+                      {customShop || settings.businessName || tr('Pharmacy Portal', 'فارمیسی پورٹل')}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-lime-400 text-slate-950 font-black text-[10px] shrink-0">
+                    {tr('30D ACTIVE', '30 دن فعال')}
+                  </span>
+                </div>
+              );
+            })()}
             {/* Top Security Icon & Title */}
             <div className="text-center space-y-1 mb-4">
               <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-xl text-emerald-400 mb-2 shadow-md shadow-emerald-500/15">
                 <KeyRound className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <div className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
-                Authorized Personnel Only
+              <div className={`inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-400 uppercase tracking-wider ${fontCls}`}>
+                {tr('Authorized Personnel Only', 'صرف مجاز عملے کے لیے')}
               </div>
-              <h2 className="text-xl font-black text-white">
-                Portal Sign-In / باقاعدہ لاگ ان
+              <h2 className={`text-xl font-black text-white ${fontCls}`}>
+                {tr('Portal Sign-In', 'پورٹل سائن اِن')}
               </h2>
             </div>
 
@@ -276,9 +325,9 @@ export const LoginScreen: React.FC = () => {
             {isPartnerAllowed ? (
               <div className="mb-4 p-3 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                  <span className="flex items-center gap-1.5 text-emerald-400">
+                  <span className={`flex items-center gap-1.5 text-emerald-400 ${fontCls}`}>
                     <Building2 className="w-3.5 h-3.5" />
-                    <span>Branch / Portal:</span>
+                    <span>{tr('Branch / Portal:', 'برانچ / پورٹل:')}</span>
                   </span>
                   <span className="text-[10px] font-mono text-slate-400">
                     {currentPortal.city}
@@ -293,7 +342,7 @@ export const LoginScreen: React.FC = () => {
                 >
                   {portalOptions.map(p => (
                     <option key={p.id} value={p.id} className="bg-slate-900 text-white py-1">
-                      {p.type === 'hq' ? '🏛️ Central Super Admin & Headquarters' : `🏢 ${p.code}: ${p.name} (${p.city})`}
+                      {p.type === 'hq' ? tr('🏛️ Central Super Admin & Headquarters', '🏛️ مرکزی ہیڈ آفس و سپر ایڈمن') : `🏢 ${p.code}: ${p.name} (${p.city})`}
                     </option>
                   ))}
                 </select>
@@ -333,12 +382,12 @@ export const LoginScreen: React.FC = () => {
               </div>
             ) : (
               <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/80 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-emerald-400 font-bold">
+                <div className={`flex items-center gap-2 text-emerald-400 font-bold ${fontCls}`}>
                   <Store className="w-4 h-4" />
-                  <span>Main Pharmacy Store (مرکزی میڈیکل اسٹور)</span>
+                  <span>{tr('Main Pharmacy Store', 'مرکزی میڈیکل اسٹور')}</span>
                 </div>
-                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-                  Single Store Admin
+                <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 ${fontCls}`}>
+                  {tr('Single Store Admin', 'سنگل اسٹور ایڈمن')}
                 </span>
               </div>
             )}
@@ -354,25 +403,25 @@ export const LoginScreen: React.FC = () => {
             {/* Login Form */}
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5">
+                <label className={`block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5 ${fontCls}`}>
                   <User className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>User ID / صارف نام یا آئی ڈی</span>
+                  <span>{tr('User ID', 'صارف نام / آئی ڈی')}</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={e => setUsername(e.target.value)}
-                  placeholder="Username or Email (e.g. admin)"
+                  placeholder={tr('Username or Email (e.g. admin)', 'صارف نام یا ای میل درج کریں')}
                   className="w-full py-2.5 px-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-400 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-slate-300 font-bold flex items-center gap-1.5">
+                  <label className={`block text-slate-300 font-bold flex items-center gap-1.5 ${fontCls}`}>
                     <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Password / پاس ورڈ</span>
+                    <span>{tr('Password', 'پاس ورڈ')}</span>
                   </label>
                   <button
                     type="button"
@@ -383,9 +432,9 @@ export const LoginScreen: React.FC = () => {
                       setRecoveryNewPwd('');
                       setRecoveryMsg(null);
                     }}
-                    className="text-[11px] font-bold text-emerald-400 hover:underline cursor-pointer"
+                    className={`text-[11px] font-bold text-emerald-400 hover:underline cursor-pointer ${fontCls}`}
                   >
-                    Forgot ID / Password?
+                    {tr('Forgot ID / Password?', 'آئی ڈی / پاس ورڈ بھول گئے؟')}
                   </button>
                 </div>
                 <div className="relative">
@@ -394,7 +443,7 @@ export const LoginScreen: React.FC = () => {
                     required
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder="Enter password"
+                    placeholder={tr('Enter password', 'پاس ورڈ درج کریں')}
                     className="w-full py-2.5 ps-3.5 pe-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-500 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                   />
                   <button
@@ -408,18 +457,18 @@ export const LoginScreen: React.FC = () => {
               </div>
 
               {/* Password Protection Security Notice - Direct Login Strictly Disabled */}
-              <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 text-[11px] text-slate-300">
+              <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 text-[11px] text-slate-300 ${fontCls}`}>
                 <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>Secure Authentication Required • ڈائریکٹ لاگ ان غیر فعال ہے، لاگ ان کے لیے درست صارف نام اور پاس ورڈ درج کریں۔</span>
+                <span>{tr('Secure Authentication Required — Enter valid User ID and Password to sign in.', 'محفوظ تصدیق لازم ہے — لاگ ان کے لیے درست صارف نام اور پاس ورڈ درج کریں۔')}</span>
               </div>
 
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-60 text-slate-950 font-black text-xs tracking-wider uppercase shadow-xl shadow-emerald-500/25 transition-all hover:scale-[1.01] flex items-center justify-center gap-2 mt-2 cursor-pointer"
+                className={`w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-60 text-slate-950 font-black text-xs tracking-wider uppercase shadow-xl shadow-emerald-500/25 transition-all hover:scale-[1.01] flex items-center justify-center gap-2 mt-2 cursor-pointer ${fontCls}`}
               >
                 <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
-                <span>{isLoading ? 'Verifying Credentials...' : `Sign In to ${currentPortal.city.split(' ')[0]} / لاگ ان کریں`}</span>
+                <span>{isLoading ? tr('Verifying Credentials...', 'تصدیق ہو رہی ہے...') : tr(`Sign In to ${currentPortal.city.split(' ')[0]}`, 'پورٹل میں لاگ ان کریں')}</span>
               </button>
 
               {/* MBA Software Hub Official Website & Branding */}
@@ -440,11 +489,11 @@ export const LoginScreen: React.FC = () => {
                   </a>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] text-slate-300 font-medium" dir="ltr">
-                  <span className="whitespace-nowrap">🛡️ 100% Data Guarantee</span>
+                  <span className={`whitespace-nowrap ${fontCls}`}>🛡️ {tr('100% Data Guarantee', '100% محفوظ ڈیٹا گارنٹی')}</span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="whitespace-nowrap">📱 WhatsApp: <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline font-mono font-bold whitespace-nowrap" dir="ltr">+92 303 7700067</a></span>
+                  <span className="whitespace-nowrap">WhatsApp: <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline font-mono font-bold whitespace-nowrap" dir="ltr">+92 303 7700067</a></span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="whitespace-nowrap">✉️ <a href="mailto:support@mbasofthub.com" className="text-cyan-300 hover:underline whitespace-nowrap" dir="ltr">support@mbasofthub.com</a></span>
+                  <span className="whitespace-nowrap"><a href="mailto:support@mbasofthub.com" className="text-cyan-300 hover:underline whitespace-nowrap" dir="ltr">support@mbasofthub.com</a></span>
                 </div>
               </div>
             </form>
@@ -457,9 +506,9 @@ export const LoginScreen: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-slate-200">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className="font-black text-sm text-white flex items-center gap-2">
+              <h3 className={`font-black text-sm text-white flex items-center gap-2 ${fontCls}`}>
                 <KeyRound className="w-4 h-4 text-emerald-400" />
-                <span>Recover User ID &amp; Reset Password</span>
+                <span>{tr('Recover User ID & Reset Password', 'یوزر آئی ڈی اور پاس ورڈ بحالی')}</span>
               </h3>
               <button
                 type="button"
@@ -470,8 +519,11 @@ export const LoginScreen: React.FC = () => {
               </button>
             </div>
 
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Admin / Owner: Enter your Portal Cloud License Key (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) or registered Store Phone/Email to view your Admin User ID and reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.
+            <p className={`text-[11px] text-slate-400 leading-relaxed ${fontCls}`}>
+              {tr(
+                <>Admin / Owner: Enter your Portal Cloud License Key (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) or registered Store Phone/Email to view your Admin User ID and reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.</>,
+                <>ایڈمن / اونر: اپنا یوزر آئی ڈی دیکھنے اور نیا پاس ورڈ لگانے کے لیے کلاؤڈ لائسنس کی (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) یا رجسٹرڈ اسٹور فون/ای میل درج کریں۔ کیشئر اور اسٹاف اپنے اسٹور ایڈمن سے رابطہ کریں۔</>
+              )}
             </p>
 
             {!recoveryVerified ? (
@@ -481,21 +533,21 @@ export const LoginScreen: React.FC = () => {
                   required
                   value={recoveryInput}
                   onChange={e => setRecoveryInput(e.target.value)}
-                  placeholder="MBA-SAAS-PHM-... or registered Phone / Email"
+                  placeholder={tr('MBA-SAAS-PHM-... or registered Phone / Email', 'MBA-SAAS-PHM-... یا رجسٹرڈ فون / ای میل')}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
                 <button
                   type="submit"
                   disabled={recoveryBusy || !recoveryInput.trim()}
-                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer disabled:opacity-50"
+                  className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}
                 >
-                  {recoveryBusy ? 'Verifying...' : 'Verify & Continue'}
+                  {recoveryBusy ? tr('Verifying...', 'تصدیق ہو رہی ہے...') : tr('Verify & Continue', 'تصدیق کریں اور آگے بڑھیں')}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
                 <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between">
-                  <span className="text-slate-300">Admin User ID:</span>
+                  <span className={`text-slate-300 ${fontCls}`}>{tr('Admin User ID:', 'ایڈمن یوزر آئی ڈی:')}</span>
                   <strong className="font-mono text-emerald-300 text-sm">admin</strong>
                 </div>
                 <input
@@ -504,14 +556,14 @@ export const LoginScreen: React.FC = () => {
                   minLength={4}
                   value={recoveryNewPwd}
                   onChange={e => setRecoveryNewPwd(e.target.value)}
-                  placeholder="New Admin Password (min 4 chars)"
+                  placeholder={tr('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)')}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer"
+                  className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer ${fontCls}`}
                 >
-                  Save New Password &amp; Fill Login
+                  {tr('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں')}
                 </button>
               </form>
             )}
@@ -523,7 +575,7 @@ export const LoginScreen: React.FC = () => {
             )}
 
             <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span>MBA SoftHub Support:</span>
+              <span className={fontCls}>{tr('MBA SoftHub Support:', 'ایم بی اے سافٹ ہب سپورٹ:')}</span>
               <div className="flex items-center gap-2 font-bold">
                 <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">+92 303 7700067</a>
                 <a href="mailto:support@mbasofthub.com" className="text-cyan-400 hover:underline">support@mbasofthub.com</a>

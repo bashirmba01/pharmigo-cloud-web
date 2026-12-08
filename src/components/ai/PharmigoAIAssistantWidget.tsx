@@ -440,6 +440,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
   const speakText = (text: string, forceLang?: 'ur' | 'en' | 'roman', emotionHint?: string, forcePlay = false) => {
     if (!forcePlay && !ttsEnabled) return;
     if (!text || !text.trim()) return;
+    if (forcePlay) unlockSaasAudio();
     void speakSaasNeuralVoice({
       product: 'pharmigo',
       text,
@@ -1452,6 +1453,46 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
             executedCloudAction = true;
             replyText = `${replyText}\n\n✅ **Catalog Updated:** **${String(act.name).trim()}** saved with 0 stock (record Purchase Invoice to add stock).`;
             actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+          } else if (act.type === 'update_medicine' && act.name && act.price) {
+            const want = String(act.name).toLowerCase().trim();
+            const target = db.getProducts().find((p) => p.name.toLowerCase().includes(want) || want.includes(p.name.toLowerCase()));
+            const newPrice = Number(String(act.price).replace(/[^0-9.]/g, '')) || 0;
+            if (target && newPrice > 0) {
+              db.saveProduct({ ...target, salePrice: newPrice, mrp: newPrice, tp: Math.round(newPrice * 0.85 * 100) / 100 });
+              window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products', count: 1 } }));
+              setRefreshKey((k) => k + 1);
+              executedCloudAction = true;
+              replyText = `${replyText}\n\n✅ **Rate Updated:** **${target.name}** price set to Rs. ${newPrice}.`;
+              actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+            }
+          } else if (act.type === 'delete_medicine' && act.name) {
+            const want = String(act.name).toLowerCase().trim();
+            const target = db.getProducts().find((p) => p.name.toLowerCase().includes(want) || want.includes(p.name.toLowerCase()));
+            if (target) {
+              db.deleteProduct(target.id);
+              window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products', count: 1 } }));
+              setRefreshKey((k) => k + 1);
+              executedCloudAction = true;
+              replyText = `${replyText}\n\n🗑️ **Medicine Removed:** **${target.name}** deleted from catalog.`;
+              actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+            }
+          } else if (act.type === 'add_expense' && act.amount) {
+            const amt = Number(String(act.amount).replace(/[^0-9.]/g, '')) || 0;
+            if (amt > 0) {
+              db.addExpense({
+                id: `exp_${Date.now()}`,
+                category: 'Operational',
+                amount: amt,
+                spentOn: new Date().toISOString().split('T')[0],
+                note: String(act.note || 'Pharmacy Expense').trim(),
+                recordedBy: 'AI Copilot',
+              });
+              window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'expenses', count: 1 } }));
+              setRefreshKey((k) => k + 1);
+              executedCloudAction = true;
+              replyText = `${replyText}\n\n✅ **Expense Recorded:** Rs. ${amt} (${String(act.note || 'Pharmacy Expense')}).`;
+              actionButtons = [{ label: '📊 View Reports', tab: 'reports' }];
+            }
           }
         }
 

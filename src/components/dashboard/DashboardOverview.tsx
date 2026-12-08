@@ -52,18 +52,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   const [billSplitDigital, setBillSplitDigital] = useState<string>('');
 
   React.useEffect(() => {
-    fetch('/api/server-info')
-      .then(r => r.json())
-      .then(d => {
-        if (d && (d.networkUrl || d.primaryIp)) {
-          setPortalUrl(d.networkUrl || `http://${d.primaryIp}:5174`);
-        }
-      })
-      .catch(() => {
-        if (typeof window !== 'undefined') {
-          setPortalUrl(window.location.origin);
-        }
-      });
+    const isOnlineCloud = typeof window !== 'undefined' &&
+      (window.location.protocol === 'https:' || window.location.hostname.includes('mbasofthub.com') || window.location.hostname.includes('pages.dev'));
+    if (isOnlineCloud) {
+      setPortalUrl(window.location.origin);
+    } else {
+      fetch('/api/server-info')
+        .then(r => {
+          const ct = r.headers.get('content-type') || '';
+          if (!r.ok || !ct.includes('application/json')) throw new Error('non-json');
+          return r.json();
+        })
+        .then(d => {
+          if (d && (d.networkUrl || d.primaryIp)) {
+            setPortalUrl(d.networkUrl || `http://${d.primaryIp}:5174`);
+          }
+        })
+        .catch(() => {
+          if (typeof window !== 'undefined') {
+            setPortalUrl(window.location.origin);
+          }
+        });
+    }
 
     const handleSync = () => {
       setRefreshKey(k => k + 1);
@@ -206,6 +216,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     sales: true,
     profit: true
   });
+  const [chartVisual, setChartVisual] = useState<'capsules' | 'spline'>('capsules');
   const [selectedInvoiceForReceipt, setSelectedInvoiceForReceipt] = useState<SaleInvoice | null>(null);
 
   const agencies = useMemo(() => db.getAgencies(), [refreshKey]);
@@ -934,11 +945,36 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               </p>
             </div>
 
-            {/* Interactive Toggle Pill Legends */}
-            <div className="flex items-center gap-3">
+            {/* Interactive Toggle Pill Legends + Capsules / Spline Switcher */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80">
+                <button
+                  type="button"
+                  onClick={() => setChartVisual('capsules')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    chartVisual === 'capsules'
+                      ? 'bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Capsules
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartVisual('spline')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                    chartVisual === 'spline'
+                      ? 'bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Spline
+                </button>
+              </div>
+
               <button
                 onClick={() => setActiveChartLines(prev => ({ ...prev, sales: !prev.sales }))}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
                   activeChartLines.sales
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40'
                     : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-transparent opacity-60'
@@ -950,7 +986,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
               <button
                 onClick={() => setActiveChartLines(prev => ({ ...prev, profit: !prev.profit }))}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
                   activeChartLines.profit
                     ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40'
                     : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-transparent opacity-60'
@@ -1019,37 +1055,102 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 );
               })}
 
-              {/* Area Fills */}
-              {activeChartLines.sales && (
-                <path d={salesAreaPath} fill="url(#salesGradient)" />
-              )}
-              {activeChartLines.profit && (
-                <path d={profitAreaPath} fill="url(#profitGradient)" />
-              )}
-
-              {/* Spline Lines */}
-              {activeChartLines.sales && (
-                <path
-                  d={salesSplinePath}
-                  fill="none"
-                  stroke="#10b981"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  filter="url(#emeraldGlow)"
-                />
-              )}
-
-              {activeChartLines.profit && (
-                <path
-                  d={profitSplinePath}
-                  fill="none"
-                  stroke="#06b6d4"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  filter="url(#cyanGlow)"
-                />
+              {/* Spline Mode vs Tokari Capsules Mode */}
+              {chartVisual === 'spline' ? (
+                <>
+                  {activeChartLines.sales && (
+                    <path d={salesAreaPath} fill="url(#salesGradient)" />
+                  )}
+                  {activeChartLines.profit && (
+                    <path d={profitAreaPath} fill="url(#profitGradient)" />
+                  )}
+                  {activeChartLines.sales && (
+                    <path
+                      d={salesSplinePath}
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      filter="url(#emeraldGlow)"
+                    />
+                  )}
+                  {activeChartLines.profit && (
+                    <path
+                      d={profitSplinePath}
+                      fill="none"
+                      stroke="#06b6d4"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      filter="url(#cyanGlow)"
+                    />
+                  )}
+                </>
+              ) : (
+                <g>
+                  <defs>
+                    <linearGradient id="pharmCapsuleGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#bdf246" />
+                      <stop offset="100%" stopColor="#10b981" />
+                    </linearGradient>
+                  </defs>
+                  {chartData.map((d, idx) => {
+                    const sPt = splinePoints.salesCoords[idx];
+                    if (!sPt) return null;
+                    const usableH = chartHeight - padY * 2;
+                    const capW = Math.max(14, Math.min(28, ((chartWidth - padX * 2) / Math.max(1, chartData.length)) * 0.56));
+                    const cx = sPt.x;
+                    const rx = cx - capW / 2;
+                    const salesH = d.sales > 0 ? Math.max(capW, (d.sales / maxChartValue) * usableH) : 10;
+                    const profitH = d.profit > 0 ? Math.max(10, (d.profit / maxChartValue) * usableH) : 0;
+                    const isHovered = hoveredPoint?.date === d.label;
+                    return (
+                      <g
+                        key={`cap-${idx}`}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredPoint({
+                          date: d.label, sales: d.sales, profit: d.profit, margin: d.margin, count: d.count, x: sPt.x, y: sPt.y
+                        })}
+                        onMouseLeave={() => setHoveredPoint(null)}
+                      >
+                        <rect
+                          x={rx}
+                          y={padY}
+                          width={capW}
+                          height={usableH}
+                          rx={capW / 2}
+                          fill="currentColor"
+                          className="text-slate-200/80 dark:text-slate-800/75"
+                        />
+                        {activeChartLines.sales && (
+                          <rect
+                            x={rx}
+                            y={chartHeight - padY - salesH}
+                            width={capW}
+                            height={salesH}
+                            rx={capW / 2}
+                            fill={d.sales > 0 ? 'url(#pharmCapsuleGrad)' : 'rgba(148,163,184,0.3)'}
+                            className="bento-capsule-bar"
+                            style={{ opacity: hoveredPoint && !isHovered ? 0.62 : 1 }}
+                          />
+                        )}
+                        {activeChartLines.profit && profitH > 0 && (
+                          <rect
+                            x={rx + 3}
+                            y={chartHeight - padY - profitH}
+                            width={Math.max(8, capW - 6)}
+                            height={profitH}
+                            rx={Math.max(4, (capW - 6) / 2)}
+                            fill="#083344"
+                            fillOpacity={0.78}
+                            className="bento-capsule-bar"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
               )}
 
               {/* Interactive Nodes & Vertical Crosshair */}
@@ -1177,8 +1278,75 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
         </div>
 
-        {/* Right: Live Stock Health & Inventory Radar Donut */}
-        <div className="glass-card rounded-3xl p-5 lg:p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col justify-between shadow-xl">
+        {/* Right: Radiant Treasury Liquidity Hero Card + Live Stock Health Radar */}
+        <div className="space-y-5 flex flex-col">
+          {/* Signature Tokari Pharmacy Liquidity Hero Card */}
+          <div className="tokari-wallet-card preserve-dark rounded-3xl p-5 border border-lime-400/35 space-y-4 relative overflow-hidden">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">Treasury Liquidity</p>
+                <p className="text-[11px] opacity-75">Cash + Digital Counter Flow</p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-black/20 border border-white/15">
+                Live Vault
+              </span>
+            </div>
+
+            <div>
+              <div className="text-3xl font-black tracking-tight tabular-nums font-mono">
+                {mask(formatMoney(cashTotal + digitalTotal, settings.currencySymbol))}
+              </div>
+              <p className="text-[11px] opacity-85 mt-1 font-mono">
+                Profit Margin Meter: {profitMarginPercent}% · {filteredSales.length} Bills
+              </p>
+            </div>
+
+            {/* 24-Bar Segmented Utilization Tick Meter */}
+            <div className="grid gap-1 h-6 items-end" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
+              {Array.from({ length: 24 }).map((_, i) => {
+                const marginNum = Math.max(8, Math.min(100, Number(profitMarginPercent || 18)));
+                const lit = i < Math.round((marginNum / 100) * 24);
+                return (
+                  <div
+                    key={i}
+                    className={`h-full rounded-sm transition-all duration-300 ${lit ? 'bg-current opacity-95' : 'bg-current opacity-20'}`}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('pos')}
+                className="w-9 h-9 rounded-full bg-slate-950 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Open POS Terminal"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('purchase')}
+                className="w-9 h-9 rounded-full bg-slate-950/85 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Stock Purchase Entry"
+              >
+                $
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('reports')}
+                className="w-9 h-9 rounded-full bg-slate-950/85 text-white hover:scale-105 transition grid place-items-center text-xs font-black cursor-pointer"
+                title="Open Financial Reports"
+              >
+                ↗
+              </button>
+              <span className="ms-auto text-[11px] font-mono font-bold opacity-85">
+                {allBatches.length} Batches
+              </span>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-3xl p-5 lg:p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col justify-between shadow-xl flex-1">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
             <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Package className="w-4 h-4 text-emerald-500" />
@@ -1289,6 +1457,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               </span>
             </div>
           </div>
+        </div>
         </div>
       </div>
 

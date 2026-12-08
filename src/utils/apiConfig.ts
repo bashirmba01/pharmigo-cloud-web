@@ -5,10 +5,20 @@ export function getTenantDomain(): string {
   if (typeof window === 'undefined') return 'pharmigo.mbasofthub.com';
   try {
     const params = new URLSearchParams(window.location.search);
+    const paramShop = params.get('shop');
+    if (paramShop && paramShop.trim()) {
+      try { sessionStorage.setItem('mba_pharmigo_shop', paramShop.trim()); } catch {}
+    }
     const paramTenant = params.get('tenant');
     if (paramTenant && paramTenant.trim()) {
-      return paramTenant.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+      const clean = paramTenant.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+      try { sessionStorage.setItem('mba_pharmigo_tenant', clean); } catch {}
+      return clean;
     }
+    try {
+      const storedTenant = sessionStorage.getItem('mba_pharmigo_tenant');
+      if (storedTenant && storedTenant.trim()) return storedTenant.trim();
+    } catch {}
     const host = (window.location.hostname || '').toLowerCase().trim();
     if (!host || host === 'localhost' || host === '127.0.0.1') {
       return 'pharmigo.mbasofthub.com';
@@ -29,10 +39,10 @@ export function isLocalDevOrElectron(): boolean {
 
 export function getApiBaseUrl(): string {
   if (typeof window === 'undefined') return CLOUD_BACKEND_URL;
-  // If ?tenant= is explicitly passed for cloud SaaS preview on localhost, route to Cloud Backend
+  // If ?tenant= is explicitly passed (or persisted in tab sessionStorage) for cloud SaaS preview on localhost, route to Cloud Backend
   try {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tenant')) return CLOUD_BACKEND_URL;
+    if (params.get('tenant') || sessionStorage.getItem('mba_pharmigo_tenant')) return CLOUD_BACKEND_URL;
   } catch {}
   // If running locally in Vite dev or desktop electron, use relative path (localhost)
   if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {

@@ -18,7 +18,7 @@ import {
   DEFAULT_VOUCHER_CONFIG
 } from './seedData.ts';
 import { idb } from './indexedDbService.ts';
-import { apiUrl } from '../utils/apiConfig.ts';
+import { apiUrl, getTenantDomain } from '../utils/apiConfig.ts';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'pharmigo_products',
@@ -1986,6 +1986,17 @@ class PharmacyDbService {
     if (!merged.brandTextColor) {
       merged.brandTextColor = '#34d399';
     }
+    try {
+      const activeTenant = getTenantDomain();
+      const demoShop = sessionStorage.getItem('mba_pharmigo_shop');
+      if (demoShop && demoShop.trim() && activeTenant !== 'pharmigo.mbasofthub.com') {
+        if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
+          merged.businessName = demoShop.trim();
+          merged.brandName = demoShop.trim();
+          merged.businessSubtitle = 'Pharmigo Cloud ERP';
+        }
+      }
+    } catch {}
     return merged;
   }
 

@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Expiry Early Warning Mini Card in Sidebar */}
       {expiringSoonCount > 0 && (
         <div 
-          className="mx-3 mb-3 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/15 transition-all shadow-sm"
+          className="mx-3 mb-2 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/15 transition-all shadow-sm"
           onClick={() => {
             onSelectTab('reports');
             if (isDrawer && onCloseMobile) onCloseMobile();
@@ -178,6 +178,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
       )}
+
+      {/* Tokari-style Bottom Branch Treasury Wallet Pill */}
+      <div
+        onClick={() => {
+          onSelectTab('reports');
+          if (isDrawer && onCloseMobile) onCloseMobile();
+        }}
+        className="preserve-dark mx-3 mb-3 p-3 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/25 text-white cursor-pointer hover:border-lime-400/55 transition-all shadow-lg"
+      >
+        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+          <span>Branch Fleet</span>
+          <span className="text-lime-400 font-bold">● Sync Active</span>
+        </div>
+        <div className="mt-1 flex items-baseline justify-between">
+          <span className="text-base font-black tracking-tight tabular-nums">{agencies.length || 1} Branch{(agencies.length || 1) > 1 ? 'es' : ''}</span>
+          <span className="text-[10px] font-mono text-emerald-300">{lowStockCount} low SKU</span>
+        </div>
+        <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-lime-400 to-emerald-400 transition-all duration-700"
+            style={{ width: `${Math.max(18, 100 - Math.min(80, lowStockCount * 4))}%` }}
+          />
+        </div>
+      </div>
 
       {/* Footer Profile & Explicit Logout */}
       <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/40">

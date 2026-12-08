@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { subscriptionService, SubscriptionHealth, isElectronApp, isCloudSaasMode } from '../../services/subscriptionService.ts';
 import { getTenantDomain } from '../../utils/apiConfig.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
 
 interface SubscriptionExpiredScreenProps {
   health: SubscriptionHealth;
@@ -18,6 +19,14 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
   onRefresh,
   onLogout
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
+  function tr(enText: string, urText: string): string;
+  function tr(enText: React.ReactNode, urText: React.ReactNode): React.ReactNode;
+  function tr(enText: React.ReactNode, urText: React.ReactNode) {
+    return isEn ? enText : urText;
+  }
+  const fontCls = isEn ? '' : 'font-urdu';
   const [activationKey, setActivationKey] = useState('');
   const [activationStatus, setActivationStatus] = useState<{ success?: boolean; message?: string } | null>(null);
   const [isActivating, setIsActivating] = useState(false);
@@ -102,16 +111,14 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
             <Lock className="w-6 h-6 stroke-[2.5]" />
           </div>
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-black uppercase tracking-wider border border-rose-500/30">
-              <span>Subscription Suspended</span>
-              <span>•</span>
-              <span>سبسکرپشن معطل</span>
+            <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-black uppercase tracking-wider border border-rose-500/30 ${fontCls}`}>
+              <span>{tr('Subscription Suspended', 'سبسکرپشن معطل')}</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
               {health.tenantName}
             </h2>
-            <p className="text-xs text-slate-400">
-              {health.deploymentMode === 'saas' ? 'Cloud Enterprise SaaS' : 'Standalone Desktop License'}
+            <p className={`text-xs text-slate-400 ${fontCls}`}>
+              {health.deploymentMode === 'saas' ? tr('Cloud Enterprise SaaS', 'کلاؤڈ انٹرپرائز ساس') : tr('Standalone Desktop License', 'ڈیسک ٹاپ لائسنس')}
             </p>
           </div>
         </div>
@@ -119,9 +126,17 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
         {/* Guarantee: Zero Data Deletion */}
         <div className="my-5 p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-center gap-3">
           <Database className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-          <div className="text-xs text-emerald-300">
-            <span className="font-black">ڈیٹا مکمل محفوظ ہے (Data Preserved): </span>
-            <span>آپ کا تمام کاروباری ریکارڈ (سیلز، انوینٹری، گاہک کھاتہ) ڈیٹا بیس میں بالکل محفوظ ہے۔ فیس کی تصدیق ہوتے ہی سافٹ ویئر فوری بحال ہو جائے گا۔</span>
+          <div className={`text-xs text-emerald-300 ${fontCls}`}>
+            {tr(
+              <>
+                <span className="font-black">Data 100% Preserved: </span>
+                <span>All your sales, inventory, and customer ledger records remain completely safe and restore immediately upon renewal.</span>
+              </>,
+              <>
+                <span className="font-black">ڈیٹا مکمل محفوظ ہے: </span>
+                <span>آپ کا تمام کاروباری ریکارڈ (سیلز، انوینٹری، گاہک کھاتہ) ڈیٹا بیس میں بالکل محفوظ ہے۔ فیس کی تصدیق ہوتے ہی سافٹ ویئر فوری بحال ہو جائے گا۔</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -129,61 +144,65 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
         {(health.planName?.includes('Revoked') || health.expiryDate?.includes('REVOKED')) && (
           <div className="my-4 p-4 rounded-2xl bg-rose-950/80 border border-rose-500/70 flex items-start gap-3 text-start shadow-xl shadow-rose-950/50">
             <ShieldAlert className="w-6 h-6 text-rose-400 flex-shrink-0 mt-0.5" />
-            <div>
+            <div className={fontCls}>
               <div className="text-sm font-black text-rose-300">
-                🚨 لائسنس منسوخ (License Revoked by Vendor)
+                🚨 {tr('License Revoked by Vendor', 'لائسنس منسوخ کر دیا گیا')}
               </div>
               <p className="text-xs text-rose-200 mt-1 leading-relaxed">
-                {health.messageUrdu || 'یہ لائسنس سافٹ ویئر وینڈر (MBA Hub) کی طرف سے منسوخ کیا گیا ہے۔ واجبات کی ادائیگی اور بحالی کے لیے فوری رابطہ کریں۔'}
+                {tr(
+                  health.messageEnglish || 'This license was revoked by the vendor (MBA SoftHub). Please contact support for billing and reactivation.',
+                  health.messageUrdu || 'یہ لائسنس سافٹ ویئر وینڈر (MBA Hub) کی طرف سے منسوخ کیا گیا ہے۔ واجبات کی ادائیگی اور بحالی کے لیے فوری رابطہ کریں۔'
+                )}
               </p>
             </div>
           </div>
         )}
 
         {/* Expiry Details Card */}
-        <div className="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 space-y-2 text-xs">
+        <div className={`bg-slate-950/70 rounded-2xl p-4 border border-slate-800 space-y-2 text-xs ${fontCls}`}>
           <div className="flex items-center justify-between text-slate-400">
-            <span>Current Plan / پلان:</span>
+            <span>{tr('Current Plan:', 'موجودہ پلان:')}</span>
             <span className="font-bold text-white uppercase font-mono">{health.planName}</span>
           </div>
           <div className="flex items-center justify-between text-slate-400">
-            <span>Expiry Date / تاریخ تنسیخ:</span>
+            <span>{tr('Expiry Date:', 'تاریخ تنسیخ:')}</span>
             <span className="font-bold text-rose-400 font-mono">{health.expiryDate}</span>
           </div>
           <div className="flex items-center justify-between text-slate-400">
-            <span>Grace Period / رعایتی مدت:</span>
-            <span className="font-bold text-amber-400">Expired (ختم ہو چکی ہے)</span>
+            <span>{tr('Grace Period:', 'رعایتی مدت:')}</span>
+            <span className="font-bold text-amber-400">{tr('Expired', 'ختم ہو چکی ہے')}</span>
           </div>
         </div>
 
-        {/* 3-Tier Pricing Presets Preview */}
-        <div className="my-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-          <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800">
-            <span className="block text-[9px] text-slate-400 uppercase font-bold">Single PC</span>
-            <span className="font-black text-emerald-400 font-mono">Rs. 25,000</span>
+        {/* Purchase Plans: $5/mo & $120 Lifetime */}
+        <div className="my-3 grid grid-cols-2 gap-2.5 text-center text-[11px]">
+          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-cyan-500/35">
+            <span className="block text-[9px] text-cyan-300 uppercase font-bold">Monthly Cloud SaaS</span>
+            <span className="text-base font-black text-white font-mono">$5 <span className="text-[11px] font-normal text-slate-400">/ month</span></span>
+            <span className="block text-[9px] text-slate-400 mt-0.5">Full POS, 100k Drugs &amp; AI</span>
           </div>
-          <div className="p-2 rounded-xl bg-slate-950/80 border border-emerald-500/30">
-            <span className="block text-[9px] text-emerald-300 uppercase font-bold">Cloud + Web</span>
-            <span className="font-black text-emerald-400 font-mono">Rs. 35,000</span>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-950/80 border border-indigo-500/30">
-            <span className="block text-[9px] text-indigo-300 uppercase font-bold">Partner Multi</span>
-            <span className="font-black text-indigo-300 font-mono">Rs. 60,000</span>
+          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-amber-500/40">
+            <span className="block text-[9px] text-amber-300 uppercase font-bold">One-Time Lifetime</span>
+            <span className="text-base font-black text-white font-mono">$120 <span className="text-[11px] font-normal text-slate-400">one-time</span></span>
+            <span className="block text-[9px] text-slate-400 mt-0.5">Permanent License · No Renewal</span>
           </div>
         </div>
 
-        {/* 7-Day Free Web Trial Option (Strictly on Web Portal Browser, once per domain if unactivated) */}
+        {/* 1-Month (30-Day) Free Web Trial Option (Strictly 1 Trial / IP on Web Portal Browser) */}
         {!isElectronApp() && (
           <div className="my-4 p-4 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-teal-950/50 to-slate-900 border border-emerald-500/50 shadow-xl shadow-emerald-950/40 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-start">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-black text-emerald-400">🌐 7-Day Free Web Trial</span>
+                <span className={`text-sm font-black text-emerald-400 ${fontCls}`}>🌐 {tr('1-Month Free Web Trial', '1 ماہ کا مفت ویب ٹرائل')}</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-                  مفت ٹرائل
+                  {tr('30 Days · 1/IP', '30 دن · 1 فی آئی پی')}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                ویب پورٹل پر بغیر کسی فیس کے 7 دن کا مکمل فری ٹرائل شروع کریں۔ سیلز اور انوینٹری فوری ٹیسٹ کریں!
+              <p className={`text-xs text-slate-300 mt-1 leading-relaxed ${fontCls}`}>
+                {tr(
+                  'Start a full 30-day free trial on the web portal (strictly once per IP).',
+                  'ویب پورٹل پر بغیر کسی فیس کے 1 ماہ (30 دن) کا مکمل فری ٹرائل شروع کریں۔ فی آئی پی ایک بار!'
+                )}
               </p>
             </div>
             <button
@@ -198,19 +217,22 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
                   setActivationStatus({ success: false, message: res.message });
                 }
               }}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.02]"
+              className={`w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 whitespace-nowrap cursor-pointer transition-all hover:scale-[1.02] ${fontCls}`}
             >
-              🚀 Start 7-Day Trial (ٹرائل شروع کریں)
+              🚀 {tr('Start 1-Month Trial', 'مفت ٹرائل شروع کریں')}
             </button>
           </div>
         )}
 
         {/* Windows Desktop App Notice */}
         {isElectronApp() && (
-          <div className="my-3 p-3 rounded-2xl bg-indigo-950/50 border border-indigo-500/30 flex items-center gap-2.5 text-xs text-indigo-300 text-start">
+          <div className={`my-3 p-3 rounded-2xl bg-indigo-950/50 border border-indigo-500/30 flex items-center gap-2.5 text-xs text-indigo-300 text-start ${fontCls}`}>
             <Laptop className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>
-              <strong>Windows Desktop App:</strong> یہ ڈیسک ٹاپ سافٹ ویئر ہارڈویئر پروٹیکٹڈ ہے۔ ایکٹیویشن کے لیے نیچے دیا گیا HWID واٹس ایپ پر بھیج کر لائسنس کی حاصل کریں۔
+              {tr(
+                <><strong>Windows Desktop App:</strong> Hardware-bound offline license. Send the HWID below on WhatsApp to receive your activation key.</>,
+                <><strong>ونڈوز ڈیسک ٹاپ ایپ:</strong> یہ ڈیسک ٹاپ سافٹ ویئر ہارڈویئر پروٹیکٹڈ ہے۔ ایکٹیویشن کے لیے نیچے دیا گیا HWID واٹس ایپ پر بھیج کر لائسنس کی حاصل کریں۔</>
+              )}
             </span>
           </div>
         )}
@@ -280,7 +302,7 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
             className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-xl shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer hover:scale-[1.01]"
           >
             <MessageSquare className="w-4 h-4 fill-current" />
-            <span>Renew via WhatsApp / واٹس ایپ پر رابطہ کریں</span>
+            <span className={fontCls}>{tr('Renew via WhatsApp', 'واٹس ایپ پر رابطہ کریں')}</span>
             <ExternalLink className="w-3.5 h-3.5 opacity-80 ms-1" />
           </a>
 
@@ -323,9 +345,9 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
         {/* License Key / Renewal Code Input */}
         <div className="border-t border-slate-800/80 pt-5">
           <form onSubmit={handleActivate} className="space-y-3">
-            <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
+            <label className={`block text-xs font-bold text-slate-300 flex items-center gap-1.5 ${fontCls}`}>
               <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Enter Renewal Key or License Code / نیا لائسنس کوڈ درج کریں:</span>
+              <span>{tr('Enter Renewal Key or License Code:', 'نیا لائسنس کوڈ درج کریں:')}</span>
             </label>
 
             <div className="flex gap-2">
@@ -340,9 +362,9 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
               <button
                 type="submit"
                 disabled={isActivating || !activationKey.trim()}
-                className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+                className={`px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer ${fontCls}`}
               >
-                {isActivating ? 'Verifying...' : 'Activate'}
+                {isActivating ? tr('Verifying...', 'تصدیق...') : tr('Activate', 'فعال کریں')}
               </button>
             </div>
 
@@ -366,18 +388,18 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
               subscriptionService.syncSharedLicense();
               subscriptionService.syncOnlineCloudLicense().then(() => onRefresh());
             }}
-            className="text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+            className={`text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors ${fontCls}`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Check Payment Status (ری فریش کریں)</span>
+            <span>{tr('Check Payment Status', 'اسٹیٹس چیک کریں')}</span>
           </button>
 
           {onLogout && (
             <button
               onClick={onLogout}
-              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer transition-colors"
+              className={`text-rose-400 hover:text-rose-300 font-bold cursor-pointer transition-colors ${fontCls}`}
             >
-              Sign Out (لاگ آؤٹ)
+              {tr('Sign Out', 'لاگ آؤٹ')}
             </button>
           )}
         </div>

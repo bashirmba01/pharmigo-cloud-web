@@ -5,6 +5,7 @@ import {
   ShieldCheck, ArrowRight, RefreshCw, QrCode
 } from 'lucide-react';
 import { subscriptionService } from '../../services/subscriptionService.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
 
 interface ServerInfo {
   ok: boolean;
@@ -23,6 +24,14 @@ interface MobilePortalModalProps {
 }
 
 export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, onClose }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
+  function tr(enText: string, urText: string): string;
+  function tr(enText: React.ReactNode, urText: React.ReactNode): React.ReactNode;
+  function tr(enText: React.ReactNode, urText: React.ReactNode) {
+    return isEn ? enText : urText;
+  }
+  const fontCls = isEn ? '' : 'font-urdu';
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -159,15 +168,15 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base sm:text-lg font-black text-white leading-tight">
-                Mobile & Remote Web Portal
+              <h3 className={`text-base sm:text-lg font-black text-white leading-tight ${fontCls}`}>
+                {tr('Mobile & Remote Web Portal', 'موبائل اور ریموٹ ویب پورٹل')}
               </h3>
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 whitespace-nowrap">
-                LAN Auto-Sync
+                {tr('LAN Auto-Sync', 'آٹو سنک')}
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
-              موبائل فون یا دوسرے کمپیوٹر پر سافٹ ویئر چلانے کا ایڈریس
+            <p className={`text-xs text-slate-300 mt-0.5 ${fontCls}`}>
+              {tr('Open this portal on mobile phone or any networked PC', 'موبائل فون یا دوسرے کمپیوٹر پر سافٹ ویئر چلانے کا ایڈریس')}
             </p>
           </div>
         </div>
@@ -175,8 +184,11 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
         {/* License Synced Alert */}
         <div className="my-3.5 p-3 rounded-2xl bg-emerald-950/50 border border-emerald-500/30 flex items-center gap-2.5 text-xs text-emerald-300">
           <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-          <span>
-            <strong>آٹو ایکٹیویشن:</strong> آپ کا ڈیسک ٹاپ سافٹ ویئر ایکٹیویٹ ہے۔ اس لیے موبائل اور ریموٹ پورٹل پر بغیر کسی دوبارہ لاگ ان یا ایکٹیویشن کے فوری کام کرے گا۔
+          <span className={fontCls}>
+            {tr(
+              <><strong>Auto-Activated:</strong> Mobile and remote browsers share your synced portal session immediately.</>,
+              <><strong>آٹو ایکٹیویشن:</strong> آپ کا سافٹ ویئر فعال ہے۔ موبائل اور ریموٹ پورٹل پر بغیر کسی دوبارہ ایکٹیویشن کے فوری کام کرے گا۔</>
+            )}
           </span>
         </div>
 
@@ -200,8 +212,8 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
           {/* Connection Details */}
           <div className="flex-1 min-w-0 space-y-2.5 text-start w-full">
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                Direct Portal Address / پورٹل کا براہ راست لنک:
+              <label className={`block text-[11px] font-bold text-slate-400 mb-1 ${fontCls}`}>
+                {tr('Direct Portal Address:', 'پورٹل کا براہ راست لنک:')}
               </label>
               <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-700 flex items-center justify-between gap-2">
                 <span className="font-mono font-bold text-xs sm:text-sm text-emerald-400 break-all select-all" dir="ltr">
@@ -221,8 +233,8 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
             {/* IP Selector if multiple network adapters exist */}
             {serverInfo && serverInfo.ips && serverInfo.ips.length > 1 && (
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                  Network Adapter (وائی فائی یا ایتھرنیٹ نیٹ ورک):
+                <label className={`block text-[10px] font-bold text-slate-400 mb-1 ${fontCls}`}>
+                  {tr('Network Adapter (Wi-Fi or Ethernet):', 'نیٹ ورک ایڈاپٹر (وائی فائی یا ایتھرنیٹ):')}
                 </label>
                 <select
                   value={selectedIp}
@@ -238,26 +250,26 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
               </div>
             )}
 
-            <div className="text-[11px] text-slate-400 leading-relaxed">
-              <span>موبائل کا کیمرہ کیو آر کوڈ کے سامنے کریں یا لنک موبائل کے کروم براؤزر میں کھولیں۔</span>
+            <div className={`text-[11px] text-slate-400 leading-relaxed ${fontCls}`}>
+              <span>{tr('Scan the QR code with your phone camera or open the link in Chrome.', 'موبائل کا کیمرہ کیو آر کوڈ کے سامنے کریں یا لنک موبائل کے کروم براؤزر میں کھولیں۔')}</span>
             </div>
           </div>
         </div>
 
         {/* Quick Instructions Step Card */}
-        <div className="mt-3.5 p-3 rounded-2xl bg-slate-800/60 border border-slate-700/60 space-y-1.5 text-xs text-slate-300 text-start">
-          <div className="font-bold text-slate-200 text-xs">استعمال کرنے کا آسان طریقہ:</div>
+        <div className={`mt-3.5 p-3 rounded-2xl bg-slate-800/60 border border-slate-700/60 space-y-1.5 text-xs text-slate-300 text-start ${fontCls}`}>
+          <div className="font-bold text-slate-200 text-xs">{tr('How to connect:', 'استعمال کرنے کا آسان طریقہ:')}</div>
           <div className="flex items-start gap-2 text-[11px]">
             <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">1</span>
-            <span>اپنے موبائل کو اسی دکان والے وائی فائی (Wi-Fi) یا نیٹ ورک سے منسلک رکھیں۔</span>
+            <span>{tr('Ensure your mobile device is online or on the same shop Wi-Fi network.', 'اپنے موبائل کو انٹرنیٹ یا اسی دکان والے وائی فائی (Wi-Fi) سے منسلک رکھیں۔')}</span>
           </div>
           <div className="flex items-start gap-2 text-[11px]">
             <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">2</span>
-            <span>موبائل کیمرے سے اوپر دیا گیا QR کوڈ اسکین کریں یا لنک کھولیں۔</span>
+            <span>{tr('Scan the QR code above or open the copied URL in your mobile browser.', 'موبائل کیمرے سے اوپر دیا گیا QR کوڈ اسکین کریں یا لنک کھولیں۔')}</span>
           </div>
           <div className="flex items-start gap-2 text-[11px]">
             <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">3</span>
-            <span>موبائل پر ریئل ٹائم سیلز، ٹوکن اور کاؤنٹر ریکارڈ فوراً سنک ہو جائیں گے۔</span>
+            <span>{tr('Sales, invoices, and inventory records stay synced in real time.', 'موبائل پر ریئل ٹائم سیلز، ٹوکن اور کاؤنٹر ریکارڈ فوراً سنک ہو جائیں گے۔')}</span>
           </div>
         </div>
 
@@ -267,17 +279,17 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
             href={activePortalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer"
+            className={`text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer ${fontCls}`}
           >
-            <span>Open in Browser (براؤزر میں کھولیں)</span>
+            <span>{tr('Open in Browser', 'براؤزر میں کھولیں')}</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
 
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold transition-colors cursor-pointer"
+            className={`px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold transition-colors cursor-pointer ${fontCls}`}
           >
-            بند کریں (Close)
+            {tr('Close', 'بند کریں')}
           </button>
         </div>
       </div>

@@ -510,7 +510,7 @@ class SubscriptionService {
     return true;
   }
 
-  // --- 7-Day Web Portal Free Trial Methods ---
+  // --- 1-Month (30-Day) Web Portal Free Trial Methods ---
   public getWebTrialInfo(): { isActive: boolean; daysRemaining: number; expiresAt: string } {
     try {
       if (typeof window === 'undefined') return { isActive: false, daysRemaining: 0, expiresAt: '' };
@@ -537,11 +537,11 @@ class SubscriptionService {
     if (isElectronApp()) {
       return { 
         success: false, 
-        message: '7-Day Web Trial is strictly for Web Portal. Windows Desktop software requires official Hardware License Key.' 
+        message: '1-Month Web Trial is strictly for Web Portal. Windows Desktop software requires official Hardware License Key.' 
       };
     }
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const trialData = {
       startedAt: now.toISOString().split('T')[0],
       expiresAt: expiresAt.toISOString().split('T')[0],
@@ -552,7 +552,7 @@ class SubscriptionService {
       this.notifySubscribers();
       return { 
         success: true, 
-        message: `7-Day Free Web Trial activated! Valid until ${trialData.expiresAt}.` 
+        message: `1-Month (30-Day) Free Web Trial activated! Valid until ${trialData.expiresAt}.` 
       };
     } catch (e: any) {
       return { success: false, message: e.message || 'Failed to start trial.' };
@@ -563,7 +563,7 @@ class SubscriptionService {
     if (isElectronApp()) {
       return {
         success: false,
-        message: '7-Day Web Trial is strictly for Web Portal. Windows Desktop software requires official Hardware License Key.'
+        message: '1-Month Web Trial is strictly for Web Portal. Windows Desktop software requires official Hardware License Key.'
       };
     }
     if (!isCloudSaasMode()) {
@@ -575,15 +575,16 @@ class SubscriptionService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           domain: getTenantDomain(),
+          productCode: 'PHM',
           clientName: this.subscription.tenantName || getTenantDomain()
         })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        return { success: false, message: data.message || 'Trial cannot be started for this domain.' };
+        return { success: false, message: data.message || 'Trial cannot be started for this IP/domain.' };
       }
       await this.syncSaasDomainStatus();
-      return { success: true, message: data.message || '7-Day Free Trial activated!' };
+      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!' };
     } catch {
       return this.startWebTrial();
     }
@@ -694,7 +695,7 @@ class SubscriptionService {
           daysRemaining: saas.daysRemaining,
           graceDaysRemaining: saas.graceDaysRemaining,
           expiryDate: saas.expiresAt === 'lifetime' ? 'Lifetime (تاحیات)' : saas.expiresAt,
-          planName: saas.isTrial ? `7-Day Free Web Trial (${domain})` : `Cloud SaaS Enterprise (${domain})`,
+          planName: saas.isTrial ? `1-Month Free Web Trial (${domain})` : `Cloud SaaS Enterprise (${domain})`,
           tenantName: saas.clientName || domain,
           clockTampered: false,
           messageUrdu: saas.isTrial
@@ -755,11 +756,11 @@ class SubscriptionService {
             daysRemaining: trialInfo.daysRemaining,
             graceDaysRemaining: 0,
             expiryDate: trialInfo.expiresAt,
-            planName: '7-Day Free Web Trial (مفت ویب ٹرائل)',
+            planName: '1-Month Free Web Trial (مفت ویب ٹرائل)',
             tenantName: 'MBA Software House (Web Trial)',
             clockTampered: false,
             messageUrdu: `مفت ویب ٹرائل فعال ہے (${trialInfo.daysRemaining} دن باقی ہیں) — ملٹی برانچ ایڈمن`,
-            messageEnglish: `Web Portal 7-Day Free Trial active (${trialInfo.daysRemaining} days remaining).`,
+            messageEnglish: `Web Portal 1-Month Free Trial active (${trialInfo.daysRemaining} days remaining).`,
             whatsappContact: this.subscription.ownerContact.whatsapp,
             phoneContact: this.subscription.ownerContact.phone,
             emailContact: this.subscription.ownerContact.email || 'mbasofthub@gmail.com',

@@ -78,7 +78,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return saved as Language;
       }
     } catch {}
-    return 'ur';
+    return 'en';
   });
 
   const [currencyCode, setCurrencyCode] = useState<string>(() => getSavedCurrency());
@@ -89,15 +89,14 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (saved === 'international' || saved === 'bilingual' || saved === 'urdu') {
         return saved as DisplayMode;
       }
-      const curr = getSavedCurrency();
-      return (curr === 'PKR') ? 'bilingual' : 'international';
+      return 'international';
     } catch {
       return 'international';
     }
   });
 
   const isRTL = language === 'ur' || language === 'ps' || language === 'ar';
-  const isPureEnglish = (language === 'en' && displayMode !== 'bilingual') || displayMode === 'international' || (language === 'en' && currencyCode !== 'PKR');
+  const isPureEnglish = language === 'en' && displayMode !== 'bilingual';
 
   useEffect(() => {
     try {
@@ -184,6 +183,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setLanguage = (lang: Language) => {
     try {
       localStorage.setItem('pharmigo_language', lang);
+      if (lang === 'en') {
+        localStorage.setItem('pharmigo_display_mode', 'international');
+        setDisplayModeState('international');
+      } else if (lang === 'ur') {
+        localStorage.setItem('pharmigo_display_mode', 'urdu');
+        setDisplayModeState('urdu');
+      }
     } catch {}
     setLanguageState(lang);
   };
