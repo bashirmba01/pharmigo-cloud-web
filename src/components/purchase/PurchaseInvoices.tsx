@@ -742,18 +742,18 @@ export const PurchaseInvoices: React.FC = () => {
                 <table className="w-full text-xs text-start">
                   <thead>
                     <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px] bg-slate-50 dark:bg-slate-800/40">
-                      <th className="py-3 px-3 text-center w-10 font-bold">#</th>
-                      <th className="py-3 px-3 text-start font-bold min-w-[190px]">Medicine & Salt Formula</th>
-                      <th className="py-3 px-2 text-start font-bold min-w-[110px]">Batch No *</th>
-                      <th className="py-3 px-2 text-start font-bold min-w-[120px]">Expiry Date *</th>
-                      <th className="py-3 px-2 text-center font-bold w-20">Qty (Packs) *</th>
-                      <th className="py-3 px-2 text-center font-bold w-20 text-amber-500 dark:text-amber-400">Bonus (مفت)</th>
-                      <th className="py-3 px-2 text-center font-bold w-24 text-blue-500 dark:text-blue-400">TP % (ٹی پی %)</th>
-                      <th className="py-3 px-2 text-center font-bold w-24 text-purple-500 dark:text-purple-400">Disc % (ڈسکاؤنٹ)</th>
-                      <th className="py-3 px-2 text-end font-bold w-28 text-emerald-600 dark:text-emerald-400">Purchase Rate (خریداری ریٹ)</th>
-                      <th className="py-3 px-2 text-end font-bold w-24">MRP (فروخت)</th>
-                      <th className="py-3 px-3 text-end font-bold min-w-[100px]">Line Total</th>
-                      <th className="py-3 px-2 text-center w-12">Del</th>
+                      <th className="py-2.5 px-1.5 text-center w-8 font-bold">#</th>
+                      <th className="py-2.5 px-2 text-start font-bold min-w-[130px]">Medicine & Formula</th>
+                      <th className="py-2.5 px-1.5 text-start font-bold w-[86px]">Batch *</th>
+                      <th className="py-2.5 px-1.5 text-start font-bold w-[108px]">Expiry *</th>
+                      <th className="py-2.5 px-1 text-center font-bold w-14">Qty *</th>
+                      <th className="py-2.5 px-1 text-center font-bold w-14 text-amber-500 dark:text-amber-400">Bonus</th>
+                      <th className="py-2.5 px-1 text-center font-bold w-14 text-blue-500 dark:text-blue-400">TP %</th>
+                      <th className="py-2.5 px-1 text-center font-bold w-14 text-purple-500 dark:text-purple-400">Disc %</th>
+                      <th className="py-2.5 px-1.5 text-end font-bold w-[76px] text-emerald-600 dark:text-emerald-400">Cost Rate</th>
+                      <th className="py-2.5 px-1.5 text-end font-bold w-[70px]">MRP</th>
+                      <th className="py-2.5 px-2 text-end font-bold w-[82px]">Total</th>
+                      <th className="py-2.5 px-1 text-center w-9">Del</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">

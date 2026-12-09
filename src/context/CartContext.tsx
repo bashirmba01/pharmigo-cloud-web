@@ -21,6 +21,8 @@ interface CartContextType {
   togglePrivacyMode: () => void;
   
   // Cart Actions
+  billingMode: 'agency' | 'retail';
+  setBillingMode: (mode: 'agency' | 'retail') => void;
   addToCart: (product: Product, chosenBatch?: MedicineBatch, unit?: UnitDispenseType, qty?: number) => { success: boolean; error?: string; batchId?: string };
   removeFromCart: (batchId: string) => void;
   updateQuantity: (batchId: string, qty: number) => void;
@@ -58,6 +60,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [doctorPhone, setDoctorPhone] = useState<string>('');
   const [patientCnic, setPatientCnic] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [billingMode, setBillingModeState] = useState<'agency' | 'retail'>('agency');
   const [manualDiscountRs, setManualDiscountRs] = useState<number>(0);
   const [heldCarts, setHeldCarts] = useState<HoldCart[]>(() => db.getHeldCarts());
   const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
@@ -156,7 +159,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const retailUnitPrice = calculateUnitPrice(product.salePrice, product.packSize, unit);
     const wholesaleBasePrice = product.tp || Math.round(product.salePrice * 0.85 * 100) / 100;
-    const isWholesaleTpDefault = unit === 'pack' && settings.posTableConfig?.showTpColumn !== false;
+    const useTpRate = billingMode === 'agency'
+      ? settings.posTableConfig?.wholesaleShowTpColumn !== false
+      : settings.posTableConfig?.showTpColumn === true;
+    const isWholesaleTpDefault = unit === 'pack' && useTpRate;
     const initialUnitPrice = isWholesaleTpDefault ? wholesaleBasePrice : retailUnitPrice;
     const initialDiscPct = customer.customDiscountPercent || 0;
 
@@ -299,10 +305,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const changeUnitType = (batchId: string, unit: UnitDispenseType) => {
+    const settings = db.getSettings();
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
         const product = db.getProducts().find(p => p.id === item.productId);
-        const newPrice = product ? calculateUnitPrice(product.salePrice, product.packSize, unit) : item.unitPrice;
+        const retailPrice = product
+          ? calculateUnitPrice(product.salePrice, product.packSize, unit)
+          : calculateUnitPrice(item.mrp || item.unitPrice, item.packSize, unit);
+        const useTpRate = billingMode === 'agency'
+          ? settings.posTableConfig?.wholesaleShowTpColumn !== false
+          : settings.posTableConfig?.showTpColumn === true;
+        const tpPrice = product?.tp || item.tp || Math.round((product?.salePrice || item.mrp || item.unitPrice) * 0.85 * 100) / 100;
+        const newPrice = (unit === 'pack' && useTpRate) ? tpPrice : retailPrice;
         const disc = item.discountPercent || 0;
         return {
           ...item,
@@ -364,6 +378,28 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sound.playSoftBeep();
   };
 
+  const setBillingMode = (mode: 'agency' | 'retail') => {
+    setBillingModeState(mode);
+    const settings = db.getSettings();
+    const useTpRate = mode === 'agency'
+      ? settings.posTableConfig?.wholesaleShowTpColumn !== false
+      : settings.posTableConfig?.showTpColumn === true;
+    const products = db.getProducts();
+    setItems(prev => prev.map(item => {
+      if (item.unitType !== 'pack') return item;
+      const product = products.find(p => p.id === item.productId);
+      const retailPack = product?.salePrice || item.mrp || item.unitPrice;
+      const tpPack = product?.tp || item.tp || Math.round(retailPack * 0.85 * 100) / 100;
+      const nextPrice = useTpRate ? tpPack : retailPack;
+      const disc = item.discountPercent || 0;
+      return {
+        ...item,
+        unitPrice: nextPrice,
+        lineTotal: Math.round(item.quantity * nextPrice * (1 - disc / 100) * 100) / 100
+      };
+    }));
+  };
+
   // Totals
   const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
   const percentageDiscount = (subtotal * discountPercent) / 100;
@@ -383,6 +419,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDoctorPhone,
       patientCnic,
       setPatientCnic,
+      billingMode,
+      setBillingMode,
       discountPercent,
       setDiscountPercent,
       manualDiscountRs,

@@ -110,7 +110,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     items, customer, setCustomer, doctorName, setDoctorName,
     doctorPhone, setDoctorPhone,
     patientCnic, setPatientCnic, discountPercent, setDiscountPercent,
-    manualDiscountRs, setManualDiscountRs, privacyMode,
+    manualDiscountRs, setManualDiscountRs, privacyMode, billingMode, setBillingMode,
     addToCart, removeFromCart, updateQuantity, updateBonusQuantity, changeUnitType, updateCartItem,
     clearCart, heldCarts, holdCurrentCart, resumeHeldCart, deleteHeldCart,
     subtotal, discountAmount, totalAmount, isNarcoticPresent, totalItemsCount
@@ -631,8 +631,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     }
   };
 
-  // Business Mode & Agency Order Booking State
-  const [businessMode, setBusinessMode] = useState<'agency' | 'retail'>('agency');
+  // Business Mode & Agency Order Booking State (synced with CartContext pricing)
+  const [businessMode, setBusinessMode] = useState<'agency' | 'retail'>(billingMode || 'agency');
   const [salesmanName, setSalesmanName] = useState<string>('Tariq Javed (Order Booker)');
   const [customerAddress, setCustomerAddress] = useState<string>('double road quetta');
 
@@ -928,7 +928,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   };
 
   return (
-    <div className="p-3 lg:p-5 flex flex-col lg:flex-row gap-5 min-h-[calc(100vh-4.5rem)] lg:h-[calc(100vh-4.5rem)] overflow-y-auto lg:overflow-hidden">
+    <div className="p-2.5 lg:p-4 flex flex-col lg:flex-row gap-3.5 min-h-[calc(100vh-4.5rem)] lg:h-[calc(100vh-4.5rem)] overflow-y-auto lg:overflow-hidden">
       {/* Left Column: Fast Search & Cart Items List */}
       <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800/80 p-4 backdrop-blur-xl shadow-sm">
         
@@ -1274,6 +1274,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="button"
                   onClick={() => {
                     setBusinessMode('agency');
+                    setBillingMode('agency');
                     if (posConfig.autoFillPaidAmountWholesale && totalAmount > 0) {
                       setPaidAmountInput(totalAmount.toString());
                     } else {
@@ -1293,6 +1294,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="button"
                   onClick={() => {
                     setBusinessMode('retail');
+                    setBillingMode('retail');
                     if (posConfig.autoFillPaidAmountRetail !== false && totalAmount > 0) {
                       setPaidAmountInput(totalAmount.toString());
                     } else {
@@ -1492,8 +1494,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </div>
             </div>
           ) : (
-            <table className="w-full min-w-[650px] text-xs text-start">
-              <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px] sticky top-0 bg-white/95 dark:bg-slate-900/90 backdrop-blur z-10">
+            <table className="w-full text-[11px] text-start">
+              <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] sticky top-0 bg-white/95 dark:bg-slate-900/90 backdrop-blur z-10">
                 <tr>
                   <th className="pb-2 text-start font-bold ps-2">{t('item_col_product')}</th>
                   {activePosConfig.showBatchColumn !== false && (
@@ -1557,7 +1559,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate max-w-[180px]">
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate max-w-[130px]">
                               {item.salt}
                             </div>
                           </div>
@@ -1649,7 +1651,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 return;
                               }
                             }}
-                            className="w-14 py-1 px-1 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white shadow-sm"
+                            className="w-11 py-1 px-0.5 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white shadow-sm"
                             title={tLabel("Quantity - enter number or press ↑/↓, Enter to proceed", "تعداد - نمبر لکھیں یا ↑/↓ دبائیں")}
                           />
                           <button
@@ -1720,7 +1722,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                     return;
                                   }
                                 }}
-                                className="w-16 py-1 px-1 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-blue-600 dark:text-blue-400 shadow-sm"
+                                className="w-12 py-1 px-0.5 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-blue-600 dark:text-blue-400 shadow-sm"
                                 title={tLabel("TP % Margin - enter number or press ↑/↓, Enter to proceed", "ٹی پی مارجن فیصد - نمبر لکھیں یا ↑/↓ دبائیں")}
                               />
                               <span className="text-[10px] text-slate-400 font-mono">%</span>
@@ -1791,7 +1793,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                   return;
                                 }
                               }}
-                              className="w-14 py-1 px-1 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-emerald-600 dark:text-emerald-400 shadow-sm"
+                              className="w-11 py-1 px-0.5 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-emerald-600 dark:text-emerald-400 shadow-sm"
                               title={tLabel("Discount % - enter number or press ↑/↓, Enter for next medicine", "ڈسکاؤنٹ % - نمبر لکھیں یا ↑/↓ دبائیں")}
                             />
                             <span className="text-[10px] text-slate-400 font-mono">%</span>
@@ -1914,7 +1916,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       </div>
 
       {/* Right Column: Bill Summary, Payment Mode & Final Checkout */}
-      <div className="w-full lg:w-96 flex flex-col justify-between bg-white dark:bg-slate-900/90 rounded-3xl border border-slate-200 dark:border-slate-800/80 p-5 backdrop-blur-xl shadow-lg dark:shadow-2xl">
+      <div className="w-full lg:w-[320px] xl:w-[355px] shrink-0 flex flex-col justify-between bg-white dark:bg-slate-900/90 rounded-3xl border border-slate-200 dark:border-slate-800/80 p-4 backdrop-blur-xl shadow-lg dark:shadow-2xl lg:overflow-y-auto custom-scrollbar">
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
             <h3 className="font-black text-slate-900 dark:text-white text-base flex items-center gap-2">
@@ -1966,23 +1968,36 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
           {/* Calculations Table with TP & Discount Breakdown */}
           {(() => {
+            const scaleUnitVal = (packVal: number, packSize: number, unit: string) => {
+              if (unit === 'strip') {
+                const strips = Math.max(1, Math.round((packSize || 10) / 10));
+                return Math.round((packVal / strips) * 100) / 100;
+              }
+              if (unit === 'tablet') {
+                return Math.round((packVal / Math.max(1, packSize || 1)) * 100) / 100;
+              }
+              return packVal;
+            };
+
             const mrpSubtotal = items.reduce((sum, item) => {
-              const mrp = item.mrp || item.unitPrice || 0;
-              return sum + (item.quantity * mrp);
+              const unitMrp = scaleUnitVal(item.mrp || item.unitPrice || 0, item.packSize || 10, item.unitType);
+              return sum + (item.quantity * unitMrp);
             }, 0);
 
             const grossTpSubtotal = items.reduce((sum, item) => {
-              const tp = item.tp !== undefined ? item.tp : item.unitPrice;
-              return sum + (item.quantity * tp);
+              const unitMrp = scaleUnitVal(item.mrp || item.unitPrice || 0, item.packSize || 10, item.unitType);
+              const baseRate = item.unitPrice !== undefined ? item.unitPrice : unitMrp;
+              return sum + (item.quantity * baseRate);
             }, 0);
 
-            const tpMarginSaved = Math.max(0, mrpSubtotal - grossTpSubtotal);
+            const tpMarginSaved = Math.max(0, Math.round((mrpSubtotal - grossTpSubtotal) * 100) / 100);
             const avgTpPercent = mrpSubtotal > 0 ? Math.round((tpMarginSaved / mrpSubtotal) * 100 * 10) / 10 : 0;
 
             const itemDiscountTotal = items.reduce((sum, item) => {
-              const tp = item.tp !== undefined ? item.tp : item.unitPrice;
-              const lineGross = item.quantity * tp;
-              return sum + Math.max(0, lineGross - item.lineTotal);
+              const unitMrp = scaleUnitVal(item.mrp || item.unitPrice || 0, item.packSize || 10, item.unitType);
+              const baseRate = item.unitPrice !== undefined ? item.unitPrice : unitMrp;
+              const lineGross = item.quantity * baseRate;
+              return sum + Math.max(0, Math.round((lineGross - item.lineTotal) * 100) / 100);
             }, 0);
 
             return (
