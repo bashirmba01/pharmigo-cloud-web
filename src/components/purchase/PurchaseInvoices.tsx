@@ -739,21 +739,21 @@ export const PurchaseInvoices: React.FC = () => {
             ) : (
               /* Populated Items Table */
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-start">
+                <table className="w-full text-[11px] text-start [&_td]:!px-1 [&_th]:!px-1">
                   <thead>
-                    <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px] bg-slate-50 dark:bg-slate-800/40">
-                      <th className="py-2.5 px-1.5 text-center w-8 font-bold">#</th>
-                      <th className="py-2.5 px-2 text-start font-bold min-w-[130px]">Medicine & Formula</th>
-                      <th className="py-2.5 px-1.5 text-start font-bold w-[86px]">Batch *</th>
-                      <th className="py-2.5 px-1.5 text-start font-bold w-[108px]">Expiry *</th>
-                      <th className="py-2.5 px-1 text-center font-bold w-14">Qty *</th>
-                      <th className="py-2.5 px-1 text-center font-bold w-14 text-amber-500 dark:text-amber-400">Bonus</th>
-                      <th className="py-2.5 px-1 text-center font-bold w-14 text-blue-500 dark:text-blue-400">TP %</th>
-                      <th className="py-2.5 px-1 text-center font-bold w-14 text-purple-500 dark:text-purple-400">Disc %</th>
-                      <th className="py-2.5 px-1.5 text-end font-bold w-[76px] text-emerald-600 dark:text-emerald-400">Cost Rate</th>
-                      <th className="py-2.5 px-1.5 text-end font-bold w-[70px]">MRP</th>
-                      <th className="py-2.5 px-2 text-end font-bold w-[82px]">Total</th>
-                      <th className="py-2.5 px-1 text-center w-9">Del</th>
+                    <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] bg-slate-50 dark:bg-slate-800/40">
+                      <th className="py-2 text-center w-6 font-bold">#</th>
+                      <th className="py-2 text-start font-bold min-w-[92px]">Medicine</th>
+                      <th className="py-2 text-start font-bold w-[68px]">Batch *</th>
+                      <th className="py-2 text-start font-bold w-[90px]">Expiry *</th>
+                      <th className="py-2 text-center font-bold w-11">Qty *</th>
+                      <th className="py-2 text-center font-bold w-11 text-amber-500 dark:text-amber-400">Bonus</th>
+                      <th className="py-2 text-center font-bold w-11 text-blue-500 dark:text-blue-400">TP %</th>
+                      <th className="py-2 text-center font-bold w-11 text-purple-500 dark:text-purple-400">Disc %</th>
+                      <th className="py-2 text-end font-bold w-[58px] text-emerald-600 dark:text-emerald-400">Cost</th>
+                      <th className="py-2 text-end font-bold w-[52px]">MRP</th>
+                      <th className="py-2 text-end font-bold w-[68px]">Total</th>
+                      <th className="py-2 text-center w-7">Del</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -786,7 +786,7 @@ export const PurchaseInvoices: React.FC = () => {
                               required
                               value={item.batchNo}
                               onChange={e => updateDraftItem(item.tempId, { batchNo: e.target.value.toUpperCase() })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-xs"
+                              className="w-full py-1 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-[11px]"
                             />
                           </td>
 
@@ -797,7 +797,7 @@ export const PurchaseInvoices: React.FC = () => {
                               required
                               value={item.expiryDate}
                               onChange={e => updateDraftItem(item.tempId, { expiryDate: e.target.value })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-xs cursor-pointer"
+                              className="w-[88px] py-1 px-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-[10px] cursor-pointer"
                             />
                           </td>
 
@@ -809,7 +809,7 @@ export const PurchaseInvoices: React.FC = () => {
                               required
                               value={item.qty}
                               onChange={e => updateDraftItem(item.tempId, { qty: Math.max(1, parseInt(e.target.value) || 0) })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-black text-slate-900 dark:text-white text-xs"
+                              className="w-11 py-1 px-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-black text-slate-900 dark:text-white text-[11px]"
                             />
                           </td>
 
@@ -820,7 +820,7 @@ export const PurchaseInvoices: React.FC = () => {
                               min="0"
                               value={item.freeBonusQty}
                               onChange={e => updateDraftItem(item.tempId, { freeBonusQty: Math.max(0, parseInt(e.target.value) || 0) })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono text-emerald-600 dark:text-emerald-400 font-bold text-xs"
+                              className="w-11 py-1 px-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono text-emerald-600 dark:text-emerald-400 font-bold text-[11px]"
                               title="Free bonus units received (مفت بونس)"
                             />
                           </td>
@@ -835,7 +835,7 @@ export const PurchaseInvoices: React.FC = () => {
                                 max="100"
                                 value={item.tpPercent !== undefined ? item.tpPercent : (item.mrp > 0 ? Math.round(((item.mrp - item.tp) / item.mrp) * 100) : 15)}
                                 onChange={e => updateDraftItem(item.tempId, { tpPercent: parseInt(e.target.value) || 0 })}
-                                className="w-16 py-1.5 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-bold text-xs text-blue-600 dark:text-blue-400"
+                                className="w-11 py-1 px-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-bold text-[11px] text-blue-600 dark:text-blue-400"
                                 title="Trade Price discount percentage (ٹی پی فیصد مارجن)"
                               />
                               <span className="text-[10px] text-slate-400 font-mono">%</span>
@@ -852,7 +852,7 @@ export const PurchaseInvoices: React.FC = () => {
                                 max="100"
                                 value={item.discountPercent !== undefined ? item.discountPercent : 0}
                                 onChange={e => updateDraftItem(item.tempId, { discountPercent: parseInt(e.target.value) || 0 })}
-                                className="w-16 py-1.5 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-bold text-xs text-purple-600 dark:text-purple-400"
+                                className="w-11 py-1 px-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-center font-mono font-bold text-[11px] text-purple-600 dark:text-purple-400"
                                 title="Distributor extra discount percentage (ڈسٹری بیوٹر ڈسکاؤنٹ)"
                               />
                               <span className="text-[10px] text-slate-400 font-mono">%</span>
@@ -867,7 +867,7 @@ export const PurchaseInvoices: React.FC = () => {
                               min="0"
                               value={item.purchaseRate !== undefined ? item.purchaseRate : item.tp}
                               onChange={e => updateDraftItem(item.tempId, { purchaseRate: parseFloat(e.target.value) || 0 })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/50 text-end font-mono text-emerald-600 dark:text-emerald-400 text-xs font-black"
+                              className="w-full py-1 px-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/50 text-end font-mono text-emerald-600 dark:text-emerald-400 text-[11px] font-black"
                               title="Net Purchase Rate = TP - Discount (خالص خریداری ریٹ)"
                             />
                           </td>
@@ -880,7 +880,7 @@ export const PurchaseInvoices: React.FC = () => {
                               min="0"
                               value={item.mrp}
                               onChange={e => updateDraftItem(item.tempId, { mrp: parseFloat(e.target.value) || 0 })}
-                              className="w-full py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-end font-mono text-slate-900 dark:text-white text-xs font-semibold"
+                              className="w-full py-1 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-end font-mono text-slate-900 dark:text-white text-[11px] font-semibold"
                             />
                           </td>
 
