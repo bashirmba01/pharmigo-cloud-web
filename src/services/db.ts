@@ -4,7 +4,7 @@ import {
   NarcoticLog, CustomerLedgerEntry, HoldCart, AgencyBranch, AgencyOrder,
   BranchCounter, CashSubmission, PartnerDeposit, SalaryPayment, BookerSettlementRecord, BookerFinancialProfile,
   AgencyNotification, PaymentMode, VoucherConfig, StockIndentItem, StockIndentOrder,
-  SupplierDebitNote, SupplierDebitNoteItem, WantBookItem, ClinicalDrugInteractionRule
+  SupplierDebitNote, SupplierDebitNoteItem, WantBookItem, ClinicalDrugInteractionRule, CartItem
 } from '../types/pharmacy.ts';
 
 import { 
@@ -840,12 +840,31 @@ class PharmacyDbService {
     this.notifyBroadcast('batch_deleted', { batchId: id });
   }
 
+  private getPackEquivalentQty(item: {
+    quantity?: number;
+    qty?: number;
+    bonusQty?: number;
+    unitType?: 'pack' | 'strip' | 'tablet';
+    packSize?: number;
+  }): number {
+    const baseQty = (item.quantity ?? item.qty ?? 0) + (item.bonusQty || 0);
+    if (item.unitType === 'strip') {
+      const stripsPerPack = Math.max(1, Math.round((item.packSize || 10) / 10));
+      return Math.round((baseQty / stripsPerPack) * 1000) / 1000;
+    }
+    if (item.unitType === 'tablet') {
+      const tabsPerPack = Math.max(1, item.packSize || 1);
+      return Math.round((baseQty / tabsPerPack) * 1000) / 1000;
+    }
+    return baseQty;
+  }
+
   // Deduct Stock on Sale (with FEFO allocation)
   deductStock(batchId: string, qty: number): void {
     const batches = this.getBatches();
     const batch = batches.find(b => b.id === batchId);
     if (batch) {
-      batch.stockQty = Math.max(0, batch.stockQty - qty);
+      batch.stockQty = Math.max(0, Math.round((batch.stockQty - qty) * 1000) / 1000);
       this.setItem(STORAGE_KEYS.BATCHES, batches);
     }
   }
@@ -855,7 +874,7 @@ class PharmacyDbService {
     const batches = this.getBatches();
     const batch = batches.find(b => b.id === batchId);
     if (batch) {
-      batch.stockQty += qty;
+      batch.stockQty = Math.round((batch.stockQty + qty) * 1000) / 1000;
       this.setItem(STORAGE_KEYS.BATCHES, batches);
     }
   }
@@ -957,10 +976,10 @@ class PharmacyDbService {
     sales.unshift(sale);
     this.setItem(STORAGE_KEYS.SALES, sales);
 
-    // Deduct batch stocks (including any free bonus items)
+    // Deduct batch stocks (converting strip/tablet units to pack equivalents, including any free bonus items)
     sale.items.forEach(item => {
-      const totalQty = item.quantity + (item.bonusQty || 0);
-      this.deductStock(item.batchId, totalQty);
+      const packQty = this.getPackEquivalentQty(item);
+      this.deductStock(item.batchId, packQty);
     });
 
     // If credit / khata sale, update customer debt and record ledger entry (only for completed sales)
@@ -1173,15 +1192,16 @@ class PharmacyDbService {
     const sales = this.getSales();
     const idx = sales.findIndex(s => s.id === invoiceId || s.invoiceNo === invoiceId);
     if (idx === -1) return false;
+    if (sales[idx].status === 'cancelled' || sales[idx].status === 'returned') return false;
 
     const sale = { ...sales[idx] };
     sale.status = 'cancelled';
     sale.paymentStatus = 'unpaid';
 
-    // Restore batch stock (including any free bonus items)
+    // Restore batch stock (pack-equivalent qty including bonus items)
     sale.items.forEach(item => {
-      const totalQty = item.quantity + (item.bonusQty || 0);
-      this.restoreStock(item.batchId, totalQty);
+      const packQty = this.getPackEquivalentQty(item);
+      this.restoreStock(item.batchId, packQty);
     });
 
     sales[idx] = sale;
@@ -1306,20 +1326,35 @@ class PharmacyDbService {
     }
 
     const sale = { ...sales[idx] };
-    const validItems = returnData.returnedItems.filter(i => i.qty > 0);
-    if (validItems.length === 0) {
-      return { success: false, message: 'No valid return quantities selected / واپسی کیلئے کوئی دوا منتخب نہیں کی' };
+    const cappedItems = returnData.returnedItems
+      .map(retItem => {
+        const orig = sale.items.find(
+          ci => (retItem.batchId && ci.batchId === retItem.batchId) || (ci.batchNo === retItem.batchNo && ci.productId === retItem.productId)
+        );
+        const remainingQty = orig ? Math.max(0, (orig.quantity || 0) - (orig.returnedQty || 0)) : retItem.qty;
+        const safeQty = Math.min(Math.max(0, retItem.qty), remainingQty);
+        return { ...retItem, qty: safeQty, orig };
+      })
+      .filter(i => i.qty > 0);
+
+    if (cappedItems.length === 0) {
+      return { success: false, message: 'No valid returnable quantities left on this invoice / اس بل پر واپسی کیلئے کوئی قابلِ واپسی مقدار باقی نہیں' };
     }
+
+    // Prorate invoice-level discount if applicable
+    const invoiceDiscountFactor =
+      sale.subtotal > 0 && sale.discountAmount > 0
+        ? Math.max(0, (sale.subtotal - sale.discountAmount) / sale.subtotal)
+        : 1;
 
     // Calculate total refund
     let totalRefund = 0;
-    validItems.forEach(retItem => {
-      const originalCartItem = sale.items.find(ci => ci.batchId === retItem.batchId || ci.batchNo === retItem.batchNo);
-      const discountPct = originalCartItem?.discountPercent || 0;
-      const effectiveUnitPrice = retItem.unitPrice * (1 - discountPct / 100);
+    cappedItems.forEach(retItem => {
+      const discountPct = retItem.orig?.discountPercent || 0;
+      const effectiveUnitPrice = retItem.unitPrice * (1 - discountPct / 100) * invoiceDiscountFactor;
       totalRefund += Math.round(effectiveUnitPrice * retItem.qty * 100) / 100;
     });
-    totalRefund = Math.round(totalRefund);
+    totalRefund = Math.min(sale.totalAmount, Math.round(totalRefund));
 
     // Create SalesReturn record
     const returnNo = `RET-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -1333,22 +1368,27 @@ class PharmacyDbService {
       refundMethod: returnData.refundMethod,
       reasonCategory: returnData.reason,
       reasonNotes: `Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`,
-      items: validItems.map(vi => ({
+      items: cappedItems.map(vi => ({
+        batchId: vi.batchId || vi.orig?.batchId,
         productId: vi.productId,
         productName: vi.productName,
         batchNo: vi.batchNo,
         qty: vi.qty,
-        refundAmount: Math.round(vi.qty * vi.unitPrice),
+        unitType: vi.orig?.unitType,
+        packSize: vi.orig?.packSize,
+        refundAmount: Math.round(vi.qty * vi.unitPrice * (1 - (vi.orig?.discountPercent || 0) / 100) * invoiceDiscountFactor),
         condition: vi.condition
       }))
     };
 
-    // Save to returns register (this also restores batch stock for 'good' condition items!)
+    // Save to returns register (restores exact batch & pack-equivalent stock for 'good' condition items)
     this.createReturn(salesReturn);
 
     // Update item quantities & returnedQty in sale invoice
     sale.items = sale.items.map(ci => {
-      const match = validItems.find(vi => vi.batchId === ci.batchId || vi.batchNo === ci.batchNo);
+      const match = cappedItems.find(
+        vi => (vi.batchId && ci.batchId === vi.batchId) || (vi.batchNo === ci.batchNo && vi.productId === ci.productId)
+      );
       if (match) {
         return {
           ...ci,
@@ -1872,12 +1912,17 @@ class PharmacyDbService {
     list.unshift(ret);
     this.setItem(STORAGE_KEYS.RETURNS, list);
 
-    // If items are in 'good' condition, restore to stock
+    // If items are in 'good' condition, restore exact batch & pack-equivalent qty to stock
+    const batches = this.getBatches();
     ret.items.forEach(it => {
       if (it.condition === 'good') {
-        const batch = this.getBatches().find(b => b.batchNo === it.batchNo);
+        const batch =
+          (it.batchId ? batches.find(b => b.id === it.batchId) : undefined) ||
+          batches.find(b => b.batchNo === it.batchNo && (!it.productId || b.productId === it.productId)) ||
+          batches.find(b => b.batchNo === it.batchNo);
         if (batch) {
-          this.restoreStock(batch.id, it.qty);
+          const packQty = this.getPackEquivalentQty({ qty: it.qty, unitType: it.unitType, packSize: it.packSize });
+          this.restoreStock(batch.id, packQty);
         }
       }
     });
@@ -3553,9 +3598,21 @@ class PharmacyDbService {
     const list = this.getSupplierDebitNotes();
     const note = list.find(d => d.id === id);
     if (note) {
+      const prevStatus = note.status;
       note.status = status;
       if (memoNo) note.distributorCreditMemoNo = memoNo;
       this.setItem(STORAGE_KEYS.DEBIT_NOTES, list);
+
+      // Deduct claimed credit from supplier payable once when distributor credit memo is received
+      if (status === 'credit_received' && prevStatus !== 'credit_received' && note.supplierId && note.totalClaimAmount > 0) {
+        const supp = this.getSuppliers().find(s => s.id === note.supplierId);
+        if (supp) {
+          this.saveSupplier({
+            ...supp,
+            currentPayable: Math.max(0, Math.round((supp.currentPayable - note.totalClaimAmount) * 100) / 100),
+          });
+        }
+      }
     }
   }
 

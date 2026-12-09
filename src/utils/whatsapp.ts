@@ -144,7 +144,7 @@ export const buildInvoiceWhatsAppUrl = (
       ? invoice.doctorPhone
       : invoice.customerPhone;
 
-  const cleanPhone = formatCleanPhone(rawPhone);
+  const cleanPhone = formatCleanPhone(rawPhone, settings.countryPhoneCode);
   const text = generateInvoiceMessageText(invoice, settings, recipientType, 'whatsapp');
   const encoded = encodeURIComponent(text);
 
@@ -166,7 +166,7 @@ export const buildInvoiceSmsUrl = (
       ? invoice.doctorPhone
       : invoice.customerPhone;
 
-  const cleanPhone = formatCleanPhone(rawPhone);
+  const cleanPhone = formatCleanPhone(rawPhone, settings.countryPhoneCode);
   const text = generateInvoiceMessageText(invoice, settings, recipientType, 'sms');
   const encoded = encodeURIComponent(text);
 
@@ -176,7 +176,7 @@ export const buildInvoiceSmsUrl = (
 };
 
 export const buildDueReminderWhatsAppUrl = (customer: Customer, settings: StoreSettings): string => {
-  const cleanPhone = formatCleanPhone(customer.phone);
+  const cleanPhone = formatCleanPhone(customer.phone, settings.countryPhoneCode);
 
   const text =
 `🏥 *${settings.businessName.toUpperCase()}*
@@ -234,7 +234,7 @@ export const buildAgencyOrderWhatsAppUrl = (
   branchPhone?: string
 ): string => {
   const text = formatAgencyOrderSlipWhatsAppText(order, settings, branchPhone);
-  const cleanPhone = formatCleanPhone(targetPhone || order.pharmacyPhone);
+  const cleanPhone = formatCleanPhone(targetPhone || order.pharmacyPhone, settings.countryPhoneCode);
   const encoded = encodeURIComponent(text);
   return cleanPhone.length >= 10
     ? `https://wa.me/${cleanPhone}?text=${encoded}`

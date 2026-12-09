@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
 import { Supplier } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { Truck, Plus, Phone, MapPin, Building, X, Pencil, Trash2 } from 'lucide-react';
+import { Truck, Plus, Phone, MapPin, Building, X, Pencil, Trash2, Banknote } from 'lucide-react';
 import { sound } from '../../services/soundService.ts';
 
 export const SupplierDirectory: React.FC = () => {
@@ -15,6 +15,43 @@ export const SupplierDirectory: React.FC = () => {
   // Edit Supplier State
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
+
+  // Pay Supplier State
+  const [payingSupplier, setPayingSupplier] = useState<Supplier | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payNote, setPayNote] = useState('');
+
+  useEffect(() => {
+    const syncSupps = () => setSuppliers(db.getSuppliers());
+    window.addEventListener('pharmigo_database_updated', syncSupps);
+    window.addEventListener('pharmigo_remote_sync', syncSupps);
+    return () => {
+      window.removeEventListener('pharmigo_database_updated', syncSupps);
+      window.removeEventListener('pharmigo_remote_sync', syncSupps);
+    };
+  }, []);
+
+  const handlePaySupplierSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingSupplier) return;
+    const amt = parseFloat(payAmount) || 0;
+    if (amt <= 0) return;
+    const updatedPayable = Math.max(0, Math.round((payingSupplier.currentPayable - amt) * 100) / 100);
+    db.updateSupplier({ ...payingSupplier, currentPayable: updatedPayable });
+    db.addExpense({
+      id: `exp_supp_${Date.now()}`,
+      category: 'Supplier Payment',
+      amount: Math.round(amt),
+      spentOn: new Date().toISOString(),
+      note: `Paid distributor ${payingSupplier.name}${payNote.trim() ? `: ${payNote.trim()}` : ''}`,
+      recordedBy: 'Accounts / Admin'
+    });
+    sound.playSuccessChime();
+    setPayingSupplier(null);
+    setPayAmount('');
+    setPayNote('');
+    setSuppliers(db.getSuppliers());
+  };
 
   const handleDeleteSupplier = (sup: Supplier) => {
     if (window.confirm(`Are you sure you want to delete distributor "${sup.name}"? This cannot be undone.`)) {
@@ -117,6 +154,20 @@ export const SupplierDirectory: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  {sup.currentPayable > 0 && (
+                    <button
+                      onClick={() => {
+                        setPayingSupplier(sup);
+                        setPayAmount(String(Math.round(sup.currentPayable)));
+                        setPayNote('');
+                      }}
+                      title="Record Payment / سپلائر ادائیگی"
+                      className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 text-[10px] font-black transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      <Banknote className="w-3 h-3" />
+                      <span>Pay</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       setEditingSupplier({ ...sup });
@@ -250,6 +301,54 @@ export const SupplierDirectory: React.FC = () => {
               >
                 Register Supplier
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pay Supplier Modal */}
+      {payingSupplier && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-emerald-500/30 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="font-bold text-white text-base">Pay Distributor / سپلائر ادائیگی</h3>
+                <p className="text-[11px] text-slate-400">{payingSupplier.name} — Pending: {formatMoney(payingSupplier.currentPayable, settings.currencySymbol)}</p>
+              </div>
+              <button onClick={() => setPayingSupplier(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handlePaySupplierSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Payment Amount *</label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={payAmount}
+                  onChange={e => setPayAmount(e.target.value)}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-emerald-400 font-mono font-bold text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Receipt / Reference Note</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Bank Transfer / Cheque # or Cash"
+                  value={payNote}
+                  onChange={e => setPayNote(e.target.value)}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" onClick={() => setPayingSupplier(null)} className="py-2 px-4 rounded-xl bg-slate-800 text-slate-300 font-bold cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" className="py-2 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg cursor-pointer">
+                  Confirm Payment
+                </button>
+              </div>
             </form>
           </div>
         </div>

@@ -281,11 +281,24 @@ export const PurchaseInvoices: React.FC = () => {
       db.saveBatch(newBatch);
     });
 
-    // Update supplier payable
+    // Update supplier payable (credit) or record cash payment expense
     const supp = suppliers.find(s => s.id === selectedSupplier);
-    if (supp) {
-      supp.currentPayable += totals.totalCost;
-      db.saveSupplier(supp);
+    if (paymentType === 'credit' && supp) {
+      db.saveSupplier({
+        ...supp,
+        currentPayable: Math.round(((supp.currentPayable || 0) + totals.totalCost) * 100) / 100
+      });
+    } else if (paymentType === 'cash' && totals.totalCost > 0) {
+      db.addExpense({
+        id: `exp_pur_${Date.now()}`,
+        category: 'Stock Purchase (Cash)',
+        amount: Math.round(totals.totalCost),
+        spentOn: new Date().toISOString(),
+        note: `Cash purchase #${invoiceNo} from ${supp?.name || 'Distributor'} (${draftItems.length} items)`,
+        recordedBy: 'Purchase Station',
+        agencyId: targetAgency ? targetAgency.id : 'central',
+        agencyName: targetAgency ? targetAgency.name : 'Central HQ'
+      });
     }
 
     sound.playSuccessChime();
@@ -483,7 +496,7 @@ export const PurchaseInvoices: React.FC = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs">
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 font-bold mb-1">
                   Distributor / Supplier (سپلائر) *
@@ -542,6 +555,20 @@ export const PurchaseInvoices: React.FC = () => {
                   onChange={e => setInvoiceDate(e.target.value)}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono focus:outline-none focus:border-emerald-500 cursor-pointer"
                 />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 font-bold mb-1">
+                  Payment Mode (ادائیگی طریقہ)
+                </label>
+                <select
+                  value={paymentType}
+                  onChange={e => setPaymentType(e.target.value as 'credit' | 'cash')}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
+                >
+                  <option value="credit">💳 Credit / Khata (سپلائر کھاتہ)</option>
+                  <option value="cash">💵 Paid Cash (نقد ادائیگی)</option>
+                </select>
               </div>
             </div>
           </div>

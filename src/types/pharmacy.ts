@@ -228,10 +228,13 @@ export interface SalesReturn {
   reasonCategory: string;
   reasonNotes?: string;
   items: {
+    batchId?: string;
     productId: string;
     productName: string;
     batchNo: string;
     qty: number;
+    unitType?: 'pack' | 'strip' | 'tablet';
+    packSize?: number;
     refundAmount: number;
     condition: 'good' | 'damaged' | 'expired' | 'wrong';
   }[];
@@ -462,6 +465,7 @@ export interface StoreSettings {
   currencyPosition?: 'prefix' | 'suffix';
   currencyDecimalPlaces?: number;
   countryPreset?: string;
+  countryPhoneCode?: string;
   taxEnabled?: boolean;
   taxName?: string;
   taxRate?: number;

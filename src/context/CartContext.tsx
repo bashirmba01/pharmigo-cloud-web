@@ -72,7 +72,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  // Unit price calculation helper
+    // Unit price calculation helper
   const calculateUnitPrice = (productPrice: number, packSize: number, unit: UnitDispenseType): number => {
     if (unit === 'pack') return productPrice;
     if (unit === 'strip') {
@@ -81,6 +81,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     // single tablet / unit
     return Math.round((productPrice / Math.max(1, packSize)) * 100) / 100;
+  };
+
+  const toPackUnits = (qty: number, unit: UnitDispenseType, packSize: number): number => {
+    if (unit === 'strip') return qty / Math.max(1, Math.round((packSize || 10) / 10));
+    if (unit === 'tablet') return qty / Math.max(1, packSize || 1);
+    return qty;
   };
 
   const addToCart = (
@@ -138,25 +144,32 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Check stock limit
-    const existing = items.find(i => i.batchId === batch!.id && i.unitType === unit);
-    const currentQtyInCart = existing ? existing.quantity : 0;
-    if (!settings.allowNegativeStock && (batch.stockQty <= 0 || currentQtyInCart + qty > batch.stockQty) && unit === 'pack') {
+    // Check stock limit (accounting for pack vs strip/tablet equivalents across batch rows in cart)
+    const inCartPacksForBatch = items
+      .filter(i => i.batchId === batch!.id)
+      .reduce((sum, i) => sum + toPackUnits(i.quantity + (i.bonusQty || 0), i.unitType, i.packSize || product.packSize || 10), 0);
+    const incomingPacks = toPackUnits(qty, unit, product.packSize || 10);
+    if (!settings.allowNegativeStock && (batch.stockQty <= 0 || inCartPacksForBatch + incomingPacks > batch.stockQty + 0.0001)) {
       sound.playErrorAlert();
       return { success: false, error: `"${product.name}" (Batch ${batch.batchNo}) کا دستیاب اسٹاک صرف ${batch.stockQty} پیکس ہے!` };
     }
 
-    const unitPrice = calculateUnitPrice(product.salePrice, product.packSize, unit);
+    const retailUnitPrice = calculateUnitPrice(product.salePrice, product.packSize, unit);
+    const wholesaleBasePrice = product.tp || Math.round(product.salePrice * 0.85 * 100) / 100;
+    const isWholesaleTpDefault = unit === 'pack' && settings.posTableConfig?.showTpColumn !== false;
+    const initialUnitPrice = isWholesaleTpDefault ? wholesaleBasePrice : retailUnitPrice;
+    const initialDiscPct = customer.customDiscountPercent || 0;
 
     setItems(prev => {
       const idx = prev.findIndex(i => i.batchId === batch!.id && i.unitType === unit);
       if (idx >= 0) {
         const updated = [...prev];
         const newQty = updated[idx].quantity + qty;
+        const disc = updated[idx].discountPercent || 0;
         updated[idx] = {
           ...updated[idx],
           quantity: newQty,
-          lineTotal: Math.round(newQty * updated[idx].unitPrice * 100) / 100
+          lineTotal: Math.round(newQty * updated[idx].unitPrice * (1 - disc / 100) * 100) / 100
         };
         return updated;
       } else {
@@ -171,13 +184,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           unitType: unit,
           quantity: qty,
           bonusQty: 0,
-          unitPrice: product.tp || Math.round(product.salePrice * 0.85 * 100) / 100,
-          tp: (batch && batch.tp) ? batch.tp : (product.tp || Math.round(product.salePrice * 0.85 * 100) / 100),
+          unitPrice: initialUnitPrice,
+          tp: (batch && batch.tp) ? batch.tp : wholesaleBasePrice,
           tpPercent: product.mrp && product.tp ? Math.round(((product.mrp - product.tp) / product.mrp) * 100 * 10) / 10 : 15,
-          purchaseRate: (batch && (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp)) ? (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp) : (product.tp || Math.round(product.salePrice * 0.85 * 100) / 100),
+          purchaseRate: (batch && (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp)) ? (batch.purchaseRate !== undefined ? batch.purchaseRate : batch.tp) : wholesaleBasePrice,
           mrp: product.mrp || product.salePrice,
-          discountPercent: customer.customDiscountPercent || 0,
-          lineTotal: Math.round(qty * ((product.tp || Math.round(product.salePrice * 0.85 * 100) / 100) * (1 - (customer.customDiscountPercent || 0) / 100)) * 100) / 100,
+          discountPercent: initialDiscPct,
+          lineTotal: Math.round(qty * initialUnitPrice * (1 - initialDiscPct / 100) * 100) / 100,
           isNarcotic: product.isNarcotic,
           category: product.category,
           image: product.image,
@@ -203,12 +216,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       removeFromCart(batchId);
       return;
     }
+    const settings = db.getSettings();
+    const batch = db.getBatchById(batchId);
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
+        const packNeeded = toPackUnits(qty + (item.bonusQty || 0), item.unitType, item.packSize || 10);
+        const safeQty =
+          !settings.allowNegativeStock && batch && packNeeded > batch.stockQty
+            ? Math.max(1, item.quantity)
+            : qty;
+        const disc = item.discountPercent || 0;
         return {
           ...item,
-          quantity: qty,
-          lineTotal: Math.round(qty * item.unitPrice * 100) / 100
+          quantity: safeQty,
+          lineTotal: Math.round(safeQty * item.unitPrice * (1 - disc / 100) * 100) / 100
         };
       }
       return item;
@@ -282,11 +303,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (item.batchId === batchId) {
         const product = db.getProducts().find(p => p.id === item.productId);
         const newPrice = product ? calculateUnitPrice(product.salePrice, product.packSize, unit) : item.unitPrice;
+        const disc = item.discountPercent || 0;
         return {
           ...item,
           unitType: unit,
           unitPrice: newPrice,
-          lineTotal: Math.round(item.quantity * newPrice * 100) / 100
+          lineTotal: Math.round(item.quantity * newPrice * (1 - disc / 100) * 100) / 100
         };
       }
       return item;
