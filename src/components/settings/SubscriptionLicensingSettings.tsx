@@ -7,8 +7,10 @@ import {
 import { subscriptionService, SubscriptionHealth, DeploymentMode, isCloudSaasMode } from '../../services/subscriptionService.ts';
 import { getTenantDomain } from '../../utils/apiConfig.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
 
 export const SubscriptionLicensingSettings: React.FC = () => {
+  const { tr4 } = useLanguage();
   const [health, setHealth] = useState<SubscriptionHealth>(() => subscriptionService.getHealth());
   const [subData, setSubData] = useState(() => subscriptionService.getSubscription());
   const [standaloneLic, setStandaloneLic] = useState(() => subscriptionService.getStandaloneLicense());
@@ -94,11 +96,16 @@ export const SubscriptionLicensingSettings: React.FC = () => {
         </div>
         <div className="text-xs space-y-1">
           <h4 className="font-extrabold text-emerald-300 flex items-center gap-2">
-            <span>Strict Zero Data Deletion Guarantee (ڈیٹا مکمل محفوظ رکھنے کی ضمانت)</span>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] uppercase tracking-wider font-mono">Guaranteed</span>
+            <span>{tr4('Strict Zero Data Deletion Guarantee', 'ڈیٹا مکمل محفوظ رکھنے کی ضمانت', 'د معلوماتو د بشپړ خوندیتوب تضمین', 'ضمان الحفاظ الكامل على البيانات')}</span>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] uppercase tracking-wider font-mono">{tr4('Guaranteed', 'ضمانت شدہ', 'تضمین شوی', 'مضمون')}</span>
           </h4>
           <p className="text-slate-300 leading-relaxed">
-            سبسکرپشن معطل یا ختم ہونے پر آپ کا کوئی بھی ڈیٹا ڈیلیٹ نہیں کیا جاتا۔ کسٹمر کے تمام بل، ادویات کا اسٹاک، گاہکوں کے کھاتے اور اکاؤنٹس ڈیٹا بیس میں مستقل محفوظ رہتے ہیں اور ادائیگی یا لائسنس رینیو ہوتے ہی سب کچھ فوراً ویسا کا ویسا بحال ہو جاتا ہے۔
+            {tr4(
+              'Zero data is ever deleted when a subscription expires or pauses. All sales invoices, medicine stock, customer khata, and ledger accounts stay safely preserved and restore immediately upon activation.',
+              'سبسکرپشن معطل یا ختم ہونے پر آپ کا کوئی بھی ڈیٹا ڈیلیٹ نہیں کیا جاتا۔ کسٹمر کے تمام بل، ادویات کا اسٹاک، گاہکوں کے کھاتے اور اکاؤنٹس ڈیٹا بیس میں مستقل محفوظ رہتے ہیں اور لائسنس رینیو ہوتے ہی سب کچھ فوراً بحال ہو جاتا ہے۔',
+              'د ګډون پای ته رسېدو سره ستاسو هیڅ ډیټا نه ړنګېږي. ټول بلونه، د درملو زېرمه، د پیرودونکو حسابونه او لیجر په خوندي ډول پاتې کېږي او د فعالېدو سره سم بېرته بحالېږي.',
+              'لا يتم حذف أي بيانات مطلقاً عند انتهاء أو تعليق الاشتراك. تبقى جميع فواتير المبيعات ومخزون الأدوية ودفاتر العملاء محفوظة بأمان وتعود للعمل فوراً عند التجديد.'
+            )}
           </p>
         </div>
       </div>

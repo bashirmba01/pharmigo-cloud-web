@@ -1920,11 +1920,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-amber-500 flex-shrink-0 animate-bounce" />
               <span className="text-slate-600 dark:text-slate-300 text-[11px]">
-                Busiest window: <strong className="text-slate-900 dark:text-white">6:00 PM – 9:00 PM</strong>
+                {tr4('Busiest window:', 'مصروف ترین وقت:', 'تر ټولو بوخت وخت:', 'وقت الذروة:')}{' '}
+                <strong className="text-slate-900 dark:text-white">6:00 PM – 9:00 PM</strong>
               </span>
             </div>
             <span className="text-[10px] font-bold text-emerald-500 dark:text-emerald-400">
-              Peak Rush
+              {tr4('Peak Rush', 'مصروف وقت', 'بوخت ساعت', 'ذروة العمل')}
             </span>
           </div>
         </div>

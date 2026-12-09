@@ -72,6 +72,7 @@ interface LanguageContextType {
 
 const translations = { en, ur, ps, ar };
 const originalTextCache = new WeakMap<Node, string>();
+const lastAppliedTranslationCache = new WeakMap<Node, string>();
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
@@ -168,14 +169,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const cur = node.nodeValue;
       if (!cur) return;
 
-      // Remember untouched original English source if this text looks like untranslated source
       if (!originalTextCache.has(node)) {
         originalTextCache.set(node, cur);
       } else {
         const prevOrig = originalTextCache.get(node)!;
-        // If React updated the node text to something new (not our own translated output), refresh source cache
-        const prevTranslated = transformStringForLang(prevOrig);
-        if (cur !== prevOrig && cur !== prevTranslated && cur !== cleanPureEnglish(prevOrig)) {
+        const lastApplied = lastAppliedTranslationCache.get(node);
+        // Only treat current value as a new React source if it wasn't written by our translator
+        if (cur !== prevOrig && cur !== lastApplied && cur !== cleanPureEnglish(prevOrig)) {
           originalTextCache.set(node, cur);
         }
       }
@@ -185,6 +185,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (target !== cur) {
         node.nodeValue = target;
       }
+      lastAppliedTranslationCache.set(node, target);
     };
 
     const processElement = (el: HTMLElement) => {
