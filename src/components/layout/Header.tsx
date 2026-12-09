@@ -1,11 +1,11 @@
 import React from 'react';
-import { useLanguage } from '../../i18n/LanguageContext.tsx';
-import { useTheme, THEME_OPTIONS } from '../../context/ThemeContext.tsx';
+import { useLanguage, Language } from '../../i18n/LanguageContext.tsx';
+import { useTheme, THEME_OPTIONS, ThemeOption } from '../../context/ThemeContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
 import { db } from '../../services/db.ts';
 import { 
-  Globe, Eye, EyeOff, ShieldCheck, 
+  Globe, Eye, EyeOff, ShieldCheck, Check,
   Wifi, UserCheck, Stethoscope, ChevronDown, LogOut,
   Building2, User, CreditCard, Menu, Smartphone
 } from 'lucide-react';
@@ -19,8 +19,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
-  const { language, setLanguage, setDisplayMode, t } = useLanguage();
-  const { theme, setTheme, isDark } = useTheme();
+  const { language, setLanguage, t, tr4 } = useLanguage();
+  const { theme, setTheme } = useTheme();
   const { 
     user, switchCounter, logout,
     selectedAgencyId, setSelectedAgencyId 
@@ -28,8 +28,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const { privacyMode, togglePrivacyMode, heldCarts } = useCart();
   const [showRoleDropdown, setShowRoleDropdown] = React.useState(false);
   const [showThemeDropdown, setShowThemeDropdown] = React.useState(false);
+  const [showLangDropdown, setShowLangDropdown] = React.useState(false);
   const [showMobileModal, setShowMobileModal] = React.useState(false);
   const [settings, setSettings] = React.useState(() => db.getSettings());
+
+  const getThemeName = (opt: ThemeOption) =>
+    language === 'ur' ? opt.nameUr : language === 'ps' ? opt.namePs : language === 'ar' ? opt.nameAr : opt.nameEn;
+
+  const LANGUAGE_OPTIONS: Array<{ id: Language; native: string; label: string; dir: 'ltr' | 'rtl' }> = [
+    { id: 'en', native: 'EN', label: 'English', dir: 'ltr' },
+    { id: 'ur', native: 'اردو', label: 'Urdu', dir: 'rtl' },
+    { id: 'ps', native: 'پښتو', label: 'Pashto', dir: 'rtl' },
+    { id: 'ar', native: 'عربي', label: 'العربية', dir: 'rtl' },
+  ];
 
   React.useEffect(() => {
     const handleUpdate = () => setSettings(db.getSettings());
@@ -59,7 +70,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
         <button
           onClick={onOpenMobileMenu}
           className="md:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 cursor-pointer shadow-sm shrink-0"
-          title={language === 'en' ? "Open Navigation Menu" : "مینو کھولیں"}
+          title={tr4("Open Navigation Menu", "مینو کھولیں", "مینو خلاص کړئ", "فتح القائمة")}
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -102,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
             const nextIdx = (currIdx + 1) % counters.length;
             switchCounter(counters[nextIdx]);
           }}
-          title={language === 'en' ? "Click to toggle Counter Terminal" : "کاؤنٹر تبدیل کریں"}
+          title={tr4("Click to toggle Counter Terminal", "کاؤنٹر تبدیل کریں", "کاونټر بدل کړئ", "تبديل الكاونتر")}
           className="hidden sm:flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 transition-all shadow-sm whitespace-nowrap shrink-0"
         >
           <span>🖥️</span>
@@ -113,11 +124,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
         <button
           type="button"
           onClick={() => setShowMobileModal(true)}
-          title={language === 'en' ? "Connect Mobile Phone or another PC via Wi-Fi" : "موبائل پورٹل اور کیو آر کوڈ"}
+          title={tr4("Connect Mobile Phone or another PC via Wi-Fi", "موبائل پورٹل اور کیو آر کوڈ", "د موبایل پورټل او QR کوډ", "بوابة الجوال ورمز الاستجابة")}
           className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 text-xs font-bold text-indigo-700 dark:text-indigo-300 transition-all shadow-sm cursor-pointer hover:scale-[1.02] whitespace-nowrap shrink-0"
         >
           <Smartphone className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-          <span>{language === 'en' ? "Mobile Portal" : "موبائل پورٹل"}</span>
+          <span>{tr4("Mobile Portal", "موبائل پورٹل", "موبایل پورټل", "بوابة الجوال")}</span>
         </button>
 
         {/* Topbar Quick Pharmigo AI Button */}
@@ -125,10 +136,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('open_pharmigo_ai'))}
           className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-900/20 hover:shadow-emerald-500/40 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer border border-emerald-400/40 whitespace-nowrap shrink-0"
-          title={language === 'en' ? "Open Pharmigo AI Assistant" : "فارمیگو AI اسسٹنٹ کھولیں"}
+          title={tr4("Open Pharmigo AI Assistant", "فارمیگو AI اسسٹنٹ کھولیں", "د فارمیګو AI مرستیال خلاص کړئ", "فتح مساعد فارميجو الذكي")}
         >
           <span className="font-black text-xs text-emerald-200">✚</span>
-          <span className="hidden lg:inline">{language === 'en' ? "Pharmigo AI" : "AI اسسٹنٹ"}</span>
+          <span className="hidden lg:inline">{tr4("Pharmigo AI", "فارمیگو AI", "فارمیګو AI", "فارميجو الذكي")}</span>
           <span className="flex h-2 w-2 relative shrink-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
@@ -144,7 +155,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                 return (
                   <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
                     <Building2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>🏛️ {language === 'en' ? "Central HQ" : "مرکزی برانچ"}</span>
+                    <span>🏛️ {tr4("Central HQ", "مرکزی برانچ", "مرکزي څانګه", "المركز الرئيسي")}</span>
                   </div>
                 );
               }
@@ -157,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                     className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer max-w-[140px]"
                   >
                     <option value="central" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                      🏛️ {language === 'en' ? "Main Branch / Central HQ" : "مرکزی برانچ"}
+                      🏛️ {tr4("Main Branch / Central HQ", "مرکزی برانچ", "مرکزي څانګه", "الفرع الرئيسي")}
                     </option>
                     {otherAgencies.map(ag => (
                       <option key={ag.id} value={ag.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
@@ -165,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                       </option>
                     ))}
                     <option value="all" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                      🌐 {language === 'en' ? "Consolidated All Branches" : "تمام برانچز"}
+                      🌐 {tr4("Consolidated All Branches", "تمام برانچز", "ټولې څانګې", "جميع الفروع")}
                     </option>
                   </select>
                 </div>
@@ -174,7 +185,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           ) : (
             <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
               <Building2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>🏛️ {language === 'en' ? "Central HQ" : "مرکزی برانچ"}</span>
+              <span>🏛️ {tr4("Central HQ", "مرکزی برانچ", "مرکزي څانګه", "المركز الرئيسي")}</span>
             </div>
           )
         )}
@@ -218,67 +229,86 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           {privacyMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
 
-        {/* Compact Mobile Language Switcher (< md) */}
-        <button
-          type="button"
-          onClick={() => {
-            const order: Array<'en' | 'ur' | 'ps' | 'ar'> = ['en', 'ur', 'ps', 'ar'];
-            const next = order[(order.indexOf(language) + 1) % order.length];
-            setLanguage(next);
-            if (next === 'en') setDisplayMode('international');
-            if (next === 'ur') setDisplayMode('urdu');
-          }}
-          title="Switch Language (EN / اردو / پښتو / عربي)"
-          className="md:hidden flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-[11px] font-black text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
-        >
-          <Globe className="w-3.5 h-3.5 text-emerald-500" />
-          <span>{language === 'en' ? 'EN' : language === 'ur' ? 'اردو' : language === 'ps' ? 'پښتو' : 'عربي'}</span>
-        </button>
+        {/* Clean Icon-Only Language Dropdown Trigger */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowLangDropdown(v => !v);
+              setShowThemeDropdown(false);
+              setShowRoleDropdown(false);
+            }}
+            aria-label={tr4("Select Language", "زبان منتخب کریں", "ژبه وټاکئ", "اختر اللغة")}
+            title={`${tr4("Select Language", "زبان منتخب کریں", "ژبه وټاکئ", "اختر اللغة")} (${LANGUAGE_OPTIONS.find(l => l.id === language)?.native || 'EN'})`}
+            className={`p-2 rounded-xl transition-all border shrink-0 cursor-pointer flex items-center justify-center ${
+              showLangDropdown
+                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/50 shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800/70 text-emerald-600 dark:text-emerald-400 border-slate-200 dark:border-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-700/80'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+          </button>
 
-        {/* Full Desktop Language Switcher (md+) */}
-        <div className="hidden md:flex relative items-center bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/50 rounded-xl p-1 text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">
-          <Globe className="w-3.5 h-3.5 mx-1 text-emerald-500 dark:text-emerald-400 shrink-0" />
-          <button
-            onClick={() => {
-              setLanguage('en');
-              setDisplayMode('international');
-            }}
-            className={`px-2 py-1 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${language === 'en' ? 'bg-emerald-500 text-white font-black shadow' : 'hover:text-slate-900 dark:hover:text-white'}`}
-          >
-            EN
-          </button>
-          <button
-            onClick={() => {
-              setLanguage('ur');
-              setDisplayMode('urdu');
-            }}
-            className={`px-2 py-1 rounded-lg transition-colors font-urdu whitespace-nowrap cursor-pointer ${language === 'ur' ? 'bg-emerald-500 text-white font-black shadow' : 'hover:text-slate-900 dark:hover:text-white'}`}
-          >
-            اردو
-          </button>
-          <button
-            onClick={() => setLanguage('ps')}
-            className={`px-2 py-1 rounded-lg transition-colors font-urdu whitespace-nowrap cursor-pointer ${language === 'ps' ? 'bg-emerald-500 text-white font-black shadow' : 'hover:text-slate-900 dark:hover:text-white'}`}
-          >
-            پښتو
-          </button>
-          <button
-            onClick={() => setLanguage('ar')}
-            className={`px-2 py-1 rounded-lg transition-colors font-urdu whitespace-nowrap cursor-pointer ${language === 'ar' ? 'bg-emerald-500 text-white font-black shadow' : 'hover:text-slate-900 dark:hover:text-white'}`}
-          >
-            عربي
-          </button>
+          {showLangDropdown && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setShowLangDropdown(false)}
+              />
+              <div className="absolute end-0 mt-2 w-48 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 animate-in fade-in zoom-in-95">
+                <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{tr4("Language", "زبان", "ژبه", "اللغة")}</span>
+                  </span>
+                  <span className="text-[10px] font-mono uppercase text-emerald-500">{language}</span>
+                </div>
+                <div className="p-1 space-y-0.5">
+                  {LANGUAGE_OPTIONS.map(opt => {
+                    const active = language === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(opt.id);
+                          setShowLangDropdown(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                          active
+                            ? 'bg-emerald-500 text-white font-black shadow-sm'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className={opt.dir === 'rtl' ? 'font-urdu text-sm' : ''}>{opt.native}</span>
+                          {opt.native !== opt.label && (
+                            <span className={`text-[10px] ${active ? 'text-white/80' : 'text-slate-400'}`}>({opt.label})</span>
+                          )}
+                        </div>
+                        {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* 5-Theme Selector Menu */}
         <div className="relative shrink-0">
           <button
-            onClick={() => setShowThemeDropdown(!showThemeDropdown)}
-            title={language === 'en' ? "Switch Theme" : "تھیم تبدیل کریں"}
+            onClick={() => {
+              setShowThemeDropdown(!showThemeDropdown);
+              setShowLangDropdown(false);
+              setShowRoleDropdown(false);
+            }}
+            title={tr4("Switch Theme", "تھیم تبدیل کریں", "تھیم بدل کړئ", "تغيير المظهر")}
             className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border transition-all bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 border-slate-200 dark:border-slate-700/60 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-sm whitespace-nowrap cursor-pointer"
           >
             <span>{currentThemeObj.icon}</span>
-            <span className="hidden 2xl:inline text-xs font-semibold">{language === 'ur' ? currentThemeObj.nameUr : currentThemeObj.nameEn}</span>
+            <span className="hidden 2xl:inline text-xs font-semibold">{getThemeName(currentThemeObj)}</span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThemeDropdown ? 'rotate-180' : ''}`} />
           </button>
 
@@ -288,10 +318,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                 className="fixed inset-0 z-40" 
                 onClick={() => setShowThemeDropdown(false)} 
               />
-              <div className="absolute right-0 mt-2 w-52 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 animate-in fade-in zoom-in-95">
+              <div className="absolute end-0 mt-2 w-52 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 animate-in fade-in zoom-in-95">
                 <div className="px-3 py-1 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                  <span>🎨 {language === 'en' ? "Themes" : "تھیمز"}</span>
-                  <span className="text-[10px] font-mono lowercase">5 styles</span>
+                  <span>🎨 {tr4("Themes", "تھیمز", "تھیمونه", "المظاهر")}</span>
+                  <span className="text-[10px] font-mono lowercase">5</span>
                 </div>
                 <div className="p-1 space-y-0.5">
                   {THEME_OPTIONS.map(opt => (
@@ -309,7 +339,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                     >
                       <div className="flex items-center gap-2">
                         <span>{opt.icon}</span>
-                        <span>{language === 'ur' ? opt.nameUr : opt.nameEn}</span>
+                        <span>{getThemeName(opt)}</span>
                       </div>
                       <span className={`w-2.5 h-2.5 rounded-full ${opt.badgeBg}`} />
                     </button>
@@ -345,7 +375,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
               {/* Terminal Counter Quick Switch */}
               <div className="pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
                 <div className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1 flex items-center justify-between">
-                  <span>{language === 'en' ? "Active Counter Terminal" : "کاؤنٹر ٹرمینل"}</span>
+                  <span>{tr4("Active Counter Terminal", "فعال کاؤنٹر ٹرمینل", "فعال کاونټر ټرمینل", "جهاز الكاونتر النشط")}</span>
                   <span className="text-emerald-500 font-bold font-mono">📍 {user.counterNo}</span>
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -368,7 +398,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
               {/* User Official ID Card Dossier */}
               <div className="pb-3 mb-2 border-b border-slate-100 dark:border-slate-800 space-y-2">
                 <div className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-slate-400 px-1">
-                  {language === 'en' ? "Official Identity Dossier" : "ملازم شناختی کارڈ"}
+                  {tr4("Official Identity Dossier", "ملازم شناختی کارڈ", "د کارکوونکي پېژندپاڼه", "بطاقة هوية الموظف")}
                 </div>
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
                   <div className="flex items-center gap-3">
@@ -401,21 +431,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                       </div>
                     </div>
                     <div className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                      <div className="text-[9px] text-slate-400 uppercase">{language === 'en' ? "Assigned Counter" : "کاؤنٹر نمبر"}</div>
+                      <div className="text-[9px] text-slate-400 uppercase">{tr4("Assigned Counter", "مقررہ کاؤنٹر", "ټاکل شوی کاونټر", "الكاونتر المخصص")}</div>
                       <div className="font-bold text-emerald-600 dark:text-emerald-400 truncate">
                         {user.counterNo || 'Counter 1'}
                       </div>
                     </div>
                     <div className="col-span-2 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
                       <div>
-                        <div className="text-[9px] text-slate-400 uppercase">{language === 'en' ? "Franchise Branch" : "برانچ"}</div>
+                        <div className="text-[9px] text-slate-400 uppercase">{tr4("Franchise Branch", "فرنچائز برانچ", "فرنچائز څانګه", "فرع الصيدلية")}</div>
                         <div className="font-bold text-slate-800 dark:text-slate-200 truncate">
-                          {user.agencyName || 'Central Headquarters'}
+                          {user.agencyName || tr4("Central Headquarters", "مرکزی ہیڈکوارٹر", "مرکزي دفتر", "المقر الرئيسي")}
                         </div>
                       </div>
                       {user.salary && (
                         <div className="text-end">
-                          <div className="text-[9px] text-slate-400 uppercase">{language === 'en' ? "Salary" : "تنخواہ"}</div>
+                          <div className="text-[9px] text-slate-400 uppercase">{tr4("Salary", "تنخواہ", "معاش", "الراتب")}</div>
                           <div className="font-bold text-amber-500 font-mono">
                             Rs. {formatMoney(user.salary)}
                           </div>
@@ -428,7 +458,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
 
               {/* Security Hint */}
               <div className="px-2 py-1 text-[10px] text-slate-400 leading-tight">
-                🔒 {language === 'en' ? "Protected System Session: To switch counter or branch, sign in with respective credentials." : "محفوظ سیشن: کاؤنٹر یا برانچ تبدیل کرنے کے لیے متعلقہ لاگ ان استعمال کریں۔"}
+                🔒 {tr4("Protected System Session: To switch counter or branch, sign in with respective credentials.", "محفوظ سیشن: کاؤنٹر یا برانچ تبدیل کرنے کے لیے متعلقہ لاگ ان استعمال کریں۔", "خوندي ناسته: د کاونټر يا څانګې بدلولو لپاره اړوند حساب وکاروئ.", "جلسة محمية: لتبديل الكاونتر أو الفرع، سجل الدخول بالحساب المختص.")}
               </div>
 
               {/* Logout Button */}
@@ -438,7 +468,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 transition-colors shadow-sm cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>{language === 'en' ? "Log Out" : "لاگ آؤٹ کریں"}</span>
+                  <span>{tr4("Log Out", "لاگ آؤٹ کریں", "بهر وتل", "تسجيل الخروج")}</span>
                 </button>
               </div>
             </div>

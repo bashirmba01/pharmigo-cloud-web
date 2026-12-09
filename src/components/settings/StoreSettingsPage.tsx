@@ -24,7 +24,7 @@ import { SUPPORTED_CURRENCIES, COUNTRY_PRESETS, formatCurrency } from '../../uti
 type SettingsTab = 'pos_billing' | 'whatsapp_sms' | 'thermal_designer' | 'a4_memo_designer' | 'voucher_designer' | 'business_profile' | 'counters' | 'legal_warranty' | 'erp_preferences' | 'backup' | 'subscription_licensing';
 
 export const StoreSettingsPage: React.FC = () => {
-  const { t, displayMode, setDisplayMode, isPureEnglish } = useLanguage();
+  const { t, tr4, displayMode, setDisplayMode, isPureEnglish } = useLanguage();
   const { user } = useAuth();
   const isSuperAdmin = user.portalType === 'admin';
   const agencies = useMemo(() => db.getAgencies(), []);
@@ -429,10 +429,20 @@ export const StoreSettingsPage: React.FC = () => {
           </span>
           <div>
             <h2 className="text-lg lg:text-xl font-black text-slate-900 dark:text-white">
-              Pharmacy System Settings & Thermal Slip Designer
+              {tr4(
+                'Pharmacy System Settings & Slip Designer',
+                'فارمیسی سسٹم سیٹنگز اور سلپ ڈیزائنر',
+                'د فارمسۍ سیسټم ترتیبات او رسید ډیزاینر',
+                'إعدادات نظام الصيدلية ومصمم الإيصالات'
+              )}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Customize 80mm/88mm thermal bill slip, FBR digital POS QR code, counters, and warranty policies.
+              {tr4(
+                'Customize 80mm thermal slip, FBR digital POS QR code, counters, and warranty policies.',
+                '80mm تھرمل سلپ، ایف بی آر QR کوڈ، کاؤنٹرز اور وارنٹی پالیسیاں ترتیب دیں۔',
+                'د 80mm حرارتي رسید، ایف بي آر QR کوډ، کاونټرونه او تضمین پالیسۍ تنظیم کړئ.',
+                'تخصيص الإيصال الحراري 80 مم ورمز FBR وإدارة الكاونترات وسياسات الضمان.'
+              )}
             </p>
           </div>
         </div>
@@ -442,7 +452,7 @@ export const StoreSettingsPage: React.FC = () => {
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-bold">
             <span className="text-[11px] text-slate-500 dark:text-slate-400 px-2 flex items-center gap-1">
               <Printer className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="hidden sm:inline">Print:</span>
+              <span className="hidden sm:inline">{tr4('Print', 'پرنٹ', 'چاپ', 'الطباعة')}:</span>
             </span>
             <button
               type="button"
@@ -453,7 +463,7 @@ export const StoreSettingsPage: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span>🧾 80mm Slip</span>
+              <span>🧾 {tr4('80mm Slip', '80mm سلپ', '80mm رسید', 'إيصال 80 مم')}</span>
               {(settings.defaultPrintFormat || 'thermal') === 'thermal' && <Check className="w-3 h-3 stroke-[3]" />}
             </button>
             <button
@@ -465,7 +475,7 @@ export const StoreSettingsPage: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span>📑 A4 Memo</span>
+              <span>📑 {tr4('A4 Memo', 'A4 میمو', 'A4 بل', 'فاتورة A4')}</span>
               {settings.defaultPrintFormat === 'a4' && <Check className="w-3 h-3 stroke-[3]" />}
             </button>
           </div>
@@ -476,19 +486,23 @@ export const StoreSettingsPage: React.FC = () => {
             className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all hover:scale-105 cursor-pointer self-start sm:self-auto"
           >
             {isSaved ? <Check className="w-4 h-4 stroke-[3]" /> : <Save className="w-4 h-4" />}
-            <span>{isSaved ? 'Settings Saved!' : 'Save All Settings'}</span>
+            <span>{isSaved ? tr4('Settings Saved!', 'سیٹنگز محفوظ ہو گئیں!', 'ترتیبات ثبت شول!', 'تم حفظ الإعدادات!') : tr4('Save All Settings', 'تمام سیٹنگز محفوظ کریں', 'ټول ترتیبات ثبت کړئ', 'حفظ جميع الإعدادات')}</span>
           </button>
         </div>
       </div>
 
-      {/* Branch Selector Pill for Settings (Har Branch Ki Apni Dedicated Settings) */}
+      {/* Branch Selector Pill for Settings */}
       {isSuperAdmin ? (
         <div className="preserve-dark flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-slate-900 to-slate-800 p-4 rounded-3xl border border-slate-700 shadow-md">
           <div className="flex items-center gap-2.5">
             <Building2 className="w-5 h-5 text-emerald-400" />
             <div>
-              <span className="text-xs font-black text-white block">Configure Specific Branch Settings (ہر برانچ کی اپنی سیٹنگز)</span>
-              <span className="text-[11px] text-slate-400">Each branch maintains its own store name, receipt header/footer, phone, and POS table layout</span>
+              <span className="text-xs font-black text-white block">
+                {tr4('Configure Specific Branch Settings', 'مخصوص برانچ کی سیٹنگز منتخب کریں', 'د ځانګړې څانګې ترتیبات وټاکئ', 'تهيئة إعدادات الفرع المحدد')}
+              </span>
+              <span className="text-[11px] text-slate-400">
+                {tr4('Each branch maintains its own store name, receipt header/footer, phone, and POS layout', 'ہر برانچ کا اپنا اسٹور نام، رسید ہیڈر، فون اور پی او ایس لے آؤٹ الگ محفوظ ہوتا ہے', 'هره څانګه خپل نوم، رسید سرلیک، شمېره او POS ترتیب جلا ساتي', 'يحتفظ كل فرع باسمه الخاص ورأس الإيصال والهاتف وتخطيط الكاونتر')}
+              </span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -501,7 +515,7 @@ export const StoreSettingsPage: React.FC = () => {
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
               }`}
             >
-              🏛️ Central HQ (مرکزی ہیڈکوارٹر)
+              🏛️ {tr4('Central HQ', 'مرکزی ہیڈکوارٹر', 'مرکزي دفتر', 'المقر الرئيسي')}
             </button>
             {agencies.map(ag => (
               <button
@@ -523,161 +537,180 @@ export const StoreSettingsPage: React.FC = () => {
         <div className="flex items-center justify-between gap-3 px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
           <div className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
             <Building2 className="w-4 h-4 text-emerald-500" />
-            <span>Configuring Dedicated Settings for: <strong className="text-slate-900 dark:text-white font-bold">{user?.agencyName || 'Branch'}</strong></span>
+            <span>
+              {tr4('Configuring Dedicated Settings for:', 'برانچ سیٹنگز:', 'د څانګې ترتیبات:', 'إعدادات الفرع:')}{' '}
+              <strong className="text-slate-900 dark:text-white font-bold">{user?.agencyName || tr4('Branch', 'برانچ', 'څانګه', 'الفرع')}</strong>
+            </span>
           </div>
           <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
-            Branch Independent
+            {tr4('Branch Independent', 'آزاد برانچ سیٹنگز', 'خپلواکه څانګه', 'إعدادات مستقلة')}
           </span>
         </div>
       )}
 
-      {/* Navigation Tabs - Arranged neatly in 2 balanced rows */}
-      <div className="sticky top-0 z-20 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-md py-2.5 flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 text-xs font-bold">
-        <button
-          type="button"
-          onClick={() => setActiveTab('pos_billing')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'pos_billing'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Sliders className="w-3.5 h-3.5" />
-          <span>POS Billing Table</span>
-        </button>
+      {/* Smart Framed Settings Navigation Cards Hub */}
+      {(() => {
+        const tabs: Array<{
+          id: SettingsTab;
+          title: string;
+          desc: string;
+          icon: any;
+          accent: 'emerald' | 'indigo' | 'amber' | 'cyan';
+        }> = [
+          {
+            id: 'pos_billing',
+            title: tr4('POS Billing Table', 'پی او ایس بلنگ ٹیبل', 'د POS جدول ترتیبات', 'جدول نقطة البيع'),
+            desc: tr4('Columns, discounts & till', 'کالمز، ڈسکاؤنٹ و بلنگ', 'ستنې، تخفیف او بلینګ', 'الأعمدة والخصومات'),
+            icon: Sliders,
+            accent: 'emerald'
+          },
+          {
+            id: 'whatsapp_sms',
+            title: tr4('WhatsApp & SMS', 'واٹس ایپ اور ایس ایم ایس', 'واټس اپ او پیغامونه', 'واتساب والرسائل'),
+            desc: tr4('Auto receipts & alerts', 'خودکار بل اور یاددہانی', 'اتومات رسید او پیغام', 'إرسال الفواتير تلقائياً'),
+            icon: MessageSquare,
+            accent: 'emerald'
+          },
+          {
+            id: 'thermal_designer',
+            title: tr4('80mm Thermal Slip', '80mm تھرمل سلپ', '80mm حرارتي رسید', 'إيصال حراري 80 مم'),
+            desc: tr4('Slip layout & FBR QR', 'سلپ ڈیزائن اور QR کوڈ', 'د رسید ډیزاین او FBR', 'تصميم الإيصال وQR'),
+            icon: Printer,
+            accent: 'emerald'
+          },
+          {
+            id: 'a4_memo_designer',
+            title: tr4('A4 Cash Memo & DC', 'A4 کیش میمو و چالان', 'A4 نغدي بل او چالان', 'فاتورة A4 وإشعار'),
+            desc: tr4('Wholesale & agency print', 'ہول سیل انوائس پرنٹ', 'عمده بل او بانکي تفصیل', 'فواتير الجملة والتسليم'),
+            icon: FileText,
+            accent: 'indigo'
+          },
+          {
+            id: 'voucher_designer',
+            title: tr4('Payment Vouchers', 'پیمنٹ واؤچرز', 'د تادیې واؤچرونه', 'سندات الصرف'),
+            desc: tr4('Salary & expense slips', 'تنخواہ و خرچہ سلپس', 'معاش او لګښت واؤچر', 'سندات الرواتب والمصروف'),
+            icon: Receipt,
+            accent: 'amber'
+          },
+          {
+            id: 'business_profile',
+            title: tr4('Store Profile', 'اسٹور پروفائل و لوگو', 'د درملتون پروفایل', 'ملف الصيدلية'),
+            desc: tr4('Name, photo & theme', 'نام، تصویر اور تھیم', 'نوم، انځور او رنګونه', 'الاسم والشعار والمظهر'),
+            icon: Building2,
+            accent: 'emerald'
+          },
+          {
+            id: 'counters',
+            title: `${tr4('Counters', 'کاؤنٹرز', 'کاونټرونه', 'الكاونترات')} (${settings.availableCounters?.length || 0})`,
+            desc: tr4('POS stations & desks', 'ٹرمینلز اور سیل ڈیسک', 'د خرڅلاو میزونه', 'أجهزة الكاشير'),
+            icon: Monitor,
+            accent: 'cyan'
+          },
+          {
+            id: 'legal_warranty',
+            title: tr4('Drug Act Warranty', 'ڈرگ ایکٹ وارنٹی', 'د درملو قانون تضمین', 'ضمان قانون الأدوية'),
+            desc: tr4('DRAP 2-A & return terms', 'لائسنس اور واپسی شرائط', 'جواز او بېرته ورکړه', 'التراخيص وشروط الإرجاع'),
+            icon: Shield,
+            accent: 'indigo'
+          },
+          {
+            id: 'erp_preferences',
+            title: tr4('POS & Stock Defaults', 'اسٹاک و کرنسی اصول', 'د زېرمې او مالیې اصول', 'إعدادات المخزون'),
+            desc: tr4('Currency, VAT & expiry', 'کرنسی، ٹیکس و الرٹس', 'اسعار، مالیه او خبرداری', 'العملة والضريبة والصلاحية'),
+            icon: Globe,
+            accent: 'emerald'
+          },
+          ...(isSuperAdmin ? [{
+            id: 'backup' as SettingsTab,
+            title: tr4('Database Backup', 'ڈیٹابیس بیک اپ', 'د ډیټابیس بیک اپ', 'النسخ الاحتياطي'),
+            desc: tr4('Snapshots & factory reset', 'بیک اپ بحالی و ری سیٹ', 'بیک اپ او ری سیټ', 'النسخ والاستعادة'),
+            icon: Download,
+            accent: 'amber' as const
+          }] : []),
+          {
+            id: 'subscription_licensing',
+            title: tr4('Subscription & Licensing', 'سبسکرپشن و لائسنس', 'ګډون او جواز', 'الاشتراك والترخيص'),
+            desc: tr4('Trial, plan & license key', 'ٹرائل، پلان و ایکٹیویشن', 'ٹرائل، پلان او کیلي', 'التجربة والخطة والترخيص'),
+            icon: KeyRound,
+            accent: 'emerald'
+          }
+        ];
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('whatsapp_sms')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'whatsapp_sms'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>WhatsApp & SMS</span>
-        </button>
+        const activeMeta = tabs.find(tb => tb.id === activeTab) || tabs[0];
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('thermal_designer')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'thermal_designer'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Printer className="w-3.5 h-3.5" />
-          <span>80mm Thermal Slip</span>
-        </button>
+        return (
+          <div className="bg-white/95 dark:bg-slate-900/95 rounded-3xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-black uppercase tracking-wider text-[10px]">
+                  {tabs.length} {tr4('Modules', 'سیٹنگز سیکشنز', 'برخې', 'أقسام')}
+                </span>
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  {activeMeta.title}
+                </span>
+                <span className="hidden sm:inline text-slate-400">— {activeMeta.desc}</span>
+              </div>
+              <span className="text-[11px] text-slate-400 font-medium">
+                {tr4('Select any framed module below to configure its settings', 'سیٹنگز تبدیل کرنے کے لیے نیچے سے متعلقہ باکس منتخب کریں', 'د تنظیم لپاره لاندې اړونده کارډ وټاکئ', 'اختر أي قسم أدناه لتعديل إعداداته')}
+              </span>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('a4_memo_designer')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'a4_memo_designer'
-              ? 'bg-indigo-600 text-white font-black shadow-md shadow-indigo-600/30'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>A4 Cash Memo & DC</span>
-        </button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">
+              {tabs.map(tabItem => {
+                const Icon = tabItem.icon;
+                const isActive = activeTab === tabItem.id;
+                const activeStyles =
+                  tabItem.accent === 'indigo'
+                    ? 'bg-indigo-600/15 dark:bg-indigo-500/20 border-indigo-500 text-indigo-700 dark:text-indigo-300 ring-2 ring-indigo-500/20 shadow-sm'
+                    : tabItem.accent === 'amber'
+                    ? 'bg-amber-500/15 dark:bg-amber-500/20 border-amber-500 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20 shadow-sm'
+                    : tabItem.accent === 'cyan'
+                    ? 'bg-cyan-500/15 dark:bg-cyan-500/20 border-cyan-500 text-cyan-700 dark:text-cyan-300 ring-2 ring-cyan-500/20 shadow-sm'
+                    : 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 shadow-sm';
+                const iconBoxStyles = isActive
+                  ? tabItem.accent === 'indigo'
+                    ? 'bg-indigo-600 text-white'
+                    : tabItem.accent === 'amber'
+                    ? 'bg-amber-500 text-slate-950'
+                    : tabItem.accent === 'cyan'
+                    ? 'bg-cyan-500 text-slate-950'
+                    : 'bg-emerald-500 text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:text-emerald-500';
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('voucher_designer')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'voucher_designer'
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/30'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5" />
-          <span>Payment Vouchers</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('business_profile')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'business_profile'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Building2 className="w-3.5 h-3.5" />
-          <span>Store Profile</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('counters')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'counters'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Monitor className="w-3.5 h-3.5" />
-          <span>Counters ({settings.availableCounters?.length || 0})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('legal_warranty')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'legal_warranty'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Shield className="w-3.5 h-3.5" />
-          <span>Drug Act Warranty</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('erp_preferences')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'erp_preferences'
-              ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <Sliders className="w-3.5 h-3.5" />
-          <span>POS & Stock Defaults</span>
-        </button>
-
-        {isSuperAdmin && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('backup')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'backup'
-                ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Database Backup</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('subscription_licensing')}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'subscription_licensing'
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
-          }`}
-        >
-          <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Subscription & Licensing</span>
-        </button>
-      </div>
+                return (
+                  <button
+                    key={tabItem.id}
+                    type="button"
+                    onClick={() => setActiveTab(tabItem.id)}
+                    className={`group flex flex-col items-start text-start gap-1.5 p-2.5 rounded-2xl border transition-all cursor-pointer ${
+                      isActive
+                        ? activeStyles
+                        : 'bg-slate-50/70 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/40 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="w-full flex items-center justify-between gap-2">
+                      <span className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${iconBoxStyles}`}>
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      {isActive && <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#10b981]" />}
+                    </div>
+                    <div className="min-w-0 w-full">
+                      <div className="text-xs font-black truncate leading-tight">
+                        {tabItem.title}
+                      </div>
+                      <div className={`text-[10px] truncate mt-0.5 leading-tight ${
+                        isActive ? 'opacity-90 font-semibold' : 'text-slate-400 dark:text-slate-500'
+                      }`}>
+                        {tabItem.desc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAB 0: POS BILLING TABLE & PANEL DESIGNER (CUSTOMIZE POS BILLING COLUMNS)   */}
@@ -1928,13 +1961,13 @@ export const StoreSettingsPage: React.FC = () => {
               <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
                 <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <Store className="w-4 h-4 text-emerald-500" />
-                  <span>Receipt Header & Identity / سلپ کا نام اور ہیڈر</span>
+                  <span>{tr4('Receipt Header & Identity', 'سلپ کا نام اور ہیڈر', 'د رسید سرلیک او پېژندنه', 'رأس الإيصال والهوية')}</span>
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      Slip Heading / ٹائٹل (مثلاً Purchase Slip یا Cash Memo)
+                      {tr4('Slip Heading / Title', 'سلپ کا عنوان', 'د رسید سرلیک', 'عنوان الإيصال')}
                     </label>
                     <input
                       type="text"
@@ -1947,7 +1980,7 @@ export const StoreSettingsPage: React.FC = () => {
 
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      Store / Pharmacy Name (سٹور کا نام)
+                      {tr4('Store / Pharmacy Name', 'اسٹور / فارمیسی کا نام', 'د درملتون نوم', 'اسم الصيدلية / المتجر')}
                     </label>
                     <input
                       type="text"
@@ -1962,7 +1995,7 @@ export const StoreSettingsPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      Store Address / برانچ کا پتہ
+                      {tr4('Store Address', 'برانچ کا پتہ', 'د درملتون پته', 'عنوان الصيدلية')}
                     </label>
                     <input
                       type="text"
@@ -1975,7 +2008,7 @@ export const StoreSettingsPage: React.FC = () => {
 
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      Helpline / Phone (رابطہ نمبر)
+                      {tr4('Helpline / Phone', 'رابطہ نمبر / ہیلپ لائن', 'د اړیکې شمېره', 'رقم الهاتف / المساعدة')}
                     </label>
                     <input
                       type="text"
@@ -1990,7 +2023,7 @@ export const StoreSettingsPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      POS Machine No (پی او ایس نمبر)
+                      {tr4('POS Machine No', 'پی او ایس مشین نمبر', 'د POS ماشین شمېره', 'رقم جهاز POS')}
                     </label>
                     <input
                       type="text"
@@ -2003,7 +2036,7 @@ export const StoreSettingsPage: React.FC = () => {
 
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      NTN Number (این ٹی این)
+                      {tr4('NTN Number', 'این ٹی این نمبر', 'د NTN شمېره', 'الرقم الضريبي NTN')}
                     </label>
                     <input
                       type="text"
@@ -2016,7 +2049,7 @@ export const StoreSettingsPage: React.FC = () => {
 
                   <div>
                     <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
-                      STRN / Sales Tax Reg No (اختیاری)
+                      {tr4('STRN / Sales Tax Reg No', 'ایس ٹی آر این / سیلز ٹیکس نمبر', 'د پلور مالیې شمېره', 'رقم ضريبة القيمة المضافة')}
                     </label>
                     <input
                       type="text"
@@ -2036,10 +2069,10 @@ export const StoreSettingsPage: React.FC = () => {
                     <QrCode className="w-4 h-4 text-indigo-500" />
                     <div>
                       <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                        FBR Digital POS Integration & QR Code / ایف بی آر انٹیگریشن
+                        {tr4('FBR Digital POS Integration & QR Code', 'ایف بی آر ڈیجیٹل انٹیگریشن و QR کوڈ', 'د FBR ډیجیټل POS او QR کوډ', 'تكامل FBR الرقمي ورمز QR')}
                       </h3>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Print official FBR POS verification badge and scannable TaxAsaan QR code.
+                        {tr4('Print official FBR POS verification badge and scannable TaxAsaan QR code.', 'رسید پر ایف بی آر تصدیقی بیج اور اسکین ایبل TaxAsaan QR کوڈ پرنٹ کریں۔', 'په رسید د FBR تایید نښان او د سکن وړ QR کوډ چاپ کړئ.', 'طباعة شارة التحقق الرسمية ورمز الاستجابة السريع.')}
                       </p>
                     </div>
                   </div>

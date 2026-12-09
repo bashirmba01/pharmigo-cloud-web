@@ -27,7 +27,7 @@ interface DashboardOverviewProps {
 type Timeframe = 'today' | '7days' | '30days';
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate }) => {
-  const { t } = useLanguage();
+  const { t, tr4 } = useLanguage();
   const { privacyMode } = useCart();
   const { user, isAdmin, selectedAgencyId, setSelectedAgencyId } = useAuth();
   const isSuperAdmin = isAdmin || user?.portalType === 'admin';
@@ -494,6 +494,39 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       .slice(0, 5);
   }, [settledSales, allProducts]);
 
+  // Urgent Expiry & Low-Stock Watchlist for the Dashboard Intelligence Panel
+  const urgentWatchlist = useMemo(() => {
+    const prodMap = new Map(allProducts.map(p => [p.id, p]));
+    const lowThresh = settings.lowStockAlert || 15;
+    return allBatches
+      .map(b => {
+        const prod = prodMap.get(b.productId);
+        const days = b.daysUntilExpiry ?? 999;
+        const isExpired = days <= 0;
+        const isNearExpiry = days > 0 && days <= 90;
+        const isLow = b.stockQty <= lowThresh;
+        if (!isExpired && !isNearExpiry && !isLow) return null;
+        const severity = isExpired ? 0 : isNearExpiry ? 1 : 2;
+        return {
+          id: b.id,
+          name: prod?.name || b.productId,
+          batchNo: b.batchNo,
+          stockQty: b.stockQty,
+          days,
+          isExpired,
+          isNearExpiry,
+          isLow,
+          severity
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => a.severity - b.severity || a.days - b.days || a.stockQty - b.stockQty)
+      .slice(0, 4);
+  }, [allBatches, allProducts, settings.lowStockAlert]);
+
+  const isCloudOrigin = typeof window !== 'undefined' &&
+    (window.location.protocol === 'https:' || window.location.hostname.includes('mbasofthub.com') || window.location.hostname.includes('pages.dev'));
+
   const hourlyRush = useMemo(() => {
     const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
     const hourCounts: Record<number, number> = {};
@@ -528,11 +561,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 text-xs font-black">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>DRAP Form 2-A Verified</span>
+                <span>{tr4('DRAP Form 2-A Verified', 'DRAP فارم 2-A تصدیق شدہ', 'DRAP فورمه 2-A تایید شوې', 'معتمد وفق نموذج DRAP 2-A')}</span>
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700 text-xs font-mono font-medium">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span>Cloud POS Live</span>
+                <span>{tr4('Cloud POS Live', 'کلاؤڈ POS لائیو', 'کلاوډ POS ژوندی', 'نقطة البيع السحابية نشطة')}</span>
               </span>
             </div>
 
@@ -544,7 +577,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </h2>
 
             <p className="text-xs lg:text-sm text-slate-400 max-w-xl">
-              Real-time sales velocity, automated FEFO expiry rotation, live stock valuation, and computerized invoicing.
+              {tr4(
+                'Real-time sales velocity, automated FEFO expiry rotation, live stock valuation, and computerized invoicing.',
+                'لائیو سیلز رفتار، خودکار FEFO ایکسپائری کنٹرول، اسٹاک مالیت اور کمپیوٹرائزڈ بلنگ۔',
+                'د پلور ژوندی سرعت، اتومات FEFO تاریخ کنټرول، د زېرمې ارزښت او کمپیوټري بلینګ.',
+                'سرعة المبيعات المباشرة، دوران الصلاحية FEFO، تقييم المخزون الفوري والفوترة الإلكترونية.'
+              )}
             </p>
           </div>
 
@@ -560,10 +598,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               }`}
             >
               <Ticket className="w-4 h-4 text-amber-300" />
-              <span>Queue / کیو ({allPendingBills.length})</span>
+              <span>{tr4('Queue', 'قطار', 'کتار', 'الطابور')} ({allPendingBills.length})</span>
               {allPendingBills.length > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-400 text-[10px] font-mono font-bold">
-                  {allPendingBills.length} Pending
+                  {allPendingBills.length} {tr4('Pending', 'زیر التواء', 'پاتې', 'معلق')}
                 </span>
               )}
             </button>
@@ -611,11 +649,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-slate-900 dark:text-white">Branch Revenue & Analytics Filter (برانچ و سیلز فلٹر)</div>
+                  <div className="text-xs font-black text-slate-900 dark:text-white">
+                    {tr4('Branch Revenue & Analytics Filter', 'برانچ و سیلز تجزیاتی فلٹر', 'د څانګې او خرڅلاو فلټر', 'تصفية مبيعات الفروع')}
+                  </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400">
                     {otherBranches.length > 0
-                      ? 'Viewing real-time sales and metrics for selected branch without cross-branch contamination'
-                      : 'Active Single Store: Main Branch / Central HQ (مرکزی برانچ)'}
+                      ? tr4('Viewing real-time sales and metrics for selected branch', 'منتخب کردہ برانچ کی لائیو سیلز اور تفصیلات دیکھ رہے ہیں', 'د ټاکل شوې څانګې ژوندی راپور ښودل کېږي', 'عرض المبيعات المباشرة للفرع المحدد')
+                      : tr4('Active Single Store: Main Branch / Central HQ', 'فعال سنگل اسٹور: مرکزی برانچ', 'فعال مرکزي درملتون: اصلي څانګه', 'المتجر النشط: الفرع الرئيسي')}
                   </div>
                 </div>
               </div>
@@ -628,7 +668,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                       : 'bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700'
                   }`}
                 >
-                  <span>🏛️ Main Branch / Central HQ (مرکزی برانچ)</span>
+                  <span>🏛️ {tr4('Main Branch / Central HQ', 'مرکزی برانچ', 'مرکزي څانګه', 'الفرع الرئيسي')}</span>
                 </button>
                 {otherBranches.map(ag => (
                   <button
@@ -652,7 +692,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         : 'bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700'
                     }`}
                   >
-                    <span>🌐 Consolidated All Branches (تمام برانچز)</span>
+                    <span>🌐 {tr4('Consolidated All Branches', 'تمام برانچز', 'ټولې څانګې', 'جميع الفروع')}</span>
                   </button>
                 )}
               </div>
@@ -679,9 +719,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-white">🌐 Dedicated Local Web Portal (موبائل اور ریموٹ پی سی پورٹل)</span>
+              <span className="text-sm font-black text-white">
+                🌐 {isCloudOrigin
+                  ? tr4('Cloud SaaS Live Portal Link', 'کلاؤڈ ساس ویب پورٹل لنک', 'د کلاوډ ویب پورټل لینک', 'رابط البوابة السحابية المباشر')
+                  : tr4('Dedicated Local Web Portal', 'لوکل ویب و موبائل پورٹل', 'ځایی ویب او موبایل پورټل', 'بوابة الشبكة المحلية')}
+              </span>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
-                Port 5174 Live
+                {isCloudOrigin
+                  ? tr4('Cloud Synced', 'کلاؤڈ لائیو', 'کلاوډ ژوندی', 'سحابي مباشر')
+                  : 'Port 5174 Live'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -689,7 +735,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 {portalUrl}
               </span>
               <span className="text-xs text-slate-400">
-                • Connect any mobile phone or PC on the same Wi-Fi network
+                • {isCloudOrigin
+                  ? tr4('Access from any mobile phone, tablet, or branch PC', 'کسی بھی موبائل، ٹیبلیٹ یا برانچ کمپیوٹر سے لاگ ان کریں', 'له هر موبایل، ټابلیټ یا کمپیوټر څخه کار واخلئ', 'الوصول من أي جوال أو جهاز لوحي أو كمبيوتر')
+                  : tr4('Connect any mobile phone or PC on the same Wi-Fi network', 'اسی وائی فائی نیٹ ورک پر کسی بھی موبائل یا کمپیوٹر کو جوڑیں', 'په همدې وای فای هر موبایل یا کمپیوټر وصل کړئ', 'صل أي هاتف أو كمبيوتر على نفس شبكة الواي فاي')}
               </span>
             </div>
           </div>
@@ -706,7 +754,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             className="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
           >
             {copiedPortal ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-indigo-400" />}
-            <span>{copiedPortal ? 'Copied Link!' : 'Copy Portal URL'}</span>
+            <span>{copiedPortal ? tr4('Copied Link!', 'لنک کاپی ہو گیا!', 'لینک کاپي شو!', 'تم نسخ الرابط!') : tr4('Copy Portal URL', 'پورٹل لنک کاپی کریں', 'د پورټل لینک کاپي کړئ', 'نسخ رابط البوابة')}</span>
           </button>
           <button
             type="button"
@@ -720,7 +768,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-indigo-600/20"
           >
             <ExternalLink className="w-4 h-4" />
-            <span>Open in Browser (کروم براؤزر)</span>
+            <span>{tr4('Open in Browser', 'براؤزر میں کھولیں', 'په براوزر کې خلاص کړئ', 'فتح في المتصفح')}</span>
           </button>
           <button
             type="button"
@@ -728,7 +776,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 hover:scale-[1.02]"
           >
             <QrCode className="w-4 h-4 stroke-[2.5]" />
-            <span>Scan Mobile QR Code</span>
+            <span>{tr4('Scan Mobile QR Code', 'موبائل کیو آر کوڈ اسکین کریں', 'د موبایل QR کوډ سکن کړئ', 'مسح رمز QR للجوال')}</span>
           </button>
         </div>
       </div>
@@ -737,22 +785,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <div>
           <h3 className="text-lg font-black text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
-            <span>Executive Analytics & Financial Pulse (کاروباری تجزیات)</span>
+            <span>{tr4('Executive Analytics & Financial Pulse', 'کاروباری تجزیات اور مالی صورتحال', 'د کاروبار مالي احصایې او تحلیل', 'التحليلات التنفيذية والمؤشرات المالية')}</span>
             <span className="text-xs font-normal text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">
-              ({filteredSales.length} Sales)
+              ({filteredSales.length} {tr4('Sales', 'سیلز', 'پلورنې', 'مبيعات')})
             </span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Real-time financial aggregation across counters & field reps.
+            {tr4('Real-time financial aggregation across counters & field reps.', 'کاؤنٹرز اور فیلڈ بکرز کی لائیو مالی تفصیلات۔', 'د کاونټرونو او استازو ژوندی مالي راپور.', 'تجميع مالي فوري عبر الكاونترات والمندوبين.')}
           </p>
         </div>
 
         {/* Timeframe Segmented Control with Clean Indicator */}
         <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-inner shrink-0">
           {[
-            { id: 'today' as Timeframe, label: 'Today (آج)', icon: Zap },
-            { id: '7days' as Timeframe, label: '7 Days (7 دن)', icon: Calendar },
-            { id: '30days' as Timeframe, label: '30 Days (30 دن)', icon: Activity }
+            { id: 'today' as Timeframe, label: tr4('Today', 'آج', 'نن', 'اليوم'), icon: Zap },
+            { id: '7days' as Timeframe, label: tr4('7 Days', '7 دن', '۷ ورځې', '7 أيام'), icon: Calendar },
+            { id: '30days' as Timeframe, label: tr4('30 Days', '30 دن', '۳۰ ورځې', '30 يوماً'), icon: Activity }
           ].map(tf => {
             const isSelected = timeframe === tf.id;
             const Icon = tf.icon;
@@ -781,7 +829,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-emerald-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              {timeframe === 'today' ? 'Today Sales' : 'Total Revenue'}
+              {timeframe === 'today'
+                ? tr4('Today Sales', 'آج کی فروخت', 'د نن خرڅلاو', 'مبيعات اليوم')
+                : tr4('Total Revenue', 'کل آمدنی', 'ټول عواید', 'إجمالي الإيرادات')}
             </span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 group-hover:scale-110 transition-transform">
               <TrendingUp className="w-4 h-4 stroke-[2.5]" />
@@ -793,10 +843,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </h4>
             <div className="flex items-center gap-1.5 mt-1.5">
               <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] flex items-center gap-0.5">
-                <ArrowUpRight className="w-3 h-3" /> +14.8%
+                <ArrowUpRight className="w-3 h-3" /> {filteredSales.length > 0 ? `${profitMarginPercent}%` : '0%'}
               </span>
               <span className="text-[11px] text-slate-400 font-medium">
-                {filteredSales.length} Orders
+                {filteredSales.length} {tr4('Orders', 'بلز', 'فرمایشونه', 'فواتير')}
               </span>
             </div>
           </div>
@@ -810,7 +860,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-cyan-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Net Profit
+              {tr4('Net Profit', 'خالص منافع', 'خالصه ګټه', 'صافي الربح')}
             </span>
             <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 group-hover:scale-110 transition-transform">
               <DollarSign className="w-4 h-4 stroke-[2.5]" />
@@ -822,10 +872,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </h4>
             <div className="flex items-center gap-1.5 mt-1.5">
               <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-bold text-[10px]">
-                {profitMarginPercent}% Margin
+                {profitMarginPercent}% {tr4('Margin', 'مارجن', 'ګټه', 'الهامش')}
               </span>
               <span className="text-[11px] text-slate-400 font-medium">
-                Actual Cost Basis
+                {tr4('Actual Cost Basis', 'لاگت کے مطابق', 'د لګښت پر اساس', 'على أساس التكلفة')}
               </span>
             </div>
           </div>
@@ -839,7 +889,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-blue-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Inventory Asset Value
+              {tr4('Inventory Asset Value', 'موجودہ اسٹاک مالیت', 'د زېرمې ارزښت', 'قيمة أصول المخزون')}
             </span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500 dark:text-blue-400 group-hover:scale-110 transition-transform">
               <Layers className="w-4 h-4 stroke-[2.5]" />
@@ -850,12 +900,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               {mask(formatMoney(inventoryVal.retailValue, settings.currencySymbol))}
             </h4>
             <p className="text-[11px] text-slate-400 font-medium mt-1.5">
-              Cost: <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">{mask(formatMoney(inventoryVal.costValue, settings.currencySymbol))}</span>
+              {tr4('Cost', 'لاگت', 'لګښت', 'التكلفة')}: <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">{mask(formatMoney(inventoryVal.costValue, settings.currencySymbol))}</span>
             </p>
           </div>
         </div>
 
-        {/* Card 4: Customer Khata Receivables (پیسے لینے ہیں) */}
+        {/* Card 4: Customer Khata Receivables */}
         <div 
           onClick={() => onNavigate('customers')}
           className="glass-card rounded-2xl p-4 lg:p-5 border border-slate-200 dark:border-slate-800 hover:border-amber-500/50 transition-all group relative overflow-hidden cursor-pointer"
@@ -863,7 +913,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-amber-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Khata Receivables
+              {tr4('Khata Receivables', 'کسٹمر کھاتہ وصولیاں', 'د پیرودونکو پاتې پور', 'ذمم العملاء المدينة')}
             </span>
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 dark:text-amber-400 group-hover:scale-110 transition-transform">
               <Wallet className="w-4 h-4 stroke-[2.5]" />
@@ -874,12 +924,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               {mask(formatMoney(totalKhataDue, settings.currencySymbol))}
             </h4>
             <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium mt-1.5 flex items-center gap-1 group-hover:underline">
-              <span>{allCustomers.filter(c => c.currentDue > 0).length} Active Debtors →</span>
+              <span>{allCustomers.filter(c => c.currentDue > 0).length} {tr4('Active Debtors →', 'فعال کھاتہ دار ←', 'پوروړي پیرودونکي ←', 'عملاء مدينون ←')}</span>
             </p>
           </div>
         </div>
 
-        {/* Card 5: Supplier Payables (پیسے دینے ہیں) */}
+        {/* Card 5: Supplier Payables */}
         <div 
           onClick={() => onNavigate('suppliers')}
           className="glass-card rounded-2xl p-4 lg:p-5 border border-slate-200 dark:border-slate-800 hover:border-rose-500/50 transition-all group relative overflow-hidden cursor-pointer"
@@ -887,7 +937,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-rose-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Supplier Payables
+              {tr4('Supplier Payables', 'سپلائرز واجبات', 'د سپلایرانو حساب', 'مستحقات الموردين')}
             </span>
             <div className="p-2 rounded-xl bg-rose-500/10 text-rose-500 dark:text-rose-400 group-hover:scale-110 transition-transform">
               <Truck className="w-4 h-4 stroke-[2.5]" />
@@ -898,7 +948,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               {mask(formatMoney(totalSupplierPayables, settings.currencySymbol))}
             </h4>
             <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium mt-1.5 flex items-center gap-1 group-hover:underline">
-              <span>{allSuppliers.filter(s => (s.currentPayable || 0) > 0).length} Distributors →</span>
+              <span>{allSuppliers.filter(s => (s.currentPayable || 0) > 0).length} {tr4('Distributors →', 'ڈسٹری بیوٹرز ←', 'وېشونکي ←', 'موردون ←')}</span>
             </p>
           </div>
         </div>
@@ -911,7 +961,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="absolute -end-4 -bottom-4 w-20 h-20 bg-purple-500/10 rounded-full blur-xl group-hover:scale-150 transition-transform" />
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Counter Liquidity
+              {tr4('Counter Liquidity', 'کاؤنٹر کیش بیلنس', 'د کاونټر نغدې پیسې', 'سيولة الصندوق')}
             </span>
             <div className="p-2 rounded-xl bg-purple-500/10 text-purple-500 dark:text-purple-400 group-hover:scale-110 transition-transform">
               <Zap className="w-4 h-4 stroke-[2.5]" />
@@ -922,26 +972,27 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               {mask(formatMoney(cashTotal, settings.currencySymbol))}
             </h4>
             <p className="text-[11px] text-slate-400 font-medium mt-1.5">
-              Digital POS: <span className="font-bold text-purple-500 dark:text-purple-300 font-mono">{mask(formatMoney(digitalTotal, settings.currencySymbol))}</span>
+              {tr4('Digital POS', 'ڈیجیٹل POS', 'ډیجیټل POS', 'دفع إلكتروني')}: <span className="font-bold text-purple-500 dark:text-purple-300 font-mono">{mask(formatMoney(digitalTotal, settings.currencySymbol))}</span>
             </p>
           </div>
         </div>
       </div>
 
       {/* --- 4. Main Interactive Visual Charts Grid --- */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Dual Spline Chart — Sales vs Net Profit (2 Cols) */}
-        <div className="lg:col-span-2 glass-card rounded-3xl p-5 lg:p-6 border border-slate-200 dark:border-slate-800/80 space-y-4 shadow-xl">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+        {/* Left: Dual Spline Chart + Actionable Watchlist & Payment Mix (2 Cols, balanced vertically) */}
+        <div className="lg:col-span-2 flex flex-col gap-6">
+        <div className="glass-card rounded-3xl p-5 lg:p-6 border border-slate-200 dark:border-slate-800/80 space-y-4 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
             <div>
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981] animate-ping" />
                 <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  Sales Revenue vs Net Profit Trajectory
+                  {tr4('Sales Revenue vs Net Profit Trajectory', 'سیلز آمدنی بمقابلہ خالص منافع گراف', 'د خرڅلاو عواید او خالصه ګټه ګراف', 'مسار إيرادات المبيعات مقابل صافي الربح')}
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hover over data nodes to inspect real-time daily profit margins and order density.
+                {tr4('Hover over data nodes to inspect real-time daily profit margins and order density.', 'روزانہ منافع کا تناسب اور آرڈر تفصیل دیکھنے کے لیے گراف پر ماؤس لے جائیں۔', 'د ورځنۍ ګټې او فرمایشونو کتلو لپاره پر نقطو ماوس یوسئ.', 'مرر المؤشر فوق نقاط البيانات لعرض هوامش الربح اليومية.')}
               </p>
             </div>
 
@@ -957,7 +1008,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Capsules
+                  {tr4('Capsules', 'کیپسول', 'کیپسول', 'أعمدة')}
                 </button>
                 <button
                   type="button"
@@ -968,7 +1019,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Spline
+                  {tr4('Spline', 'لائن', 'کرښه', 'منحنى')}
                 </button>
               </div>
 
@@ -981,7 +1032,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>Gross Sales</span>
+                <span>{tr4('Gross Sales', 'کل سیلز', 'ټول خرڅلاو', 'إجمالي المبيعات')}</span>
               </button>
 
               <button
@@ -993,7 +1044,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                <span>Net Profit</span>
+                <span>{tr4('Net Profit', 'خالص منافع', 'خالصه ګټه', 'صافي الربح')}</span>
               </button>
             </div>
           </div>
@@ -1276,6 +1327,173 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               </div>
             )}
           </div>
+
+          {/* Compact Period Footer Metrics inside Sales Revenue Card */}
+          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800/80 text-xs">
+            <div className="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{tr4('Avg Bill Size', 'اوسط بل رقم', 'د بل اوسط', 'متوسط الفاتورة')}</div>
+              <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
+                {mask(formatMoney(filteredSales.length > 0 ? Math.round(totalRevenue / filteredSales.length) : 0, settings.currencySymbol))}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{tr4('Expenses', 'کل اخراجات', 'ټول لګښتونه', 'المصروفات')}</div>
+              <div className="font-mono font-black text-rose-600 dark:text-rose-400 mt-0.5">
+                {mask(formatMoney(totalExpenses, settings.currencySymbol))}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{tr4('Stock Profit Est.', 'اسٹاک متوقع منافع', 'متوقعه ګټه', 'الربح المتوقع')}</div>
+              <div className="font-mono font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {mask(formatMoney(inventoryVal.potentialProfit, settings.currencySymbol))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Left Intelligence Card (Eliminates Empty Space & Balances Height with Right Column) */}
+        <div className="glass-card rounded-3xl p-5 lg:p-6 border border-slate-200 dark:border-slate-800/80 shadow-xl flex-1 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-emerald-500" />
+                <span>{tr4('Expiry & Payment Intelligence', 'ایکسپائری الرٹس اور ادائیگیوں کا تناسب', 'د ختمېدو خبرداری او تادیې تفصیل', 'تنبيهات الصلاحية وتوزيع المدفوعات')}</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {tr4('Live collection mix alongside priority expiry & reorder items.', 'نقد / ڈیجیٹل وصولیوں اور فوری توجہ طلب اسٹاک کا لائیو جائزہ۔', 'د تادیې ډولونه او ژر ختمېدونکو درملو لست.', 'نسب التحصيل النقدي والإلكتروني مع أصناف إعادة الطلب.')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('reports')}
+              className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer shrink-0"
+            >
+              {tr4('Full Audit →', 'مکمل رپورٹ ←', 'بشپړ راپور ←', 'التقرير الكامل ←')}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1">
+            {/* Payment & Collection Mix Bars */}
+            <div className="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3 flex flex-col justify-between">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                  {tr4('Payment & Counter Mix', 'ادائیگی کے ذرائع کا تناسب', 'د تادیې ډولونه', 'توزيع طرق الدفع')}
+                </span>
+                <span className="text-[10px] font-mono font-bold text-slate-400">
+                  {filteredSales.length} {tr4('Bills', 'بلز', 'بلونه', 'فواتير')}
+                </span>
+              </div>
+
+              {(() => {
+                const denom = Math.max(1, cashTotal + digitalTotal + creditTotal);
+                const rows = [
+                  { label: tr4('Cash Drawer', 'نقد کیش', 'نغدې پیسې', 'النقد'), val: cashTotal, pct: Math.round((cashTotal / denom) * 100), barCls: 'from-emerald-500 to-teal-400', textCls: 'text-emerald-600 dark:text-emerald-400' },
+                  { label: tr4('Card & Digital', 'کارڈ و آن لائن', 'کارت او آنلاین', 'بطاقة / إلكتروني'), val: digitalTotal, pct: Math.round((digitalTotal / denom) * 100), barCls: 'from-cyan-500 to-blue-400', textCls: 'text-cyan-600 dark:text-cyan-400' },
+                  { label: tr4('Credit / Khata', 'ادھار کھاتہ', 'پور / کاته', 'آجل / ذمم'), val: creditTotal, pct: Math.round((creditTotal / denom) * 100), barCls: 'from-amber-500 to-orange-400', textCls: 'text-amber-600 dark:text-amber-400' },
+                ];
+                return (
+                  <div className="space-y-2.5">
+                    {rows.map((r, idx) => (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-slate-700 dark:text-slate-300">{r.label}</span>
+                          <span className={`font-mono font-bold ${r.textCls}`}>
+                            {mask(formatMoney(r.val, settings.currencySymbol))} ({r.val > 0 ? r.pct : 0}%)
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full bg-gradient-to-r ${r.barCls} transition-all duration-500`}
+                            style={{ width: `${r.val > 0 ? Math.max(4, r.pct) : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                  {tr4('Total Customers / Suppliers', 'گاہک اور سپلائرز', 'پیرودونکي / سپلایران', 'العملاء / الموردون')}
+                </span>
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                  {allCustomers.length} / {allSuppliers.length}
+                </span>
+              </div>
+            </div>
+
+            {/* Priority Expiry & Low-Stock Table */}
+            <div className="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                  <span>{tr4('Critical Stock & Expiry Alerts', 'فوری توجہ طلب اسٹاک اور ایکسپائری', 'بیړني کم او ختمېدونکي درمل', 'تنبيهات المخزون الحرج والصلاحية')}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('purchase')}
+                  className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  + {tr4('Restock', 'خریداری', 'پېرل', 'شراء')}
+                </button>
+              </div>
+
+              {urgentWatchlist.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-4 gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {tr4('All Inventory Batches Healthy', 'تمام ادویات اور بیجز محفوظ ہیں', 'ټول درمل او بیجونه خوندي دي', 'جميع الدفعات والمخزون آمن')}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {tr4('No expired, near-expiry, or low-stock alerts.', 'کوئی ایکسپائر یا کم اسٹاک الرٹ موجود نہیں۔', 'هېڅ ختم شوی یا کم مال نشته.', 'لا توجد تنبيهات صلاحية أو نقص.')}
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800/80 text-[11px]">
+                  {urgentWatchlist.map(item => (
+                    <div key={item.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">{item.name}</div>
+                        <div className="text-[10px] font-mono text-slate-400 truncate">
+                          {tr4('Batch', 'بیچ', 'بیچ', 'تشغيلة')}: {item.batchNo} • {item.stockQty} {tr4('left', 'باقی', 'پاتې', 'متبقي')}
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black shrink-0 ${
+                        item.isExpired
+                          ? 'bg-rose-500/20 text-rose-500 border border-rose-500/30'
+                          : item.isNearExpiry
+                          ? 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
+                          : 'bg-cyan-500/20 text-cyan-500 border border-cyan-500/30'
+                      }`}>
+                        {item.isExpired
+                          ? tr4('EXPIRED', 'ایکسپائر', 'ختم شوی', 'منتهي')
+                          : item.isNearExpiry
+                          ? `${item.days}d`
+                          : tr4('LOW', 'کم اسٹاک', 'کم', 'ناقص')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('inventory')}
+                  className="text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-500 cursor-pointer"
+                >
+                  {tr4('Inspect Inventory Catalog →', 'انوینٹری دیکھیں ←', 'زېرمه وګورئ ←', 'عرض المخزون ←')}
+                </button>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {allProducts.length} SKUs
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
         </div>
 
         {/* Right: Radiant Treasury Liquidity Hero Card + Live Stock Health Radar */}
@@ -1284,11 +1502,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="tokari-wallet-card preserve-dark rounded-3xl p-5 border border-lime-400/35 space-y-4 relative overflow-hidden">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">Treasury Liquidity</p>
-                <p className="text-[11px] opacity-75">Cash + Digital Counter Flow</p>
+                <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">
+                  {tr4('Treasury Liquidity', 'کاؤنٹر خزانہ و نقدی', 'د خزانې نغدي جریان', 'سيولة الخزينة')}
+                </p>
+                <p className="text-[11px] opacity-75">
+                  {tr4('Cash + Digital Counter Flow', 'نقد اور ڈیجیٹل کاؤنٹر آمدنی', 'نغدي او ډیجیټل پیسو جریان', 'التدفق النقدي والإلكتروني')}
+                </p>
               </div>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-black/20 border border-white/15">
-                Live Vault
+                {tr4('Live Vault', 'لائیو والٹ', 'ژوندی صندوق', 'خزينة مباشرة')}
               </span>
             </div>
 
@@ -1297,15 +1519,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 {mask(formatMoney(cashTotal + digitalTotal, settings.currencySymbol))}
               </div>
               <p className="text-[11px] opacity-85 mt-1 font-mono">
-                Profit Margin Meter: {profitMarginPercent}% · {filteredSales.length} Bills
+                {tr4('Profit Margin Meter', 'منافع میٹر', 'د ګټې کچه', 'مؤشر هامش الربح')}: {profitMarginPercent}% · {filteredSales.length} {tr4('Bills', 'بلز', 'بلونه', 'فواتير')}
               </p>
             </div>
 
-            {/* 24-Bar Segmented Utilization Tick Meter */}
+            {/* 24-Bar Segmented Utilization Tick Meter (truthful 0 when no sales) */}
             <div className="grid gap-1 h-6 items-end" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
               {Array.from({ length: 24 }).map((_, i) => {
-                const marginNum = Math.max(8, Math.min(100, Number(profitMarginPercent || 18)));
-                const lit = i < Math.round((marginNum / 100) * 24);
+                const marginNum = filteredSales.length > 0 && profitMarginPercent > 0
+                  ? Math.max(4, Math.min(100, Number(profitMarginPercent)))
+                  : 0;
+                const lit = marginNum > 0 && i < Math.round((marginNum / 100) * 24);
                 return (
                   <div
                     key={i}
@@ -1350,10 +1574,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
             <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Package className="w-4 h-4 text-emerald-500" />
-              <span>Live Stock Health Radar</span>
+              <span>{tr4('Live Stock Health Radar', 'اسٹاک صحت و ایکسپائری ریڈار', 'د زېرمې روغتیا رادار', 'مؤشر صحة المخزون')}</span>
             </h3>
             <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-              {allBatches.length} Batches
+              {allBatches.length} {tr4('Batches', 'بیجز', 'بیجونه', 'تشغيلات')}
             </span>
           </div>
 
@@ -1417,10 +1641,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 {stockHealth.totalPacks}
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Packs In Stock
+                {tr4('Packs In Stock', 'اسٹاک میں پیک', 'په ګودام کې پیکونه', 'عبوات في المخزون')}
               </span>
               <span className="text-[9px] text-emerald-500 dark:text-emerald-400 font-mono font-bold mt-0.5">
-                {allProducts.length} Active SKUs
+                {allProducts.length} {tr4('Active SKUs', 'فعال ادویات', 'فعال درمل', 'أصناف نشطة')}
               </span>
             </div>
           </div>
@@ -1430,30 +1654,30 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 dark:bg-slate-800/40">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10b981]" />
-                <span className="font-semibold text-slate-700 dark:text-slate-300">Safe Stock (&gt;90d)</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4('Safe Stock (>90d)', 'محفوظ اسٹاک (90 دن+)', 'خوندي زېرمه (>90 ورځې)', 'مخزون آمن (>90 يوم)')}</span>
               </div>
               <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                {stockHealth.safe} batches ({stockHealth.safePct}%)
+                {stockHealth.safe} {tr4('batches', 'بیجز', 'بیجونه', 'دفعة')} ({stockHealth.safePct}%)
               </span>
             </div>
 
             <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 dark:bg-slate-800/40">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_6px_#f59e0b]" />
-                <span className="font-semibold text-slate-700 dark:text-slate-300">Near Expiry (&le;90d)</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4('Near Expiry (≤90d)', 'قریب ایکسپائری (≤90 دن)', 'نږدې ختمېدونکی (≤90 ورځې)', 'قريب الانتهاء (≤90 يوم)')}</span>
               </div>
               <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                {stockHealth.warning} batches ({stockHealth.warningPct}%)
+                {stockHealth.warning} {tr4('batches', 'بیجز', 'بیجونه', 'دفعة')} ({stockHealth.warningPct}%)
               </span>
             </div>
 
             <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 dark:bg-slate-800/40">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_6px_#f43f5e]" />
-                <span className="font-semibold text-slate-700 dark:text-slate-300">Reorder Alert (&le;15)</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4('Reorder Alert (≤15)', 'ری آرڈر الرٹ (≤15)', 'بیا پېرل (≤15)', 'إعادة الطلب (≤15)')}</span>
               </div>
               <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                {stockHealth.low} items ({stockHealth.lowPct}%)
+                {stockHealth.low} {tr4('items', 'اشیاء', 'توکي', 'صنف')} ({stockHealth.lowPct}%)
               </span>
             </div>
           </div>
@@ -1471,14 +1695,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base lg:text-lg font-black text-slate-900 dark:text-white">
-                  Partners & Branches Hub / برانچز و فرنچائز نیٹ ورک
+                  {tr4('Partners & Branches Hub', 'برانچز و فرنچائز نیٹ ورک', 'د څانګو او شریکانو مرکز', 'مركز الشركاء والفروع')}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-black uppercase font-mono">
-                  {db.getAgencies().length} Active Branches
+                  {db.getAgencies().length} {tr4('Active Branches', 'فعال برانچز', 'فعالې څانګې', 'فروع نشطة')}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
-                Dedicated Central HQ Control Hub for real-time franchise analytics, branch inventory valuations, counter till auditing, field order booker performance, and central warehouse indent dispatching.
+                {tr4(
+                  'Dedicated Central HQ Control Hub for real-time franchise analytics, branch inventory valuations, counter till auditing, and stock dispatching.',
+                  'مرکزی ہیڈکوارٹر کنٹرول پینل جہاں سے تمام برانچز کی سیلز، اسٹاک مالیت اور کاؤنٹر رپورٹس دیکھ سکتے ہیں۔',
+                  'د ټولو څانګو د پلور، زېرمې او کاونټرونو ژوندی کنټرول پینل.',
+                  'مركز تحكم رئيسي لإحصائيات الفروع وتقييم المخزون ومراجعة الصناديق.'
+                )}
               </p>
             </div>
           </div>
@@ -1489,7 +1718,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               onClick={() => onNavigate('partners')}
               className="px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all flex items-center gap-2 cursor-pointer"
             >
-              <span>Open Partners & Branches Hub / مکمل برانچز کنٹرول پینل</span>
+              <span>{tr4('Open Partners & Branches Hub', 'مکمل برانچز کنٹرول پینل کھولیں', 'د څانګو کنټرول پینل خلاص کړئ', 'فتح مركز الشركاء والفروع')}</span>
               <ChevronRight className="w-4 h-4 stroke-[3]" />
             </button>
           </div>
@@ -1529,17 +1758,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-500" />
-                <span>Fast-Moving & Top Revenue Medicines</span>
+                <span>{tr4('Fast-Moving & Top Revenue Medicines', 'تیز فروخت اور زیادہ آمدنی والی ادویات', 'چټک خرڅېدونکي او لوړ عواید درمل', 'الأدوية الأسرع حركة والأعلى إيراداً')}</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Ranked by customer demand, sales velocity, and gross revenue generation.
+                {tr4('Ranked by customer demand, sales velocity, and gross revenue generation.', 'زیادہ مانگ، فروخت کی رفتار اور آمدنی کے لحاظ سے ترتیب۔', 'د تقاضا، پلور سرعت او عوایدو له مخې ترتیب.', 'مرتبة حسب الطلب وسرعة البيع وإجمالي الإيرادات.')}
               </p>
             </div>
             <button
               onClick={() => onNavigate('inventory')}
-              className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              Full Catalog →
+              {tr4('Full Catalog →', 'مکمل انوینٹری ←', 'ټول کتالوګ ←', 'الدليل الكامل ←')}
             </button>
           </div>
 
@@ -1547,14 +1776,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <table className="w-full text-xs text-start">
               <thead>
                 <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-200 dark:border-slate-800/80 text-[11px]">
-                  <th className="pb-2.5 text-start font-bold ps-2">Medicine Details</th>
-                  <th className="pb-2.5 text-center font-bold">Category</th>
-                  <th className="pb-2.5 text-center font-bold">Units Dispensed</th>
-                  <th className="pb-2.5 text-end font-bold">Revenue</th>
-                  <th className="pb-2.5 text-center font-bold pe-2">Stock Action</th>
+                  <th className="pb-2.5 text-start font-bold ps-2">{tr4('Medicine Details', 'دوا کی تفصیل', 'د درملو مالومات', 'تفاصيل الدواء')}</th>
+                  <th className="pb-2.5 text-center font-bold">{tr4('Category', 'کیٹیگری', 'کټګوري', 'الفئة')}</th>
+                  <th className="pb-2.5 text-center font-bold">{tr4('Units Dispensed', 'فروخت شدہ تعداد', 'خرڅ شوي واحدونه', 'الكمية المصروفة')}</th>
+                  <th className="pb-2.5 text-end font-bold">{tr4('Revenue', 'آمدنی', 'عواید', 'الإيرادات')}</th>
+                  <th className="pb-2.5 text-center font-bold pe-2">{tr4('Stock Action', 'اسٹاک صورتحال', 'د زېرمې حالت', 'حالة المخزون')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {topProducts.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400 text-xs">
+                      {tr4('No medicine sales recorded yet for this branch.', 'اس برانچ میں ابھی تک کوئی سیل درج نہیں ہوئی۔', 'په دې څانګه کې تر اوسه کوم خرڅلاو نه دی ثبت شوی.', 'لم يتم تسجيل مبيعات في هذا الفرع بعد.')}{' '}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('pos')}
+                        className="text-emerald-500 font-bold hover:underline cursor-pointer"
+                      >
+                        {tr4('Create First Sale →', 'پہلی سیل بنائیں ←', 'لومړی بل جوړ کړئ ←', 'إنشاء أول فاتورة ←')}
+                      </button>
+                    </td>
+                  </tr>
+                )}
                 {topProducts.map(({ product, unitsSold, revenue }, idx) => {
                   const prodBatches = db.getFefoBatchesForProduct(product.id);
                   const totalStock = prodBatches.reduce((s, b) => s + b.stockQty, 0);
@@ -1634,14 +1877,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div>
               <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <Clock className="w-4 h-4 text-cyan-500" />
-                <span>Peak Pharmacy Rush Hours</span>
+                <span>{tr4('Peak Pharmacy Rush Hours', 'مصروف ترین فارمیسی اوقات', 'د فارمسۍ تر ټولو بوخت ساعتونه', 'ساعات الذروة في الصيدلية')}</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Footfall distribution across counter hours.
+                {tr4('Footfall distribution across counter hours.', 'کاؤنٹر پر گاہکوں کے رش کے اوقات۔', 'په کاونټر د ګڼې ګوڼې ساعتونه.', 'توزيع حركة العملاء خلال ساعات العمل.')}
               </p>
             </div>
             <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-500 dark:text-cyan-400 text-[10px] font-black border border-cyan-500/30">
-              Live
+              {tr4('Live', 'لائیو', 'ژوندی', 'مباشر')}
             </span>
           </div>
 
@@ -1693,17 +1936,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <div>
             <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-4 h-4 text-emerald-500" />
-              <span>Recent Counter Transactions</span>
+              <span>{tr4('Recent Counter Transactions', 'حالیہ کاؤنٹر بلز اور رسیدیں', 'وروستي کاونټر بلونه او رسیدونه', 'أحدث معاملات الكاونتر')}</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Instant access to recently generated sales receipts and computerized bills.
+              {tr4('Instant access to recently generated sales receipts and computerized bills.', 'حالیہ کمپیوٹرائزڈ رسیدوں اور بلوں تک فوری رسائی۔', 'وروستیو بلونو او رسیدونو ته چټک لاسرسی.', 'وصول فوري إلى الفواتير والإيصالات الصادرة حديثاً.')}
             </p>
           </div>
           <button
             onClick={() => onNavigate('sales')}
-            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
           >
-            <span>View All Sales Ledger</span>
+            <span>{tr4('View All Sales Ledger', 'تمام سیلز لیجر دیکھیں', 'ټول خرڅلاو وګورئ', 'عرض سجل المبيعات الكامل')}</span>
             <span>→</span>
           </button>
         </div>
@@ -1712,15 +1955,22 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <table className="w-full text-xs text-start">
             <thead>
               <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-200 dark:border-slate-800/80 text-[11px]">
-                <th className="pb-2.5 text-start font-bold ps-2">Invoice #</th>
-                <th className="pb-2.5 text-start font-bold">Customer</th>
-                <th className="pb-2.5 text-center font-bold">Payment Mode</th>
-                <th className="pb-2.5 text-end font-bold">Total Amount</th>
-                <th className="pb-2.5 text-center font-bold">Time</th>
-                <th className="pb-2.5 text-center font-bold pe-2">Receipt</th>
+                <th className="pb-2.5 text-start font-bold ps-2">{tr4('Invoice #', 'انوائس #', 'انوایس #', 'رقم الفاتورة')}</th>
+                <th className="pb-2.5 text-start font-bold">{tr4('Customer', 'گاہک', 'پیرودونکی', 'العميل')}</th>
+                <th className="pb-2.5 text-center font-bold">{tr4('Payment Mode', 'طریقہ ادائیگی', 'د تادیې ډول', 'طريقة الدفع')}</th>
+                <th className="pb-2.5 text-end font-bold">{tr4('Total Amount', 'کل رقم', 'ټول مبلغ', 'المبلغ الإجمالي')}</th>
+                <th className="pb-2.5 text-center font-bold">{tr4('Time', 'وقت', 'وخت', 'الوقت')}</th>
+                <th className="pb-2.5 text-center font-bold pe-2">{tr4('Receipt', 'رسید', 'رسید', 'الإيصال')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+              {allSales.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-7 text-center text-slate-400 text-xs">
+                    {tr4('No counter receipts generated yet.', 'ابھی تک کوئی کاؤنٹر رسید نہیں بنی۔', 'تر اوسه کوم رسید نه دی جوړ شوی.', 'لا توجد فواتير صادرة حتى الآن.')}
+                  </td>
+                </tr>
+              )}
               {allSales.slice(0, 6).map(s => (
                 <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="py-2.5 ps-2 font-mono font-bold text-emerald-600 dark:text-emerald-400">

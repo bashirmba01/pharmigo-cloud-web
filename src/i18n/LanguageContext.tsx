@@ -3,6 +3,7 @@ import { en } from './en.ts';
 import { ur } from './ur.ts';
 import { ps } from './ps.ts';
 import { ar } from './ar.ts';
+import { UI_PHRASES, translatePhrase } from './phrases.ts';
 
 export type Language = 'en' | 'ur' | 'ps' | 'ar';
 export type DisplayMode = 'international' | 'bilingual' | 'urdu';
@@ -15,15 +16,15 @@ export function cleanPureEnglish(text: string): string {
   if (!text || typeof text !== 'string') return text;
   let str = text;
 
-  // Pattern 1: Urdu before English in parentheses: e.g. 'سب ٹوٹل (Subtotal):' -> 'Subtotal:' or '💵 نقد (Cash)' -> '💵 Cash'
-  str = str.replace(/([\u0600-\u06FF]+[\u0600-\u06FF\s]*)\s*\(([^)]*[a-zA-Z][^)]*)\)/g, (_match, _urduPart, enPart) => {
+  // Pattern 1: Urdu before pure-English parentheses: e.g. 'سب ٹوٹل (Subtotal):' -> 'Subtotal:'
+  str = str.replace(/([\u0600-\u06FF]+[\u0600-\u06FF\s]*)\s*\(([^)\u0600-\u06FF]*[a-zA-Z][^)\u0600-\u06FF]*)\)/g, (_match, _urduPart, enPart) => {
     return ' ' + enPart.trim();
   });
 
-  // Pattern 2: English before Urdu in parentheses: e.g. 'Qty (تعداد)' -> 'Qty'
+  // Pattern 2: Any parentheses containing Urdu/Arabic (including mixed examples): strip cleanly
   str = str.replace(/\s*\([^)]*[\u0600-\u06FF][^)]*\)/g, '');
 
-  // Pattern 3: English / Urdu: e.g. 'Tokens / ٹوکن بلز' -> 'Tokens', 'Next Customer / اگلا گاہک (Enter)' -> 'Next Customer (Enter)'
+  // Pattern 3: English / Urdu: e.g. 'Tokens / ٹوکن بلز' -> 'Tokens'
   str = str.replace(/\s*\/\s*[\u0600-\u06FF][\u0600-\u06FF\s،۔؛!؟-]*/g, ' ');
 
   // Pattern 4: Urdu / English: e.g. 'ٹوکن بلز / Tokens' -> 'Tokens'
@@ -42,6 +43,19 @@ export function cleanPureEnglish(text: string): string {
   return str.trim();
 }
 
+/**
+ * Extract Arabic/Urdu/Pashto text from hardcoded mixed bilingual strings ("English / اردو" or "English (اردو)")
+ * when UI_PHRASES has no exact entry for a non-English language.
+ */
+function extractRtlHalfIfMixed(text: string): string | null {
+  if (!text || !/[\u0600-\u06FF]/.test(text) || !/[a-zA-Z]/.test(text)) return null;
+  const slashMatch = text.match(/\/\s*([\u0600-\u06FF][\u0600-\u06FF\s،۔؛!؟0-9a-zA-Z-]*)$/);
+  if (slashMatch && slashMatch[1]) return slashMatch[1].trim();
+  const parenMatch = text.match(/\(([^)]*[\u0600-\u06FF][^)]*)\)\s*$/);
+  if (parenMatch && parenMatch[1]) return parenMatch[1].trim();
+  return null;
+}
+
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
@@ -50,12 +64,14 @@ interface LanguageContextType {
   isPureEnglish: boolean;
   currencyCode: string;
   t: (key: keyof typeof en) => string;
-  tLabel: (enText: string, urText?: string, bilingualText?: string) => string;
+  tLabel: (enText: string, urText?: string, bilingualText?: string, psText?: string, arText?: string) => string;
+  tr4: (enText: string, urText?: string, psText?: string, arText?: string) => string;
   cleanPureEnglish: (text: string) => string;
   isRTL: boolean;
 }
 
 const translations = { en, ur, ps, ar };
+const originalTextCache = new WeakMap<Node, string>();
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
@@ -106,45 +122,113 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
   }, [language, isRTL]);
 
-  // Global DOM Sanitizer: When pure English / international mode is active, scrub residual Urdu from DOM
+  // Global DOM Normalizer & 4-Language Phrase Engine
   useEffect(() => {
-    if (!isPureEnglish) return;
+    if (!document.body) return;
 
-    const sanitizeNode = (node: Node) => {
-      if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
-        if (/[\u0600-\u06FF]/.test(node.nodeValue) && /[a-zA-Z]/.test(node.nodeValue)) {
-          const cleaned = cleanPureEnglish(node.nodeValue);
-          if (cleaned !== node.nodeValue) {
-            node.nodeValue = cleaned;
+    const shouldSkipElement = (el: HTMLElement | null): boolean => {
+      if (!el) return true;
+      const tag = el.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'CODE' || tag === 'PRE') {
+        return true;
+      }
+      if (el.closest?.('[data-no-i18n="true"]') || el.closest?.('.no-i18n')) {
+        return true;
+      }
+      return false;
+    };
+
+    const transformStringForLang = (rawSource: string): string => {
+      if (!rawSource || !rawSource.trim()) return rawSource;
+      if (isPureEnglish) {
+        if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
+          return cleanPureEnglish(rawSource);
+        }
+        return rawSource;
+      }
+      if (language !== 'en') {
+        const direct = translatePhrase(rawSource, language);
+        if (direct !== rawSource) return direct;
+        // Try matching English half of hardcoded bilingual text against UI_PHRASES
+        if (/[a-zA-Z]/.test(rawSource)) {
+          const cleanedEn = cleanPureEnglish(rawSource);
+          const cleanedHit = translatePhrase(cleanedEn, language);
+          if (cleanedHit !== cleanedEn) return cleanedHit;
+          if (language === 'ur') {
+            const rtlHalf = extractRtlHalfIfMixed(rawSource);
+            if (rtlHalf) return rtlHalf;
           }
         }
-      } else if (node.nodeType === Node.ELEMENT_NODE) {
-        const el = node as HTMLElement;
-        if (el.title && /[\u0600-\u06FF]/.test(el.title) && /[a-zA-Z]/.test(el.title)) {
-          el.title = cleanPureEnglish(el.title);
+      }
+      return rawSource;
+    };
+
+    const processTextNode = (node: Text) => {
+      if (shouldSkipElement(node.parentElement)) return;
+      const cur = node.nodeValue;
+      if (!cur) return;
+
+      // Remember untouched original English source if this text looks like untranslated source
+      if (!originalTextCache.has(node)) {
+        originalTextCache.set(node, cur);
+      } else {
+        const prevOrig = originalTextCache.get(node)!;
+        // If React updated the node text to something new (not our own translated output), refresh source cache
+        const prevTranslated = transformStringForLang(prevOrig);
+        if (cur !== prevOrig && cur !== prevTranslated && cur !== cleanPureEnglish(prevOrig)) {
+          originalTextCache.set(node, cur);
         }
-        const inputEl = el as HTMLInputElement;
-        if (inputEl.placeholder && /[\u0600-\u06FF]/.test(inputEl.placeholder) && /[a-zA-Z]/.test(inputEl.placeholder)) {
-          inputEl.placeholder = cleanPureEnglish(inputEl.placeholder);
-        }
-        node.childNodes.forEach(sanitizeNode);
+      }
+
+      const source = originalTextCache.get(node) || cur;
+      const target = transformStringForLang(source);
+      if (target !== cur) {
+        node.nodeValue = target;
       }
     };
 
-    if (document.body) {
-      sanitizeNode(document.body);
-    }
+    const processElement = (el: HTMLElement) => {
+      if (el.dataset?.origTitle === undefined && el.title) {
+        el.dataset.origTitle = el.title;
+      }
+      if (el.dataset?.origTitle) {
+        const nextTitle = transformStringForLang(el.dataset.origTitle);
+        if (el.title !== nextTitle) el.title = nextTitle;
+      }
+
+      const inputEl = el as HTMLInputElement;
+      if ('placeholder' in inputEl) {
+        if (el.dataset?.origPlaceholder === undefined && inputEl.placeholder) {
+          el.dataset.origPlaceholder = inputEl.placeholder;
+        }
+        if (el.dataset?.origPlaceholder) {
+          const nextPh = transformStringForLang(el.dataset.origPlaceholder);
+          if (inputEl.placeholder !== nextPh) inputEl.placeholder = nextPh;
+        }
+      }
+    };
+
+    const sanitizeNode = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        processTextNode(node as Text);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        if (shouldSkipElement(el) && el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+          return;
+        }
+        processElement(el);
+        if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') {
+          node.childNodes.forEach(sanitizeNode);
+        }
+      }
+    };
+
+    sanitizeNode(document.body);
 
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
-        if (m.type === 'characterData' && m.target) {
-          const val = m.target.nodeValue;
-          if (val && /[\u0600-\u06FF]/.test(val) && /[a-zA-Z]/.test(val)) {
-            const cleaned = cleanPureEnglish(val);
-            if (cleaned !== val) {
-              m.target.nodeValue = cleaned;
-            }
-          }
+        if (m.type === 'characterData' && m.target && m.target.nodeType === Node.TEXT_NODE) {
+          processTextNode(m.target as Text);
         } else if (m.type === 'childList') {
           m.addedNodes.forEach(sanitizeNode);
         }
@@ -158,7 +242,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     return () => observer.disconnect();
-  }, [isPureEnglish]);
+  }, [language, isPureEnglish]);
 
   useEffect(() => {
     const handleSettingsUpdated = (e: any) => {
@@ -186,7 +270,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (lang === 'en') {
         localStorage.setItem('pharmigo_display_mode', 'international');
         setDisplayModeState('international');
-      } else if (lang === 'ur') {
+      } else if (lang === 'ur' || lang === 'ps' || lang === 'ar') {
         localStorage.setItem('pharmigo_display_mode', 'urdu');
         setDisplayModeState('urdu');
       }
@@ -199,7 +283,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       localStorage.setItem('pharmigo_display_mode', mode);
     } catch {}
     setDisplayModeState(mode);
-    if (mode === 'urdu' && language !== 'ur') {
+    if (mode === 'urdu' && language === 'en') {
       setLanguage('ur');
     } else if (mode === 'international' && language !== 'en') {
       setLanguage('en');
@@ -216,9 +300,28 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return raw;
   };
 
-  const tLabel = (enText: string, urText?: string, bilingualText?: string): string => {
-    if (language === 'ur' || language === 'ps' || language === 'ar') {
-      return urText || enText;
+  const tr4 = (enText: string, urText?: string, psText?: string, arText?: string): string => {
+    if (language === 'en') {
+      return isPureEnglish ? cleanPureEnglish(enText) : enText;
+    }
+    if (language === 'ur') {
+      return urText || UI_PHRASES[enText]?.ur || enText;
+    }
+    if (language === 'ps') {
+      return psText || UI_PHRASES[enText]?.ps || urText || enText;
+    }
+    return arText || UI_PHRASES[enText]?.ar || urText || enText;
+  };
+
+  const tLabel = (
+    enText: string,
+    urText?: string,
+    bilingualText?: string,
+    psText?: string,
+    arText?: string
+  ): string => {
+    if (language !== 'en') {
+      return tr4(enText, urText, psText, arText);
     }
     if (isPureEnglish) {
       return cleanPureEnglish(enText);
@@ -227,17 +330,18 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   return (
-    <LanguageContext.Provider value={{ 
-      language, 
-      setLanguage, 
-      displayMode, 
-      setDisplayMode, 
-      isPureEnglish, 
-      currencyCode, 
-      t, 
-      tLabel, 
-      cleanPureEnglish, 
-      isRTL 
+    <LanguageContext.Provider value={{
+      language,
+      setLanguage,
+      displayMode,
+      setDisplayMode,
+      isPureEnglish,
+      currencyCode,
+      t,
+      tLabel,
+      tr4,
+      cleanPureEnglish,
+      isRTL
     }}>
       {children}
     </LanguageContext.Provider>

@@ -35,7 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isMobileOpen,
   onCloseMobile
 }) => {
-  const { t, isRTL } = useLanguage();
+  const { t, tr4, isRTL } = useLanguage();
   const { user, logout } = useAuth();
   const { heldCarts } = useCart();
   const agencies = db.getAgencies();
@@ -174,7 +174,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <AlertTriangle className="w-4 h-4 flex-shrink-0 animate-bounce text-amber-500" />
           <div className="text-[11px] font-medium leading-snug">
-            <span className="font-bold">{expiringSoonCount} Batches</span> expiring within 90 days.
+            <span className="font-bold">{expiringSoonCount}</span>{' '}
+            {tr4('Batches expiring within 90 days.', 'بیجز 90 دنوں میں ایکسپائر ہو رہے ہیں۔', 'بیجونه په ۹۰ ورځو کې ختمېږي.', 'تشغيلات تنتهي خلال 90 يوماً.')}
           </div>
         </div>
       )}
@@ -188,12 +189,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="preserve-dark mx-3 mb-3 p-3 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/25 text-white cursor-pointer hover:border-lime-400/55 transition-all shadow-lg"
       >
         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-          <span>Branch Fleet</span>
-          <span className="text-lime-400 font-bold">● Sync Active</span>
+          <span>{tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')}</span>
+          <span className="text-lime-400 font-bold">● {tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
         </div>
         <div className="mt-1 flex items-baseline justify-between">
-          <span className="text-base font-black tracking-tight tabular-nums">{agencies.length || 1} Branch{(agencies.length || 1) > 1 ? 'es' : ''}</span>
-          <span className="text-[10px] font-mono text-emerald-300">{lowStockCount} low SKU</span>
+          <span className="text-base font-black tracking-tight tabular-nums">
+            {agencies.length || 1} {tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}
+          </span>
+          <span className="text-[10px] font-mono text-emerald-300">
+            {lowStockCount} {tr4('low SKU', 'کم اسٹاک', 'کم درمل', 'نقص مخزون')}
+          </span>
         </div>
         <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
           <div
@@ -217,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <button
             onClick={logout}
-            title={isRTL ? "لاگ آؤٹ" : "Logout"}
+            title={tr4("Logout", "لاگ آؤٹ", "بهر وتل", "خروج")}
             className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
@@ -288,7 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 onClick={onCloseMobile}
                 className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer transition-colors"
-                title={isRTL ? "مینو بند کریں" : "Close Menu"}
+                title={tr4("Close Menu", "مینو بند کریں", "مینو بند کړئ", "إغلاق القائمة")}
               >
                 <X className="w-5 h-5" />
               </button>

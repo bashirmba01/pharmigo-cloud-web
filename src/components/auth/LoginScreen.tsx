@@ -36,6 +36,7 @@ export const LoginScreen: React.FC = () => {
   const fontCls = isEn ? '' : 'font-urdu';
   const { isDark, setTheme } = useTheme();
   const [showMobileModal, setShowMobileModal] = useState(false);
+  const [showLoginLangDropdown, setShowLoginLangDropdown] = useState(false);
   const [settings, setSettings] = useState(() => db.getSettings());
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryInput, setRecoveryInput] = useState('');
@@ -274,15 +275,45 @@ export const LoginScreen: React.FC = () => {
                 <Smartphone className="w-3.5 h-3.5 text-indigo-300" />
                 <span className={`hidden sm:inline ${fontCls}`}>{tr('Mobile Portal', 'موبائل پورٹل')}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setLanguage(isEn ? 'ur' : 'en')}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                title={tr('Change Language', 'زبان تبدیل کریں')}
-              >
-                <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="font-mono uppercase">{isEn ? 'اردو' : 'English'}</span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowLoginLangDropdown(v => !v)}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+                  title={tr('Change Language', 'زبان تبدیل کریں', 'ژبه بدله کړئ', 'تغيير اللغة')}
+                  aria-label={tr('Change Language', 'زبان تبدیل کریں', 'ژبه بدله کړئ', 'تغيير اللغة')}
+                >
+                  <Globe className="w-4 h-4" />
+                </button>
+                {showLoginLangDropdown && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowLoginLangDropdown(false)} />
+                    <div className="absolute end-0 mt-2 w-44 py-1.5 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50">
+                      {([
+                        { id: 'en', label: 'EN (English)' },
+                        { id: 'ur', label: 'اردو (Urdu)' },
+                        { id: 'ps', label: 'پښتو (Pashto)' },
+                        { id: 'ar', label: 'عربي (العربية)' },
+                      ] as const).map(opt => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setLanguage(opt.id);
+                            setShowLoginLangDropdown(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-start cursor-pointer transition-colors ${
+                            language === opt.id ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {language === opt.id && <CheckCircle2 className="w-3.5 h-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 

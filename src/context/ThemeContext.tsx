@@ -6,6 +6,8 @@ export interface ThemeOption {
   id: AppTheme;
   nameEn: string;
   nameUr: string;
+  namePs: string;
+  nameAr: string;
   dotColor: string;
   badgeBg: string;
   icon: string;
@@ -13,11 +15,11 @@ export interface ThemeOption {
 }
 
 export const THEME_OPTIONS: ThemeOption[] = [
-  { id: 'light', nameEn: 'Clean Light', nameUr: 'روشن موڈ', dotColor: '#0284c7', badgeBg: 'bg-sky-500', icon: '☀️', isDarkBase: false },
-  { id: 'dark', nameEn: 'Midnight Dark', nameUr: 'تاریک نائٹ', dotColor: '#10b981', badgeBg: 'bg-emerald-500', icon: '🌙', isDarkBase: true },
-  { id: 'navy', nameEn: 'Royal Navy', nameUr: 'شاہی نیوی', dotColor: '#38bdf8', badgeBg: 'bg-blue-600', icon: '🌊', isDarkBase: true },
-  { id: 'emerald', nameEn: 'Medical Emerald', nameUr: 'زمردی فارمیسی', dotColor: '#34d399', badgeBg: 'bg-emerald-600', icon: '🌿', isDarkBase: true },
-  { id: 'warm', nameEn: 'Warm Sand', nameUr: 'آرام دہ کاغذی', dotColor: '#d97706', badgeBg: 'bg-amber-600', icon: '📜', isDarkBase: false }
+  { id: 'light', nameEn: 'Clean Light', nameUr: 'روشن موڈ', namePs: 'روښانه حالت', nameAr: 'الوضع الفاتح', dotColor: '#0284c7', badgeBg: 'bg-sky-500', icon: '☀️', isDarkBase: false },
+  { id: 'dark', nameEn: 'Midnight Dark', nameUr: 'تاریک نائٹ', namePs: 'تیاره شپه', nameAr: 'الوضع الداكن', dotColor: '#10b981', badgeBg: 'bg-emerald-500', icon: '🌙', isDarkBase: true },
+  { id: 'navy', nameEn: 'Royal Navy', nameUr: 'شاہی نیوی', namePs: 'شاهي نیلي', nameAr: 'الأزرق الملكي', dotColor: '#38bdf8', badgeBg: 'bg-blue-600', icon: '🌊', isDarkBase: true },
+  { id: 'emerald', nameEn: 'Medical Emerald', nameUr: 'زمردی فارمیسی', namePs: 'شنه فارمسي', nameAr: 'الزمرد الطبي', dotColor: '#34d399', badgeBg: 'bg-emerald-600', icon: '🌿', isDarkBase: true },
+  { id: 'warm', nameEn: 'Warm Sand', nameUr: 'آرام دہ کاغذی', namePs: 'ګرم کاغذي', nameAr: 'الرملي الدافئ', dotColor: '#d97706', badgeBg: 'bg-amber-600', icon: '📜', isDarkBase: false }
 ];
 
 interface ThemeContextType {

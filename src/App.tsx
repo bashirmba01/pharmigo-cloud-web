@@ -41,7 +41,7 @@ import { LayoutDashboard, ShoppingCart, Boxes, Users, Menu } from 'lucide-react'
 
 const AppContent: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
-  const { language, t } = useLanguage();
+  const { language, t, tr4 } = useLanguage();
   const isEn = language === 'en';
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -111,7 +111,7 @@ const AppContent: React.FC = () => {
         <div className="text-base font-extrabold text-white tracking-tight">Pharmigo Smart Pharmacy ERP</div>
         <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span>{isEn ? 'Connecting to Pharmacy Host Server...' : 'فارمیگو سرور سے رابطہ قائم ہو رہا ہے...'}</span>
+          <span>{tr4('Connecting to Pharmacy Cloud Server...', 'فارمیگو سرور سے رابطہ قائم ہو رہا ہے...', 'د فارمیګو سرور سره اړیکه نیول کېږي...', 'جارٍ الاتصال بخادم فارميجو السحابي...')}</span>
         </div>
       </div>
     );
@@ -230,7 +230,7 @@ const AppContent: React.FC = () => {
           }`}
         >
           <ShoppingCart className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{isEn ? 'POS / Billing' : 'POS / بلنگ'}</span>
+          <span className="text-[10px] leading-none">{t('nav_pos')}</span>
         </button>
 
         <button
@@ -242,7 +242,7 @@ const AppContent: React.FC = () => {
           }`}
         >
           <Boxes className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{isEn ? 'Stock' : 'سٹاک'}</span>
+          <span className="text-[10px] leading-none">{tr4('Stock', 'اسٹاک', 'زېرمه', 'المخزون')}</span>
         </button>
 
         <button
@@ -254,7 +254,7 @@ const AppContent: React.FC = () => {
           }`}
         >
           <Users className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{isEn ? 'Staff & Partners' : 'اسٹاف و پارٹنرز'}</span>
+          <span className="text-[10px] leading-none">{t('nav_staff')}</span>
         </button>
 
         <button
@@ -262,7 +262,7 @@ const AppContent: React.FC = () => {
           className="flex flex-col items-center gap-1 p-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
         >
           <Menu className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{isEn ? 'More Menu' : 'مزید مینو'}</span>
+          <span className="text-[10px] leading-none">{tr4('More Menu', 'مزید مینو', 'نور مینو', 'المزيد')}</span>
         </button>
       </nav>
 
