@@ -20,12 +20,13 @@ import {
 } from 'lucide-react';
 import { autoBackupService, AutoBackupConfig, BackupSnapshot } from '../../services/autoBackupService.ts';
 import { SUPPORTED_CURRENCIES, COUNTRY_PRESETS, formatCurrency } from '../../utils/currency.ts';
+import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
 
 type SettingsTab = 'pos_billing' | 'whatsapp_sms' | 'thermal_designer' | 'a4_memo_designer' | 'voucher_designer' | 'business_profile' | 'counters' | 'legal_warranty' | 'erp_preferences' | 'backup' | 'subscription_licensing';
 
 export const StoreSettingsPage: React.FC = () => {
   const { t, tr4, displayMode, setDisplayMode, isPureEnglish } = useLanguage();
-  const { user } = useAuth();
+  const { user, resetAdminPassword } = useAuth();
   const isSuperAdmin = user.portalType === 'admin';
   const agencies = useMemo(() => db.getAgencies(), []);
   const [selectedBranch, setSelectedBranch] = useState<string>(() => {
@@ -50,6 +51,35 @@ export const StoreSettingsPage: React.FC = () => {
   const [resetStatus, setResetStatus] = useState<string | null>(null);
   const heroFileInputRef = React.useRef<HTMLInputElement>(null);
   const [imageUploadStatus, setImageUploadStatus] = useState<string | null>(null);
+  const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
+  const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleChangeAdminPassword = async () => {
+    const pwd = newAdminPwd.trim();
+    if (pwd.length < 4) {
+      setPwdUpdateMsg({ ok: false, text: 'Password must be at least 4 characters.' });
+      return;
+    }
+    if (pwd !== confirmAdminPwd.trim()) {
+      setPwdUpdateMsg({ ok: false, text: 'Passwords do not match.' });
+      return;
+    }
+    const res = resetAdminPassword(pwd);
+    if (!res.success) {
+      setPwdUpdateMsg({ ok: false, text: res.message || 'Could not update password.' });
+      return;
+    }
+    fetch(`${CLOUD_BACKEND_URL}/api/saas/update-tenant-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: getTenantDomain(), username: 'admin', newPassword: pwd }),
+    }).catch(() => {});
+    setNewAdminPwd('');
+    setConfirmAdminPwd('');
+    setPwdUpdateMsg({ ok: true, text: 'Admin password updated! Use your new password next time you sign in.' });
+    setTimeout(() => setPwdUpdateMsg(null), 5000);
+  };
 
   const handleHeroImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -4426,6 +4456,54 @@ export const StoreSettingsPage: React.FC = () => {
             </div>
           </div>
 
+          {/* SECTION: ADMIN ACCOUNT PASSWORD & SECURITY */}
+          <div className="p-5 rounded-3xl bg-slate-900/90 border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <div>
+                  <h3 className="text-xs font-black text-white">Admin Login Password &amp; Security (ایڈمن پاس ورڈ تبدیلی)</h3>
+                  <p className="text-[11px] text-slate-400">Change the trial or default Admin password for secure store access.</p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-mono text-[10px]">User: admin</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">New Password</label>
+                <input
+                  type="password"
+                  value={newAdminPwd}
+                  onChange={e => setNewAdminPwd(e.target.value)}
+                  placeholder="Min 4 characters"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={confirmAdminPwd}
+                  onChange={e => setConfirmAdminPwd(e.target.value)}
+                  placeholder="Repeat password"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleChangeAdminPassword}
+                className="py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                Update Admin Password
+              </button>
+            </div>
+            {pwdUpdateMsg && (
+              <div className={`p-2 rounded-xl text-[11px] font-bold ${pwdUpdateMsg.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}`}>
+                {pwdUpdateMsg.text}
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
             className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -4555,6 +4633,54 @@ export const StoreSettingsPage: React.FC = () => {
             </div>
           </div>
 
+          {/* SECTION: ADMIN ACCOUNT PASSWORD & SECURITY */}
+          <div className="p-5 rounded-3xl bg-slate-900/90 border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <div>
+                  <h3 className="text-xs font-black text-white">Admin Login Password &amp; Security (ایڈمن پاس ورڈ تبدیلی)</h3>
+                  <p className="text-[11px] text-slate-400">Change the trial or default Admin password for secure store access.</p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-mono text-[10px]">User: admin</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">New Password</label>
+                <input
+                  type="password"
+                  value={newAdminPwd}
+                  onChange={e => setNewAdminPwd(e.target.value)}
+                  placeholder="Min 4 characters"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={confirmAdminPwd}
+                  onChange={e => setConfirmAdminPwd(e.target.value)}
+                  placeholder="Repeat password"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleChangeAdminPassword}
+                className="py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                Update Admin Password
+              </button>
+            </div>
+            {pwdUpdateMsg && (
+              <div className={`p-2 rounded-xl text-[11px] font-bold ${pwdUpdateMsg.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}`}>
+                {pwdUpdateMsg.text}
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
             className="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -4641,6 +4767,54 @@ export const StoreSettingsPage: React.FC = () => {
                 />
               </label>
             </div>
+          </div>
+
+          {/* SECTION: ADMIN ACCOUNT PASSWORD & SECURITY */}
+          <div className="p-5 rounded-3xl bg-slate-900/90 border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <div>
+                  <h3 className="text-xs font-black text-white">Admin Login Password &amp; Security (ایڈمن پاس ورڈ تبدیلی)</h3>
+                  <p className="text-[11px] text-slate-400">Change the trial or default Admin password for secure store access.</p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-mono text-[10px]">User: admin</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">New Password</label>
+                <input
+                  type="password"
+                  value={newAdminPwd}
+                  onChange={e => setNewAdminPwd(e.target.value)}
+                  placeholder="Min 4 characters"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={confirmAdminPwd}
+                  onChange={e => setConfirmAdminPwd(e.target.value)}
+                  placeholder="Repeat password"
+                  className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleChangeAdminPassword}
+                className="py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                Update Admin Password
+              </button>
+            </div>
+            {pwdUpdateMsg && (
+              <div className={`p-2 rounded-xl text-[11px] font-bold ${pwdUpdateMsg.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}`}>
+                {pwdUpdateMsg.text}
+              </div>
+            )}
           </div>
 
           <button

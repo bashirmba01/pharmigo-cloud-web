@@ -8,6 +8,7 @@ import {
   Building2, Store, MapPin, CheckCircle2, Globe, Smartphone, Zap, Sun, Moon
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
 
@@ -174,9 +175,25 @@ export const LoginScreen: React.FC = () => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
+    const cleanUser = username.trim();
+    const cleanPass = password.trim();
 
-    setTimeout(() => {
-      const res = login(username.trim(), password.trim(), selectedPortalId);
+    setTimeout(async () => {
+      let res = login(cleanUser, cleanPass, selectedPortalId);
+      if (!res.success) {
+        try {
+          const r = await fetch(`${CLOUD_BACKEND_URL}/api/saas/verify-tenant-login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ domain: getTenantDomain(), username: cleanUser, password: cleanPass }),
+          });
+          const d = await r.json().catch(() => null);
+          if (r.ok && d?.authenticated) {
+            resetAdminPassword(cleanPass);
+            res = login('admin', cleanPass, selectedPortalId);
+          }
+        } catch {}
+      }
       if (!res.success) {
         setError(res.error || tr('Invalid User ID or Password', 'غلط صارف نام یا پاس ورڈ'));
         setIsLoading(false);
@@ -331,6 +348,12 @@ export const LoginScreen: React.FC = () => {
                     </div>
                     <div className="font-bold text-white truncate">
                       {customShop || settings.businessName || tr('Pharmacy Portal', 'فارمیسی پورٹل')}
+                    </div>
+                    <div className="text-[10px] font-mono text-lime-200/90 mt-0.5">
+                      {tr(
+                        'Default Admin: admin / pharmigo123 (or your signup password · Change in Settings)',
+                        'ڈیفالٹ ایڈمن: admin / pharmigo123 (یا ٹرائل پاس ورڈ · سیٹنگز سے تبدیل کریں)'
+                      )}
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded-full bg-lime-400 text-slate-950 font-black text-[10px] shrink-0">
