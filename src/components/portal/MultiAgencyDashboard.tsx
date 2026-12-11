@@ -333,8 +333,8 @@ export const MultiAgencyDashboard: React.FC = () => {
     setProfitShareModel('equity_percent');
     setEquityPercent('25');
     setMarginPercent('16');
-    setUsername(`partner${financialData.length + 1}`);
-    setPassword('admin');
+    setUsername('');
+    setPassword('');
     setCountersInput('Counter 1 (Main Cashier), Counter 2 (Wholesale)');
     setAgencyColor('emerald');
     setNotes('');
@@ -3359,11 +3359,11 @@ export const MultiAgencyDashboard: React.FC = () => {
                   <div>
                     <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">Password (پاس ورڈ) *</label>
                     <input
-                      type="text"
+                      type="password"
                       required
                       value={password}
                       onChange={e => setPassword(e.target.value)}
-                      placeholder="e.g. admin"
+                      placeholder="Enter secure password"
                       className="w-full py-2 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
                     />
                   </div>

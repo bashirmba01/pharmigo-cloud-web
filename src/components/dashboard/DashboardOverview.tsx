@@ -240,8 +240,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     return allSuppliers.reduce((sum, s) => sum + (s.currentPayable || 0), 0);
   }, [allSuppliers]);
   const totalExpenses = useMemo(() => {
-    return allExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
-  }, [allExpenses]);
+    const now = new Date();
+    const cutoff = new Date();
+    cutoff.setDate(now.getDate() - (timeframe === '7days' ? 7 : 30));
+    return allExpenses
+      .filter(e => {
+        const cat = String(e.category || '').toLowerCase();
+        if (cat.includes('handover') || cat.includes('distributor payment') || cat.includes('supplier payment')) return false;
+        if (!e.spentOn) return true;
+        if (timeframe === 'today') return String(e.spentOn).startsWith(new Date().toISOString().split('T')[0]);
+        return new Date(e.spentOn) >= cutoff;
+      })
+      .reduce((sum, e) => sum + (e.amount || 0), 0);
+  }, [allExpenses, timeframe]);
   const inventoryVal = useMemo(() => {
     let costValue = 0;
     let retailValue = 0;
@@ -280,15 +291,23 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   }, [settledSales, timeframe, todayDateStr]);
 
   // 2. Aggregate KPI Totals
+  const settledOrderCount = useMemo(() => {
+    return filteredSales.filter(s => s.status !== 'returned' && (s.totalAmount || 0) > 0).length;
+  }, [filteredSales]);
+
   const totalRevenue = useMemo(() => {
     return filteredSales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : (s.totalAmount || 0)), 0);
   }, [filteredSales]);
 
-  const totalProfit = useMemo(() => {
-    return filteredSales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : db.calculateSaleProfit(s)), 0);
+  const grossProfit = useMemo(() => {
+    return filteredSales.reduce((sum, s) => sum + (s.status === 'returned' || (s.totalAmount || 0) === 0 ? 0 : db.calculateSaleProfit(s)), 0);
   }, [filteredSales]);
 
-  const profitMarginPercent = totalRevenue > 0 ? Math.round((totalProfit / totalRevenue) * 1000) / 10 : 0;
+  const totalProfit = useMemo(() => {
+    return Math.round((grossProfit - totalExpenses) * 100) / 100;
+  }, [grossProfit, totalExpenses]);
+
+  const profitMarginPercent = totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 1000) / 10 : 0;
 
   // Liquid Cash vs Digital payments in period
   const { cashTotal, digitalTotal, creditTotal } = useMemo(() => {
@@ -473,7 +492,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const productStats: Record<string, { product: any; unitsSold: number; revenue: number }> = {};
 
     for (const s of settledSales) {
+      if (s.status === 'returned' || (s.totalAmount || 0) === 0) continue;
       for (const item of s.items) {
+        const netQty = Math.max(0, (item.quantity || 0) - (item.returnedQty || 0));
+        if (netQty <= 0) continue;
+        const netLine = item.quantity > 0 ? Math.round((item.lineTotal * netQty / item.quantity) * 100) / 100 : item.lineTotal;
         if (!productStats[item.productId]) {
           const prod = allProducts.find(p => p.id === item.productId) || {
             id: item.productId,
@@ -485,8 +508,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           };
           productStats[item.productId] = { product: prod, unitsSold: 0, revenue: 0 };
         }
-        productStats[item.productId].unitsSold += item.quantity;
-        productStats[item.productId].revenue += item.lineTotal;
+        productStats[item.productId].unitsSold += netQty;
+        productStats[item.productId].revenue += netLine;
       }
     }
 
@@ -844,10 +867,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </h4>
             <div className="flex items-center gap-1.5 mt-1.5">
               <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] flex items-center gap-0.5">
-                <ArrowUpRight className="w-3 h-3" /> {filteredSales.length > 0 ? `${profitMarginPercent}%` : '0%'}
+                <ArrowUpRight className="w-3 h-3" /> {settledOrderCount > 0 ? `${profitMarginPercent}%` : '0%'}
               </span>
               <span className="text-[11px] text-slate-400 font-medium">
-                {filteredSales.length} {tr4('Orders', 'بلز', 'فرمایشونه', 'فواتير')}
+                {settledOrderCount} {tr4('Orders', 'بلز', 'فرمایشونه', 'فواتير')}
               </span>
             </div>
           </div>
@@ -873,10 +896,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </h4>
             <div className="flex items-center gap-1.5 mt-1.5">
               <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-bold text-[10px]">
-                {profitMarginPercent}% {tr4('Margin', 'مارجن', 'ګټه', 'الهامش')}
+                Gross: {mask(formatMoney(grossProfit, settings.currencySymbol))}
               </span>
               <span className="text-[11px] text-slate-400 font-medium">
-                {tr4('Actual Cost Basis', 'لاگت کے مطابق', 'د لګښت پر اساس', 'على أساس التكلفة')}
+                Exp: {mask(formatMoney(totalExpenses, settings.currencySymbol))}
               </span>
             </div>
           </div>

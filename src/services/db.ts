@@ -2004,22 +2004,25 @@ class PharmacyDbService {
     const demoShop = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_shop') || '').trim() : '';
     const demoPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_phone') || '').trim() : '';
     const demoCity = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_city') || '').trim() : '';
+    const demoEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_email') || '').trim() : '';
 
-    if (!isPrimary || demoShop) {
+    if (!isPrimary || demoShop || (merged.businessName && merged.businessName !== INITIAL_SETTINGS.businessName)) {
       const tenantName = demoShop || (merged.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : merged.businessName);
       if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
         merged.businessName = tenantName;
         merged.brandName = tenantName;
         merged.businessSubtitle = 'Pharmigo Cloud ERP';
-        merged.businessNameUr = tenantName;
+      }
+      if (!merged.businessNameUr || merged.businessNameUr === INITIAL_SETTINGS.businessNameUr) {
+        merged.businessNameUr = merged.businessName || tenantName;
       }
       if (!isPrimary) {
-        if (!saved || saved.phone === INITIAL_SETTINGS.phone) merged.phone = demoPhone || '';
-        if (!saved || saved.address === INITIAL_SETTINGS.address) merged.address = demoCity || '';
-        if (!saved || saved.ntn === INITIAL_SETTINGS.ntn) merged.ntn = '';
-        if (!saved || saved.strn === INITIAL_SETTINGS.strn) merged.strn = '';
-        if (!saved || saved.drugLicenseNo === INITIAL_SETTINGS.drugLicenseNo) merged.drugLicenseNo = '';
-        if (!saved || saved.email === INITIAL_SETTINGS.email) merged.email = (typeof window !== 'undefined' ? sessionStorage.getItem('mba_pharmigo_email') : '') || '';
+        if (!merged.phone || merged.phone === INITIAL_SETTINGS.phone) merged.phone = demoPhone || '';
+        if (!merged.address || merged.address === INITIAL_SETTINGS.address) merged.address = demoCity || '';
+        if (!merged.ntn || merged.ntn === INITIAL_SETTINGS.ntn) merged.ntn = '';
+        if (!merged.strn || merged.strn === INITIAL_SETTINGS.strn) merged.strn = '';
+        if (!merged.drugLicenseNo || merged.drugLicenseNo === INITIAL_SETTINGS.drugLicenseNo) merged.drugLicenseNo = '';
+        if (!merged.email || merged.email === INITIAL_SETTINGS.email) merged.email = demoEmail || '';
       }
     }
 
@@ -2037,15 +2040,20 @@ class PharmacyDbService {
       };
     } else {
       merged.thermalSlip = { ...DEFAULT_THERMAL_SLIP_CONFIG, ...merged.thermalSlip };
-      if ((!isPrimary || demoShop) && merged.thermalSlip.pharmacyName === DEFAULT_THERMAL_SLIP_CONFIG.pharmacyName) {
-        merged.thermalSlip.pharmacyName = merged.businessName;
-        merged.thermalSlip.address = merged.address || '';
-        merged.thermalSlip.phone = merged.phone || '';
-        merged.thermalSlip.ntn = merged.ntn || '';
-        merged.thermalSlip.strn = merged.strn || '';
-        merged.thermalSlip.drugLicenseNo = merged.drugLicenseNo || '';
-        merged.thermalSlip.slipTitle = 'Retail Cash Memo';
-        merged.thermalSlip.fbrServicesFee = 0;
+      if (!isPrimary || demoShop || merged.businessName !== INITIAL_SETTINGS.businessName) {
+        if (merged.thermalSlip.pharmacyName === DEFAULT_THERMAL_SLIP_CONFIG.pharmacyName) {
+          merged.thermalSlip.pharmacyName = merged.businessName;
+        }
+        if (!merged.thermalSlip.address || merged.thermalSlip.address === DEFAULT_THERMAL_SLIP_CONFIG.address) {
+          merged.thermalSlip.address = merged.address || '';
+        }
+        if (!merged.thermalSlip.phone || merged.thermalSlip.phone === DEFAULT_THERMAL_SLIP_CONFIG.phone) {
+          merged.thermalSlip.phone = merged.phone || '';
+        }
+        if (merged.thermalSlip.ntn === DEFAULT_THERMAL_SLIP_CONFIG.ntn && !merged.ntn) merged.thermalSlip.ntn = '';
+        if (merged.thermalSlip.strn === DEFAULT_THERMAL_SLIP_CONFIG.strn && !merged.strn) merged.thermalSlip.strn = '';
+        if (merged.thermalSlip.drugLicenseNo === DEFAULT_THERMAL_SLIP_CONFIG.drugLicenseNo && !merged.drugLicenseNo) merged.thermalSlip.drugLicenseNo = '';
+        if (merged.thermalSlip.slipTitle === 'Purchase Slip') merged.thermalSlip.slipTitle = 'Retail Cash Memo';
       }
     }
     if (!merged.a4Memo) {
@@ -2745,15 +2753,32 @@ class PharmacyDbService {
     partnerRemittedToHQ: number;
     bookers: BookerFinancialProfile[];
   }> {
-    const agencies = this.getAgencies();
-    const sales = this.getSales();
+    const customAgencies = this.getAgencies();
+    const baseSettings = this.getSettings();
+    const centralBranch: AgencyBranch = {
+      id: 'central',
+      name: baseSettings.businessName || 'Central HQ',
+      code: 'HQ-1',
+      city: baseSettings.address || 'Main Branch',
+      address: baseSettings.address || 'Main Store',
+      color: 'emerald',
+      phone: baseSettings.phone || '',
+      partnerName: 'Head Office / Admin',
+      partnerRoleType: 'operating_branch',
+      profitShareModel: 'equity_percent',
+      equityPercent: 100,
+      initialInvestment: 0,
+      status: 'active',
+      dateJoined: new Date().toISOString().split('T')[0],
+    };
+    const agencies = customAgencies.some(a => a.id === 'central') ? customAgencies : [centralBranch, ...customAgencies];
     const customers = this.getCustomers();
     const deposits = this.getPartnerDeposits();
 
     return agencies.map(ag => {
-      // Counter Sales
-      const branchDirectSales = sales.filter(s => s.agencyId === ag.id);
-      const counterSalesTotal = branchDirectSales.reduce((sum, s) => sum + s.totalAmount, 0);
+      // Counter Sales (use agency-scoped getter so 'central' matches 'central'/'ag1'/unset)
+      const branchDirectSales = this.getSales(ag.id).filter(s => s.status !== 'pending_payment' && s.status !== 'returned' && (s.totalAmount || 0) > 0);
+      const counterSalesTotal = branchDirectSales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
       const counterSalesCount = branchDirectSales.length;
 
       // Bookers
@@ -2858,39 +2883,58 @@ class PharmacyDbService {
     productCount: number;
     bookerCount: number;
   }[] {
-    const agencies = this.getAgencies();
-    const sales = this.getSales();
+    const customAgencies = this.getAgencies();
+    const baseSettings = this.getSettings();
+    const centralBranch: AgencyBranch = {
+      id: 'central',
+      name: baseSettings.businessName || 'Central HQ',
+      code: 'HQ-1',
+      city: baseSettings.address || 'Main Branch',
+      address: baseSettings.address || 'Main Store',
+      color: 'emerald',
+      phone: baseSettings.phone || '',
+      partnerName: 'Head Office / Admin',
+      partnerRoleType: 'operating_branch',
+      profitShareModel: 'equity_percent',
+      equityPercent: 100,
+      initialInvestment: 0,
+      status: 'active',
+      dateJoined: new Date().toISOString().split('T')[0],
+    };
+    const agencies = customAgencies.some(a => a.id === 'central') ? customAgencies : [centralBranch, ...customAgencies];
     const agencyOrders = this.getAgencyOrders();
-    const expenses = this.getExpenses();
     const products = this.getProducts();
     const employees = this.getEmployees();
 
-    const rawFinancials = agencies.map(ag => {
-      const agDirectSales = this.getSales(ag.id)
-        .filter(s => s.status !== 'pending_payment')
-        .reduce((sum, s) => sum + s.totalAmount, 0);
+    const isOpExp = (cat?: string) => {
+      const c = String(cat || '').toLowerCase();
+      return !c.includes('handover') && !c.includes('distributor payment') && !c.includes('supplier payment');
+    };
 
-      const agDeliveredOrders = agencyOrders
-        .filter(o => o.agencyId === ag.id && (o.status === 'dispatched' || o.status === 'delivered'))
-        .reduce((sum, o) => sum + o.totalAmount, 0);
+    const rawFinancials = agencies.map(ag => {
+      const directSalesList = this.getSales(ag.id)
+        .filter(s => s.status !== 'pending_payment' && s.status !== 'returned' && (s.totalAmount || 0) > 0);
+      const agDirectSales = directSalesList.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
+      const agDirectGrossProfit = directSalesList.reduce((sum, s) => sum + this.calculateSaleProfit(s), 0);
+
+      const agDeliveredOrdersList = agencyOrders
+        .filter(o => o.agencyId === ag.id && (o.status === 'dispatched' || o.status === 'delivered'));
+      const agDeliveredOrders = agDeliveredOrdersList.reduce((sum, o) => sum + o.totalAmount, 0);
 
       const totalSales = agDirectSales + agDeliveredOrders;
-      const totalOrders = sales.filter(s => s.agencyId === ag.id).length + agencyOrders.filter(o => o.agencyId === ag.id).length;
+      const totalOrders = directSalesList.length + agDeliveredOrdersList.length;
 
-      const directExpenses = expenses
-        .filter(e => e.agencyId === ag.id)
-        .reduce((sum, e) => sum + e.amount, 0);
+      const agExpenses = this.getExpenses(ag.id).filter(e => isOpExp(e.category));
+      const directExpenses = agExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
-      const generalExpenses = expenses
-        .filter(e => !e.agencyId)
-        .reduce((sum, e) => sum + e.amount, 0) / (agencies.length || 1);
+      const totalExpenses = directExpenses;
+      const grossMargin = agDirectGrossProfit + Math.round(agDeliveredOrders * 0.16);
+      const netProfit = Math.round((grossMargin - totalExpenses) * 100) / 100;
 
-      const totalExpenses = directExpenses + generalExpenses;
-      const grossMargin = Math.round(totalSales * 0.16);
-      const netProfit = Math.round(grossMargin - totalExpenses);
-
-      const productCount = products.filter(p => p.agencyId === ag.id).length;
-      const bookerCount = employees.filter(e => e.agencyId === ag.id && (e.role === 'Order Booker / Salesman' || e.partnerType === 'Sales Rep / Booker')).length;
+      const productCount = ag.id === 'central'
+        ? products.filter(p => !p.agencyId || p.agencyId === 'central' || p.agencyId === 'ag1').length
+        : products.filter(p => p.agencyId === ag.id).length;
+      const bookerCount = employees.filter(e => (e.agencyId === ag.id || (ag.id === 'central' && (!e.agencyId || e.agencyId === 'central'))) && (e.role === 'Order Booker / Salesman' || e.partnerType === 'Sales Rep / Booker')).length;
 
       return {
         agency: ag,

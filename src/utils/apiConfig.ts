@@ -16,6 +16,8 @@ export function getTenantDomain(): string {
       ['city', 'mba_pharmigo_city'],
       ['exp', 'mba_pharmigo_exp'],
       ['trial', 'mba_pharmigo_trial'],
+      ['user', 'mba_pharmigo_admin_user'],
+      ['pass', 'mba_pharmigo_admin_pass'],
     ] as const) {
       const pv = params.get(qp);
       if (pv && pv.trim()) {

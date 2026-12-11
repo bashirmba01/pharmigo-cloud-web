@@ -115,7 +115,11 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
             <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
             <div>
               <div className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
-                <span>Agency Cash Memo #{invoice.invoiceNo}</span>
+                <span>
+                  {invoice.orderType === 'retail'
+                    ? `Retail Cash Memo #${invoice.invoiceNo}`
+                    : `Agency Cash Memo #${invoice.invoiceNo}`}
+                </span>
                 {invoice.tokenNo && (
                   <span className="px-2.5 py-0.5 rounded-md bg-amber-500 text-slate-950 font-black font-mono text-xs shadow-sm">
                     TOKEN: {invoice.tokenNo}
@@ -148,22 +152,22 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
               <span>{printMode === 'a4' ? 'Switch to 80mm' : 'Switch to A4'}</span>
             </button>
 
-            {/* WhatsApp Customer — Prominent Digital Invoice Button */}
-            <button
-              type="button"
-              onClick={() => {
-                const url = buildInvoiceWhatsAppUrl(invoice, settings, 'customer');
-                window.open(url, '_blank');
-              }}
-              title={invoice.customerPhone ? `Send digital invoice to ${invoice.customerPhone}` : 'Send WhatsApp digital invoice to customer'}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 hover:from-green-500 hover:to-emerald-400 text-white border border-green-500/50 text-xs font-black shadow-lg shadow-green-500/30 hover:scale-[1.03] transition-all cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span>WhatsApp Invoice</span>
-              {invoice.customerPhone && (
+            {/* WhatsApp Customer — Shown only when customer has a real phone number */}
+            {Boolean(invoice.customerPhone && !/^0+$/.test(invoice.customerPhone.replace(/[-\s()+]/g, ''))) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const url = buildInvoiceWhatsAppUrl(invoice, settings, 'customer');
+                  window.open(url, '_blank');
+                }}
+                title={`Send digital invoice to ${invoice.customerPhone}`}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 hover:from-green-500 hover:to-emerald-400 text-white border border-green-500/50 text-xs font-black shadow-lg shadow-green-500/30 hover:scale-[1.03] transition-all cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>WhatsApp Invoice</span>
                 <span className="opacity-80 font-medium">{invoice.customerPhone}</span>
-              )}
-            </button>
+              </button>
+            )}
 
             {/* WhatsApp Doctor */}
             {(invoice.doctorName || invoice.doctorPhone) && (

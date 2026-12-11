@@ -2419,9 +2419,16 @@ export const StoreSettingsPage: React.FC = () => {
                     <div className="text-base font-black tracking-tight text-slate-950">
                       {thermalConfig.pharmacyName || settings.businessName || 'Pharmacy Name'}
                     </div>
-                    <div className="text-[10px] text-slate-700">
-                      {thermalConfig.address || settings.address || 'Store Address'}
-                    </div>
+                    {(thermalConfig.address || settings.address) && (
+                      <div className="text-[10px] text-slate-700">
+                        {thermalConfig.address || settings.address}
+                      </div>
+                    )}
+                    {(thermalConfig.phone || settings.phone) && (
+                      <div className="text-[10px] text-slate-800 font-bold">
+                        Helpline: {thermalConfig.phone || settings.phone}
+                      </div>
+                    )}
                     <div className="text-[10px] font-bold text-slate-900 pt-0.5">
                       POS No: {thermalConfig.posNumber || '01'}
                     </div>

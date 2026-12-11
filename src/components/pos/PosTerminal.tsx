@@ -911,8 +911,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
     const completed = db.completePendingSale(selectedPendingBill.id, {
       paymentMode: billPaymentMode,
-      paidAmount: paid,
-      changeAmount: change,
+      paidAmount: billPaymentMode === 'credit' ? 0 : paid,
+      changeAmount: billPaymentMode === 'credit' ? 0 : change,
       discountAmount: finalDiscount,
       totalAmount: finalTotal,
       cashierId: user.id,
@@ -2270,10 +2270,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="button"
                   onClick={handleCheckout}
                   disabled={items.length === 0}
-                  className="py-2.5 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed text-slate-700 dark:text-slate-300 font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-slate-300 dark:border-slate-700 whitespace-nowrap"
+                  className={`py-2.5 px-2.5 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer border whitespace-nowrap ${
+                    paymentMode === 'credit'
+                      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 border-amber-500/50'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                  }`}
                 >
                   <Check className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tLabel('Direct Cash Sale', 'نقد بل')}</span>
+                  <span>
+                    {paymentMode === 'credit'
+                      ? tLabel('Complete Credit Sale', 'ادھار بل مکمل کریں')
+                      : paymentMode === 'card'
+                      ? tLabel('Complete Card Sale', 'کارڈ بل مکمل کریں')
+                      : paymentMode === 'split'
+                      ? tLabel('Complete Split Sale', 'مشترکہ بل مکمل کریں')
+                      : tLabel('Complete Cash Sale', 'نقد بل مکمل کریں')}
+                  </span>
                 </button>
 
                 <button
@@ -3037,29 +3049,40 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                         {tLabel('Payment Mode:', 'طریقۂ ادائیگی:')}
                       </label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {[
                           { id: 'cash' as PaymentMode, label: tLabel('💵 Cash', '💵 نقد') },
                           { id: 'card' as PaymentMode, label: tLabel('💳 Card', '💳 کارڈ') },
-                          { id: 'split' as PaymentMode, label: tLabel('🔀 Jazz / Split', '🔀 مشترکہ ادائیگی') }
-                        ].map(m => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => setBillPaymentMode(m.id)}
-                            className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                              billPaymentMode === m.id
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 shadow-sm'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                            }`}
-                          >
-                            {m.label}
-                          </button>
-                        ))}
+                          { id: 'split' as PaymentMode, label: tLabel('🔀 Jazz / Split', '🔀 مشترکہ') },
+                          { id: 'credit' as PaymentMode, label: tLabel('📒 Credit / Khata', '📒 ادھار کھاتہ') }
+                        ].map(m => {
+                          const creditDisabled = m.id === 'credit' && (!selectedPendingBill.customerId || selectedPendingBill.customerId === 'c1');
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={creditDisabled}
+                              title={creditDisabled ? 'Credit only for registered customers' : m.label}
+                              onClick={() => setBillPaymentMode(m.id)}
+                              className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                billPaymentMode === m.id
+                                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 shadow-sm'
+                                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
                     {/* Cash Tendered & Change */}
+                    {billPaymentMode === 'credit' ? (
+                      <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 font-bold">
+                        {tLabel(`Full ${formatMoney(finalTotal, settings)} will be posted to ${selectedPendingBill.customerName}'s Khata receivable ledger.`, `مکمل رقم ${selectedPendingBill.customerName} کے ادھار کھاتہ میں درج ہوگی۔`)}
+                      </div>
+                    ) : (
                     <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-slate-700 dark:text-slate-300">{tLabel('Cash Received:', 'وصول شدہ رقم:')}</span>
@@ -3102,6 +3125,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
 
                     {/* Action Buttons */}
                     <div className="flex gap-2.5 pt-2">

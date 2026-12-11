@@ -171,13 +171,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const custTier = ((customer as any).customerType || (billingMode === 'agency' ? 'wholesaler' : 'walkin')).toLowerCase();
     const matchingRule = pricingRules.find(r => {
       const rType = (r.customerType || '').toLowerCase();
-      return (rType === custTier || (custTier === 'walkin' && rType.includes('walk')) || (billingMode === 'agency' && rType.includes('wholesale'))) && qty >= (r.minQty || 1);
+      const matchesTier =
+        rType === custTier ||
+        (custTier === 'walkin' && (rType.includes('walk') || rType.includes('retail'))) ||
+        (billingMode === 'agency' && rType.includes('wholesale')) ||
+        (custTier === 'doctor' && rType.includes('doctor')) ||
+        (custTier === 'clinic' && (rType.includes('hospital') || rType.includes('clinic')));
+      return matchesTier && qty >= (r.minQty || 1);
     });
-    if (matchingRule && unit === 'pack') {
+    if (matchingRule) {
       if (matchingRule.mode === 'mrp_minus_disc' && initialDiscPct === 0 && matchingRule.value > 0) {
         initialDiscPct = matchingRule.value;
       } else if (matchingRule.mode === 'cost_plus_margin' && matchingRule.value >= 0) {
-        initialUnitPrice = Math.round(wholesaleBasePrice * (1 + matchingRule.value / 100) * 100) / 100;
+        const baseTP = unit === 'pack' ? wholesaleBasePrice : calculateUnitPrice(wholesaleBasePrice, product.packSize, unit);
+        initialUnitPrice = Math.round(baseTP * (1 + matchingRule.value / 100) * 100) / 100;
+      } else if (matchingRule.mode === 'fixed' && matchingRule.value > 0) {
+        initialUnitPrice = unit === 'pack' ? matchingRule.value : calculateUnitPrice(matchingRule.value, product.packSize, unit);
       }
     }
 

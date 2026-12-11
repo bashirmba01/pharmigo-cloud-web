@@ -242,6 +242,21 @@ class SubscriptionService {
       if (!data || !data.ok) return { online: true };
 
       const prev = this.getSaasCache();
+      try {
+        const profRes = await fetch(`${getApiBaseUrl() || 'https://api.mbasofthub.com'}/api/saas/tenant-profile?domain=${encodeURIComponent(domain)}`, {
+          headers: { 'Accept': 'application/json' }
+        }).catch(() => null);
+        if (profRes && profRes.ok) {
+          const prof = await profRes.json().catch(() => null);
+          if (prof?.ok) {
+            if (prof.clientName && !sessionStorage.getItem('mba_pharmigo_shop')) sessionStorage.setItem('mba_pharmigo_shop', prof.clientName);
+            if (prof.phone && !sessionStorage.getItem('mba_pharmigo_phone')) sessionStorage.setItem('mba_pharmigo_phone', prof.phone);
+            if (prof.email && !sessionStorage.getItem('mba_pharmigo_email')) sessionStorage.setItem('mba_pharmigo_email', prof.email);
+            if (prof.city && !sessionStorage.getItem('mba_pharmigo_city')) sessionStorage.setItem('mba_pharmigo_city', prof.city);
+            if (prof.expiresAt && !sessionStorage.getItem('mba_pharmigo_exp')) sessionStorage.setItem('mba_pharmigo_exp', prof.expiresAt);
+          }
+        }
+      } catch {}
       const nextCache: SaasDomainCache = {
         domain,
         clientName: data.clientName || this.subscription.tenantName,
