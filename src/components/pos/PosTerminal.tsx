@@ -2311,7 +2311,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-sm tracking-wide shadow-xl shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 hover:scale-[1.01] cursor-pointer"
               >
                 <Check className="w-5 h-5 stroke-[2.5]" />
-                <span>{tLabel('Receive Cash & Print Memo (F4)', 'کیش وصول کریں اور پرنٹ کریں (F4)')}</span>
+                <span>
+                  {paymentMode === 'credit'
+                    ? tLabel('Post Credit (Khata) & Print Memo (F4)', 'ادھار کھاتہ درج کریں اور پرنٹ کریں (F4)')
+                    : paymentMode === 'card'
+                    ? tLabel('Complete Card Sale & Print Memo (F4)', 'کارڈ وصولی اور پرنٹ کریں (F4)')
+                    : paymentMode === 'split'
+                    ? tLabel('Complete Split Sale & Print Memo (F4)', 'مشترکہ وصولی اور پرنٹ کریں (F4)')
+                    : tLabel('Receive Cash & Print Memo (F4)', 'کیش وصول کریں اور پرنٹ کریں (F4)')}
+                </span>
               </button>
 
               <div className="grid grid-cols-2 gap-2">
