@@ -163,8 +163,23 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ? settings.posTableConfig?.wholesaleShowTpColumn !== false
       : settings.posTableConfig?.showTpColumn === true;
     const isWholesaleTpDefault = unit === 'pack' && useTpRate;
-    const initialUnitPrice = isWholesaleTpDefault ? wholesaleBasePrice : retailUnitPrice;
-    const initialDiscPct = customer.customDiscountPercent || 0;
+    let initialUnitPrice = isWholesaleTpDefault ? wholesaleBasePrice : retailUnitPrice;
+    let initialDiscPct = customer.customDiscountPercent || 0;
+
+    // Apply Pricing Rules Matrix (matching customer tier & minimum pack quantity)
+    const pricingRules = db.getPricingRules();
+    const custTier = ((customer as any).customerType || (billingMode === 'agency' ? 'wholesaler' : 'walkin')).toLowerCase();
+    const matchingRule = pricingRules.find(r => {
+      const rType = (r.customerType || '').toLowerCase();
+      return (rType === custTier || (custTier === 'walkin' && rType.includes('walk')) || (billingMode === 'agency' && rType.includes('wholesale'))) && qty >= (r.minQty || 1);
+    });
+    if (matchingRule && unit === 'pack') {
+      if (matchingRule.mode === 'mrp_minus_disc' && initialDiscPct === 0 && matchingRule.value > 0) {
+        initialDiscPct = matchingRule.value;
+      } else if (matchingRule.mode === 'cost_plus_margin' && matchingRule.value >= 0) {
+        initialUnitPrice = Math.round(wholesaleBasePrice * (1 + matchingRule.value / 100) * 100) / 100;
+      }
+    }
 
     setItems(prev => {
       const idx = prev.findIndex(i => i.batchId === batch!.id && i.unitType === unit);

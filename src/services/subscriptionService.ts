@@ -145,8 +145,8 @@ const getDefaultSubscription = (): TenantSubscription => {
       whatsapp: '923037700067',
       email: 'mbasofthub@gmail.com'
     },
-    monthlyFeePkr: 5000,
-    lastPaymentDate: now.toISOString().split('T')[0]
+    monthlyFeePkr: 1400, // Equivalent to $5/month SaaS Cloud Plan
+    lastPaymentDate: ''
   };
 };
 

@@ -298,13 +298,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
     for (const s of filteredSales) {
       if (s.status === 'returned' || s.totalAmount === 0) continue;
-      const effectivePaid = Math.max(0, (s.paidAmount !== undefined ? s.paidAmount : s.totalAmount) - (s.returnedAmount || 0));
+      // paidAmount is already decremented by processInvoiceReturn when refunds occur
+      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
 
       if (s.paymentMode === 'cash') {
         cash += effectivePaid;
       } else if (s.paymentMode === 'split' && s.splitDetails) {
-        cash += Math.max(0, (s.splitDetails.cashAmount || 0) - (s.returnedAmount || 0));
-        digital += s.splitDetails.digitalAmount;
+        cash += Math.max(0, s.splitDetails.cashAmount || 0);
+        digital += Math.max(0, s.splitDetails.digitalAmount || 0);
       } else if (s.paymentMode === 'card') {
         digital += Math.max(0, s.totalAmount);
       } else if (s.paymentMode === 'credit') {
@@ -1965,14 +1966,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {allSales.length === 0 && (
+              {allSales.filter(s => s.status !== 'pending_payment' && s.status !== 'cancelled').length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-7 text-center text-slate-400 text-xs">
                     {tr4('No counter receipts generated yet.', 'ابھی تک کوئی کاؤنٹر رسید نہیں بنی۔', 'تر اوسه کوم رسید نه دی جوړ شوی.', 'لا توجد فواتير صادرة حتى الآن.')}
                   </td>
                 </tr>
               )}
-              {allSales.slice(0, 6).map(s => (
+              {allSales.filter(s => s.status !== 'pending_payment' && s.status !== 'cancelled').slice(0, 6).map(s => (
                 <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="py-2.5 ps-2 font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     {s.invoiceNo}
@@ -2180,7 +2181,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         { id: 'cash' as const, label: '💵 نقد (Cash)' },
                         { id: 'card' as const, label: '💳 کارڈ (Card)' },
                         { id: 'bank' as const, label: '🏦 بینک (Bank)' },
-                        { id: 'split' as const, label: '🔀 Jazz / Split' }
+                        { id: 'split' as const, label: '🔀 JazzCash / Split' }
                       ].map(m => (
                         <button
                           key={m.id}

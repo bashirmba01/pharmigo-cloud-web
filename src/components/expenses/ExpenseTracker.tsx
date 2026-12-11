@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Expense } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { Receipt, Plus, Calendar, Tag, X, Building2 } from 'lucide-react';
+import { Receipt, Plus, Calendar, Tag, X, Building2, Trash2, Search, CheckCircle2 } from 'lucide-react';
 
 export const ExpenseTracker: React.FC = () => {
   const { t } = useLanguage();
@@ -23,6 +23,9 @@ export const ExpenseTracker: React.FC = () => {
 
   const [expenses, setExpenses] = useState<Expense[]>(() => db.getExpenses());
   const [showAddModal, setShowAddModal] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [expSearch, setExpSearch] = useState<string>('');
+  const [toastMsg, setToastMsg] = useState<string>('');
 
   const [newExp, setNewExp] = useState({
     category: 'Electricity & Utilities',
@@ -31,20 +34,31 @@ export const ExpenseTracker: React.FC = () => {
     note: ''
   });
 
-  // Filtered expenses by effective branch
+  // Filtered expenses by effective branch + category + search
   const filteredExpenses = useMemo(() => {
-    if (isSuperAdmin && effectiveBranch === 'all') {
-      return expenses;
+    let list = (isSuperAdmin && effectiveBranch === 'all')
+      ? expenses
+      : expenses.filter(e => {
+          const eAg = (e.agencyId || 'central').toLowerCase().trim();
+          const eff = (effectiveBranch || 'central').toLowerCase().trim();
+          if (eff === 'central' || eff === 'ag1') {
+            return eAg === 'central' || eAg === 'ag1' || !e.agencyId;
+          }
+          return eAg === eff;
+        });
+    if (categoryFilter !== 'all') {
+      list = list.filter(e => e.category === categoryFilter);
     }
-    return expenses.filter(e => {
-      const eAg = (e.agencyId || 'central').toLowerCase().trim();
-      const eff = (effectiveBranch || 'central').toLowerCase().trim();
-      if (eff === 'central' || eff === 'ag1') {
-        return eAg === 'central' || eAg === 'ag1' || !e.agencyId;
-      }
-      return eAg === eff;
-    });
-  }, [expenses, effectiveBranch, isSuperAdmin]);
+    if (expSearch.trim()) {
+      const q = expSearch.toLowerCase().trim();
+      list = list.filter(e =>
+        (e.note && e.note.toLowerCase().includes(q)) ||
+        (e.category && e.category.toLowerCase().includes(q)) ||
+        (e.recordedBy && e.recordedBy.toLowerCase().includes(q))
+      );
+    }
+    return list;
+  }, [expenses, effectiveBranch, isSuperAdmin, categoryFilter, expSearch]);
 
   const totalSpent = filteredExpenses.reduce((s, e) => s + e.amount, 0);
 
@@ -70,12 +84,22 @@ export const ExpenseTracker: React.FC = () => {
     db.addExpense(exp);
     setExpenses(db.getExpenses());
     setShowAddModal(false);
+    setToastMsg(`Expense "${exp.category}" (${formatMoney(exp.amount, settings.currencySymbol)}) recorded.`);
+    setTimeout(() => setToastMsg(''), 3500);
     setNewExp({
       category: 'Electricity & Utilities',
       amount: '',
       spentOn: new Date().toISOString().split('T')[0],
       note: ''
     });
+  };
+
+  const handleDeleteExpense = (exp: Expense) => {
+    if (!window.confirm(`Delete expense "${exp.category}" (${formatMoney(exp.amount, settings.currencySymbol)})?`)) return;
+    db.deleteExpense(exp.id);
+    setExpenses(db.getExpenses());
+    setToastMsg(`Expense entry deleted.`);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   return (
@@ -155,6 +179,42 @@ export const ExpenseTracker: React.FC = () => {
         </div>
       </div>
 
+      {/* Filter & Toast Bar */}
+      {toastMsg && (
+        <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 absolute start-3 top-2.5 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Search expense note, category, staff..."
+            value={expSearch}
+            onChange={e => setExpSearch(e.target.value)}
+            className="w-full py-2 ps-9 pe-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white"
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={e => setCategoryFilter(e.target.value)}
+          className="py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+        >
+          <option value="all">All Categories (تمام اخراجات)</option>
+          <option>Shop Rent</option>
+          <option>Electricity & Utilities</option>
+          <option>Staff Tea & Refreshment</option>
+          <option>Generator Fuel</option>
+          <option>Packaging & Polythene Bags</option>
+          <option>Maintenance & Repairs</option>
+          <option>Software & Stationery</option>
+          <option>Other Miscellaneous</option>
+        </select>
+      </div>
+
       {/* Expenses Table */}
       <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
         <table className="w-full text-xs text-start">
@@ -168,19 +228,20 @@ export const ExpenseTracker: React.FC = () => {
               <th className="pb-3 text-start font-bold">Description / Note</th>
               <th className="pb-3 text-start font-bold">Recorded By</th>
               <th className="pb-3 text-end font-bold">Amount</th>
+              <th className="pb-3 text-center font-bold">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
             {filteredExpenses.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                <td colSpan={7} className="py-8 text-center text-slate-400 italic">
                   No expenses recorded for this branch.
                 </td>
               </tr>
             ) : (
               filteredExpenses.map(e => (
                 <tr key={e.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                  <td className="py-3 font-mono text-slate-600 dark:text-slate-400">{e.spentOn}</td>
+                  <td className="py-3 font-mono text-slate-600 dark:text-slate-400">{(e.spentOn || '').split('T')[0]}</td>
                   <td className="py-3 font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Tag className="w-3.5 h-3.5 text-rose-500" />
                     <span>{e.category}</span>
@@ -196,6 +257,16 @@ export const ExpenseTracker: React.FC = () => {
                   <td className="py-3 text-slate-500 dark:text-slate-400">{e.recordedBy}</td>
                   <td className="py-3 text-end font-mono font-bold text-rose-600 dark:text-rose-400">
                     {formatMoney(e.amount, settings.currencySymbol)}
+                  </td>
+                  <td className="py-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpense(e)}
+                      title="Delete Expense Entry"
+                      className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </td>
                 </tr>
               ))

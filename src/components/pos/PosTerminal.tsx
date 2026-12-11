@@ -632,9 +632,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   };
 
   // Business Mode & Agency Order Booking State (synced with CartContext pricing)
-  const [businessMode, setBusinessMode] = useState<'agency' | 'retail'>(billingMode || 'agency');
-  const [salesmanName, setSalesmanName] = useState<string>('Tariq Javed (Order Booker)');
-  const [customerAddress, setCustomerAddress] = useState<string>('double road quetta');
+  const [businessMode, setBusinessMode] = useState<'agency' | 'retail'>(billingMode || 'retail');
+  const [salesmanName, setSalesmanName] = useState<string>(() => user.partnerType === 'Sales Rep / Booker' ? user.fullName : '');
+  const [customerAddress, setCustomerAddress] = useState<string>('');
 
   // Active POS config adapted to the current business mode (retail vs wholesale agency)
   const activePosConfig = useMemo(() => {
@@ -713,6 +713,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
+    // Block Credit / Udhar on anonymous Walk-In Customer
+    if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
+      sound.playErrorAlert();
+      setPosError('Credit (Udhar / Khata) is only allowed for registered customers. Please select or add a customer first.');
+      return;
+    }
+
     const tokenNo = '#T-' + Math.floor(100 + Math.random() * 900);
     const invoiceNo = 'INV-' + Math.floor(100000 + Math.random() * 900000);
     const tokenInvoice: SaleInvoice = {
@@ -725,7 +732,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       customerId: customer.id,
       customerName: customer.name,
       customerPhone: customer.phone,
-      customerAddress: customerAddress.trim() || customer.address || 'Quetta',
+      customerAddress: customerAddress.trim() || customer.address || '',
       items: [...items],
       subtotal,
       discountAmount,
@@ -810,6 +817,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
+    // Block Credit / Udhar on anonymous Walk-In Customer
+    if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
+      sound.playErrorAlert();
+      setPosError('Credit (Udhar / Khata) is only allowed for registered customers. Please select or add a customer first.');
+      return;
+    }
+
     const parsedPaid = parseFloat(paidAmountInput);
     let paidNum = 0;
     if (paymentMode === 'credit') {
@@ -834,7 +848,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       customerId: customer.id,
       customerName: customer.name,
       customerPhone: customer.phone,
-      customerAddress: customerAddress.trim() || customer.address || 'Quetta',
+      customerAddress: customerAddress.trim() || customer.address || '',
       items: [...items],
       subtotal,
       discountAmount,
@@ -853,12 +867,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       soldAt: new Date().toISOString(),
       cashierId: user.id,
       cashierName: user.fullName,
-      cashierCnic: user.cnic || '54400-1234567-1',
+      cashierCnic: user.cnic || '',
       counterId: `cnt_${activeCounterNo.replace(/\s+/g, '_').toLowerCase()}`,
       counterNo: activeCounterNo,
-      doctorName: doctorName.trim() || 'Ashraf khan',
+      doctorName: doctorName.trim() || undefined,
       doctorPhone: doctorPhone.trim() || undefined,
-      salesmanName: salesmanName.trim() || (user.partnerType === 'Sales Rep / Booker' ? user.fullName : 'Tariq Javed (Order Booker)'),
+      salesmanName: salesmanName.trim() || user.fullName,
       patientCnic: patientCnic.trim() || undefined,
       isNarcoticDispensed: isNarcoticPresent,
       agencyId: effectiveAgencyId,
@@ -872,6 +886,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     setShowReceiptModal(true);
     clearCart();
     setPaidAmountInput('');
+    setCustomerAddress('');
+    setDoctorName('');
+    setDoctorPhone('');
     setPosError(null);
     setRefreshKey(prev => prev + 1);
   };
@@ -2127,11 +2144,17 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     return (
                       <button
                         key={m.id}
+                        disabled={m.id === 'credit' && (!customer?.id || customer.id === 'c1')}
+                        title={m.id === 'credit' && (!customer?.id || customer.id === 'c1') ? 'Select a registered customer for Credit / Udhar' : m.label}
                         onClick={() => {
+                          if (m.id === 'credit' && (!customer?.id || customer.id === 'c1')) {
+                            setPosError('Please select a registered customer before billing on Credit (Khata).');
+                            return;
+                          }
                           setPaymentMode(m.id);
                           if (m.id === 'split') setShowSplitPaymentModal(true);
                         }}
-                        className={`p-2 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all ${
+                        className={`p-2 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                           isSelected
                             ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50 shadow'
                             : 'bg-slate-100 dark:bg-slate-800/60 text-slate-700 dark:text-slate-400 border-slate-200 dark:border-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200'

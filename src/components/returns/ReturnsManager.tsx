@@ -54,6 +54,7 @@ export const ReturnsManager: React.FC = () => {
     [batchId: string]: { selected: boolean; returnQty: number; reason: 'near_expiry' | 'expired' | 'damaged' | 'batch_recall' }
   }>({});
   const [debitNoteNotes, setDebitNoteNotes] = useState('');
+  const [returnReasonNotes, setReturnReasonNotes] = useState('');
   const [viewingDebitNote, setViewingDebitNote] = useState<SupplierDebitNote | null>(null);
   const [settleMemoNumber, setSettleMemoNumber] = useState('');
   const [settlingNoteId, setSettlingNoteId] = useState<string | null>(null);
@@ -104,8 +105,9 @@ export const ReturnsManager: React.FC = () => {
       returnedItems: validReturnItems,
       refundMethod,
       reason: reasonCategory,
+      reasonNotes: returnReasonNotes.trim() || undefined,
       processedBy: 'Returns Manager'
-    });
+    } as any);
 
     if (!res.success) {
       alert(res.message);
@@ -115,6 +117,7 @@ export const ReturnsManager: React.FC = () => {
     setShowNewReturnModal(false);
     setFoundSale(null);
     setSearchInvoice('');
+    setReturnReasonNotes('');
     setRefreshKey(k => k + 1);
   };
 
@@ -799,6 +802,41 @@ export const ReturnsManager: React.FC = () => {
                 </div>
 
                 <div className="space-y-2">
+                  <label className="block text-slate-400 font-semibold">Select Items &amp; Return Quantities</label>
+                  <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                    {returnItems.map((item, idx) => {
+                      const orig = foundSale.items.find((ci: any) => ci.productId === item.productId && ci.batchNo === item.batchNo);
+                      const maxAvail = orig ? Math.max(0, orig.quantity - (orig.returnedQty || 0)) : item.qty;
+                      return (
+                        <div key={`${item.productId}_${item.batchNo}_${idx}`} className="p-2.5 rounded-xl bg-slate-800/70 border border-slate-700 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-white truncate">{item.productName}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">Batch {item.batchNo} • Avail: {maxAvail} • Rate: {formatMoney(item.refundAmount, settings.currencySymbol)}</div>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            max={maxAvail}
+                            value={item.qty}
+                            onChange={e => {
+                              const nextQty = Math.min(maxAvail, Math.max(0, parseInt(e.target.value) || 0));
+                              setReturnItems(returnItems.map((r, rIdx) => (rIdx === idx ? { ...r, qty: nextQty } : r)));
+                            }}
+                            className="w-16 p-1.5 rounded-lg bg-slate-900 border border-slate-600 text-center font-mono font-bold text-white"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-between items-center p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-bold">
+                    <span>Calculated Refund Total:</span>
+                    <span className="font-mono text-sm">
+                      {formatMoney(returnItems.reduce((s, i) => s + (i.qty * (i.refundAmount || 0)), 0), settings.currencySymbol)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
                   <label className="block text-slate-400 font-semibold">Return Condition</label>
                   <select
                     value={returnItems[0]?.condition || 'good'}
@@ -827,6 +865,17 @@ export const ReturnsManager: React.FC = () => {
                     <option>Customer Changed Mind</option>
                     <option>Shortage or Discrepancy</option>
                   </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-slate-400 font-semibold">Reason Notes / Details (Optional)</label>
+                  <input
+                    type="text"
+                    value={returnReasonNotes}
+                    onChange={e => setReturnReasonNotes(e.target.value)}
+                    placeholder="e.g. Sealed strip returned by customer..."
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                  />
                 </div>
 
                 <div className="space-y-2">

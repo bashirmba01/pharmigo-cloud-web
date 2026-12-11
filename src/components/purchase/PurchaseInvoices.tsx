@@ -51,7 +51,7 @@ export const PurchaseInvoices: React.FC = () => {
 
   // Supplier & Invoice Header Details
   const [selectedSupplier, setSelectedSupplier] = useState<string>(suppliers[0]?.id || '');
-  const [invoiceNo, setInvoiceNo] = useState<string>(() => `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [invoiceNo, setInvoiceNo] = useState<string>('');
   const [destinationAgencyId, setDestinationAgencyId] = useState<string>('central');
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [paymentType, setPaymentType] = useState<'credit' | 'cash'>('credit');
@@ -275,8 +275,8 @@ export const PurchaseInvoices: React.FC = () => {
         stockQty: Number(it.qty) + Number(it.freeBonusQty || 0),
         freeBonusQty: Number(it.freeBonusQty) || 0,
         supplierId: selectedSupplier,
-        agencyId: targetAgency ? targetAgency.id : undefined,
-        agencyName: targetAgency ? targetAgency.name : undefined
+        agencyId: targetAgency ? targetAgency.id : 'central',
+        agencyName: targetAgency ? targetAgency.name : (settings.businessName || 'Main Branch / Central HQ')
       };
       db.saveBatch(newBatch);
     });
@@ -301,16 +301,17 @@ export const PurchaseInvoices: React.FC = () => {
       });
     }
 
+    const savedInvNo = invoiceNo.trim() || `INV-${new Date().getFullYear()}-${batches.length + draftItems.length + 1}`;
     sound.playSuccessChime();
     setSuccessBanner({
       count: draftItems.length,
       cost: totals.totalCost,
-      invNo: invoiceNo
+      invNo: savedInvNo
     });
 
     // Clear draft and refresh
     setDraftItems([]);
-    setInvoiceNo(`INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+    setInvoiceNo('');
     setRefreshKey(prev => prev + 1);
 
     // Scroll to top to see confirmation

@@ -32,10 +32,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     window.open(url, '_blank');
   };
 
-  // FBR Fiscal calculations
+  // FBR Fiscal calculations — keep total aligned with paidAmount unless FBR fee was explicitly added
   const cleanInvSerial = (invoice.invoiceNo || '').replace(/\D/g, '') || Math.floor(100000 + Math.random() * 900000).toString();
   const fbrInvNo = `${cfg.fbrPosId || 'POS-01'}FTEA${cleanInvSerial.padStart(7, '0')}`;
-  const fbrFee = cfg.enableFbrIntegration ? (cfg.fbrServicesFee ?? 1) : 0;
+  const rawFbrFee = cfg.enableFbrIntegration ? (Number(cfg.fbrServicesFee) || 0) : 0;
+  const fbrFee = (invoice.paidAmount >= (invoice.totalAmount || 0) + rawFbrFee) ? rawFbrFee : 0;
   const netTotalWithTax = (invoice.totalAmount || 0) + fbrFee;
 
   const invoiceDate = new Date(invoice.soldAt);
@@ -79,24 +80,28 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             ref={receiptRef}
             className="print-receipt-80mm relative overflow-hidden bg-[#fcfbf7] text-slate-950 p-4 sm:p-5 rounded-lg shadow-2xl w-full font-mono text-[10.5px] leading-tight select-none border-t-8 border-b-8 border-dashed border-slate-300"
           >
-            {/* Background Security Watermark Overlay */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden opacity-[0.04]">
-              <span className="font-black text-3xl sm:text-4xl text-slate-950 uppercase -rotate-45 tracking-widest whitespace-nowrap">
-                MBA SOFTWARE HUB
-              </span>
-            </div>
+            {/* Store Identity Overlay Notice: developer watermark disabled on customer receipts */}
 
             {/* Header: Store Identity & POS No */}
             <div className="text-center space-y-0.5 pb-2">
               <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                {cfg.slipTitle || 'Purchase Slip'}
+                {invoice.orderType === 'retail'
+                  ? (cfg.slipTitle && cfg.slipTitle !== 'Purchase Slip' ? cfg.slipTitle : 'RETAIL CASH MEMO')
+                  : (cfg.slipTitle || 'INVOICE / RECEIPT')}
               </div>
               <div className="text-base font-black tracking-tight text-slate-950">
-                {cfg.pharmacyName || settings.businessName || 'Life Pharmacy'}
+                {cfg.pharmacyName || settings.businessName}
               </div>
-              <div className="text-[10px] text-slate-700">
-                {cfg.address || settings.address || 'Airport Road Quetta'}
-              </div>
+              {(cfg.address || settings.address) && (
+                <div className="text-[10px] text-slate-700">
+                  {cfg.address || settings.address}
+                </div>
+              )}
+              {(cfg.phone || settings.phone) && (
+                <div className="text-[10px] text-slate-800 font-bold">
+                  Helpline: {cfg.phone || settings.phone}
+                </div>
+              )}
               <div className="text-[10px] font-bold text-slate-900 pt-0.5">
                 POS No: {cfg.posNumber || 'POS-01'}
               </div>
@@ -116,7 +121,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               </div>
               <div className="flex justify-between">
                 <span>Date: {formattedDate}</span>
-                <span>NTN: {cfg.ntn || settings.ntn || '5298899'}</span>
+                {(cfg.ntn || settings.ntn) && <span>NTN: {cfg.ntn || settings.ntn}</span>}
               </div>
               {cfg.strn && (
                 <div className="flex justify-between">
@@ -165,7 +170,9 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                     <span className="col-span-1 text-center font-bold">{item.quantity}</span>
                     {cfg.showDiscountCol && (
                       <span className="col-span-1 text-center font-mono">
-                        {((item.discountPercent || 0)).toFixed(2)}
+                        {((item.discountPercent || 0) > 0
+                          ? ((item.unitPrice * item.quantity * (item.discountPercent || 0)) / 100).toFixed(2)
+                          : '0.00')}
                       </span>
                     )}
                     {cfg.showSalesTaxCol && <span className="col-span-1 text-center font-mono">0.00</span>}
@@ -180,22 +187,26 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             {/* Gross Total Line */}
             {cfg.showGrossTotalRow && (
               <div className="py-1 border-b border-dashed border-slate-400 text-[9.5px] font-bold flex justify-between">
-                <span>Gross Total:</span>
+                <span>Subtotal ({grossQtyTotal} Items):</span>
                 <div className="flex gap-4 font-mono">
-                  <span>{grossRateTotal.toFixed(1)}</span>
-                  <span>{grossQtyTotal}</span>
-                  <span>{grossDiscTotal.toFixed(0)}</span>
-                  <span className="font-black">{invoice.subtotal.toFixed(0)}</span>
+                  {grossDiscTotal > 0 && <span className="text-slate-600">Disc: {grossDiscTotal.toFixed(2)}</span>}
+                  <span className="font-black">{(invoice.subtotal || 0).toFixed(2)}</span>
                 </div>
               </div>
             )}
 
             {/* Totals & FBR Service Fee */}
             <div className="py-1.5 border-b border-dashed border-slate-400 space-y-0.5 text-[10px]">
-              {cfg.enableFbrIntegration && (
+              {cfg.enableFbrIntegration && fbrFee > 0 && (
                 <div className="flex justify-between text-slate-800">
                   <span>FBR Services Fee:</span>
-                  <span className="font-bold font-mono">{cfg.fbrServicesFee}</span>
+                  <span className="font-bold font-mono">{fbrFee.toFixed(2)}</span>
+                </div>
+              )}
+              {(invoice.discountAmount || 0) > 0 && (
+                <div className="flex justify-between text-slate-700">
+                  <span>Discount Applied:</span>
+                  <span className="font-mono">-{invoice.discountAmount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between font-black text-xs pt-1 border-t border-slate-300">
@@ -274,26 +285,12 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               </div>
             )}
 
-            {/* MBA Software Hub Promotional Footer & Watermark */}
-            <div className="pt-2.5 mt-2 border-t-2 border-dashed border-slate-400 text-center space-y-1 relative z-10">
-              <div className="flex items-center justify-center gap-1.5 text-[9.5px] font-black text-slate-900 uppercase tracking-wider">
-                <span>⚡</span>
-                <span>Software Developed by MBA Software Hub</span>
-                <span>⚡</span>
+            {/* Footer */}
+            {(cfg as any).showSoftwareBranding && (
+              <div className="pt-2 mt-2 border-t border-dashed border-slate-300 text-center text-[8px] text-slate-500">
+                Powered by {settings.businessName || 'Pharmigo Cloud ERP'}
               </div>
-              <div className="text-[9px] font-black text-slate-950 font-mono tracking-wide">
-                www.mbasofthub.com • mbasofthub@gmail.com
-              </div>
-              {isPureEnglishMode ? (
-                <div className="text-[8px] text-slate-700 font-medium leading-tight">
-                  Next-Gen Smart Pharmacy & Enterprise Cloud ERP
-                </div>
-              ) : (
-                <div className="text-[8px] text-slate-700 font-medium leading-tight font-urdu" dir="rtl">
-                  اپنے میڈیکل اسٹور، فارمیسی یا کاروبار کے لیے سوفٹ وئیر حاصل کریں
-                </div>
-              )}
-            </div>
+            )}
 
           </div>
         </div>

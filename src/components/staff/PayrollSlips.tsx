@@ -16,7 +16,19 @@ export const PayrollSlips: React.FC = () => {
   const voucherConfig = db.getVoucherConfig();
   const employees = db.getEmployees();
 
-  const [selectedMonth, setSelectedMonth] = useState('September 2026');
+  const monthOptions = useMemo(() => {
+    const out: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      out.push(d.toLocaleString('en-US', { month: 'long', year: 'numeric' }));
+    }
+    return out;
+  }, []);
+
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
+  );
   const [activePrintSlip, setActivePrintSlip] = useState<PayrollSlip | null>(null);
   const [printFormat, setPrintFormat] = useState<'a4' | 'a5' | '80mm_thermal'>(() => voucherConfig.paperFormat || 'a4');
   const [voucherRecipientType, setVoucherRecipientType] = useState<'salary' | 'supplier' | 'expense'>('salary');
@@ -66,9 +78,9 @@ export const PayrollSlips: React.FC = () => {
             onChange={e => setSelectedMonth(e.target.value)}
             className="py-2 px-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-bold font-mono shadow-sm cursor-pointer"
           >
-            <option>September 2026</option>
-            <option>August 2026</option>
-            <option>July 2026</option>
+            {monthOptions.map(m => (
+              <option key={m} value={m}>{m}</option>
+            ))}
           </select>
         </div>
       </div>

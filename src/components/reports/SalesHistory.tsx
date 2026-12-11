@@ -337,17 +337,18 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       totalDiscount += (s.discountAmount || 0);
       totalReturned += (s.returnedAmount || 0);
 
-      const effectivePaid = Math.max(0, (s.paidAmount !== undefined ? s.paidAmount : s.totalAmount) - (s.returnedAmount || 0));
+      // paidAmount & balanceDue are already reduced when refunds are processed in db.processInvoiceReturn
+      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
 
       if (s.paymentMode === 'cash') {
         totalCash += effectivePaid;
-      } else if (s.paymentMode === 'card') {
-        totalDigital += Math.max(0, s.totalAmount);
+      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
+        totalDigital += effectivePaid;
       } else if (s.paymentMode === 'split') {
-        totalCash += Math.max(0, (s.splitDetails?.cashAmount || 0) - (s.returnedAmount || 0));
-        totalDigital += s.splitDetails?.digitalAmount || 0;
+        totalCash += Math.max(0, s.splitDetails?.cashAmount || 0);
+        totalDigital += Math.max(0, s.splitDetails?.digitalAmount || 0);
       } else if (s.paymentMode === 'credit') {
-        totalCredit += Math.max(0, (s.balanceDue !== undefined ? s.balanceDue : s.totalAmount) - (s.returnedAmount || 0));
+        totalCredit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
       }
     });
 
@@ -427,17 +428,17 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         day.counters[cnt].revenue += (s.totalAmount || 0);
         day.salesmen[emp].revenue += (s.totalAmount || 0);
 
-        const effectivePaid = Math.max(0, (s.paidAmount !== undefined ? s.paidAmount : s.totalAmount) - (s.returnedAmount || 0));
+        const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
 
         if (s.paymentMode === 'cash') {
           day.cash += effectivePaid;
-        } else if (s.paymentMode === 'card') {
-          day.digital += Math.max(0, s.totalAmount);
+        } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
+          day.digital += effectivePaid;
         } else if (s.paymentMode === 'split') {
-          day.cash += Math.max(0, (s.splitDetails?.cashAmount || 0) - (s.returnedAmount || 0));
-          day.digital += s.splitDetails?.digitalAmount || 0;
+          day.cash += Math.max(0, s.splitDetails?.cashAmount || 0);
+          day.digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
         } else if (s.paymentMode === 'credit') {
-          day.credit += Math.max(0, (s.balanceDue !== undefined ? s.balanceDue : s.totalAmount) - (s.returnedAmount || 0));
+          day.credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
         }
       }
     });
@@ -1013,7 +1014,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                     {isSuperAdmin && (
                       <td className="py-3 px-3">
                         <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-[10px] whitespace-nowrap">
-                          {sale.agencyName || sale.agencyId || 'Main Branch'}
+                          {sale.agencyName || (sale.agencyId && sale.agencyId !== 'central' ? sale.agencyId : (settings.businessName || 'Main Branch'))}
                         </span>
                       </td>
                     )}
@@ -1023,7 +1024,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                       <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
                         <span>{sale.customerName}</span>
                       </div>
-                      {sale.customerPhone && (
+                      {sale.customerPhone && sale.customerPhone !== '0000-0000000' && (
                         <div className="text-[10px] text-slate-400 font-mono">
                           📞 {sale.customerPhone}
                         </div>
@@ -1058,11 +1059,11 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                       </div>
                       <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1 mt-1">
                         <User className="w-3 h-3 text-emerald-500 flex-shrink-0" />
-                        <span className="truncate">{sale.salesmanName || sale.cashierName || 'Cashier'}</span>
+                        <span className="truncate">{sale.cashierName || sale.salesmanName || 'Staff'}</span>
                       </div>
                       {sale.salesmanName && sale.cashierName && sale.salesmanName !== sale.cashierName && (
                         <div className="text-[9px] text-slate-400 font-mono">
-                          Cashier: {sale.cashierName}
+                          Booker: {sale.salesmanName}
                         </div>
                       )}
                     </td>
@@ -1107,8 +1108,13 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
 
                     {/* Net Amount */}
                     <td className="py-3 px-4 text-end font-mono font-black text-slate-900 dark:text-white text-sm">
+                      {(sale.returnedAmount || 0) > 0 && (
+                        <div className="text-[10px] text-slate-400 font-normal line-through">
+                          Orig: {formatMoney((sale.totalAmount || 0) + (sale.returnedAmount || 0), settings.currencySymbol)}
+                        </div>
+                      )}
                       <div className={sale.status === 'returned' || sale.totalAmount === 0 ? 'text-slate-400 line-through text-xs' : ''}>
-                        {formatMoney(sale.totalAmount, settings.currencySymbol)}
+                        {(sale.returnedAmount || 0) > 0 ? `Net: ${formatMoney(sale.totalAmount, settings.currencySymbol)}` : formatMoney(sale.totalAmount, settings.currencySymbol)}
                       </div>
                       {(sale.returnedAmount || 0) > 0 && (
                         <div className="text-[10px] text-rose-500 font-bold">
@@ -1149,15 +1155,17 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                           <Printer className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* WhatsApp Customer */}
-                        <button
-                          type="button"
-                          onClick={() => openMessageModal(sale, 'customer')}
-                          title="Send WhatsApp or SMS to Customer"
-                          className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500 text-emerald-600 dark:text-emerald-400 hover:text-slate-950 border border-emerald-500/20 transition-all cursor-pointer"
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                        </button>
+                        {/* WhatsApp Customer (only when real phone exists) */}
+                        {sale.customerPhone && sale.customerPhone !== '0000-0000000' && (
+                          <button
+                            type="button"
+                            onClick={() => openMessageModal(sale, 'customer')}
+                            title="Send WhatsApp or SMS to Customer"
+                            className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500 text-emerald-600 dark:text-emerald-400 hover:text-slate-950 border border-emerald-500/20 transition-all cursor-pointer"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
                         {/* Direct Doctor Dispatch Button (if doctor exists) */}
                         {(sale.doctorName || sale.doctorPhone) && (

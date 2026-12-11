@@ -71,10 +71,11 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
     window.open(url, '_blank');
   };
 
-  // FBR Fiscal calculations for Thermal Slip
+  // FBR Fiscal calculations for Thermal Slip — keep Paid and Total consistent
   const cleanInvSerial = (invoice.invoiceNo || '').replace(/\D/g, '') || Math.floor(100000 + Math.random() * 900000).toString();
   const fbrInvNo = `${cfg.fbrPosId || 'POS-01'}FTEA${cleanInvSerial.padStart(7, '0')}`;
-  const fbrFee = cfg.enableFbrIntegration ? (cfg.fbrServicesFee ?? 1) : 0;
+  const rawFbrFee = cfg.enableFbrIntegration ? (Number(cfg.fbrServicesFee) || 0) : 0;
+  const fbrFee = (invoice.paidAmount >= (invoice.totalAmount || 0) + rawFbrFee) ? rawFbrFee : 0;
   const netTotalWithTax = (invoice.totalAmount || 0) + fbrFee;
 
   const invoiceDate = new Date(invoice.soldAt);
@@ -172,7 +173,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   const url = buildInvoiceWhatsAppUrl(invoice, settings, 'doctor');
                   window.open(url, '_blank');
                 }}
-                title={`Send WhatsApp prescription report to Dr. ${invoice.doctorName || ''}`}
+                title={`Send WhatsApp prescription report to Dr. ${(invoice.doctorName || '').replace(/^dr\.?\s+/i, '')}`}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer"
               >
                 <Stethoscope className="w-3.5 h-3.5" />
@@ -248,20 +249,23 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 {/* 1. Header Section */}
                 <div className="text-center space-y-0.5 border-b border-slate-300 pb-3">
                   <div className="text-[11px] font-black uppercase tracking-wider text-indigo-900 border-b border-slate-200 pb-1 mb-1">
-                    {a4Cfg.memoTitle || 'AGENCY CASH MEMO / DELIVERY CHALLAN'}
+                    {invoice.orderType === 'retail'
+                      ? 'RETAIL CASH MEMO / TAX INVOICE'
+                      : (a4Cfg.memoTitle || 'AGENCY CASH MEMO / DELIVERY CHALLAN')}
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-widest text-slate-950 uppercase font-sans">
-                    {settings.businessName || 'PHARMIGO'}
+                    {settings.businessName || cfg.pharmacyName || 'PHARMACY'}
                   </h1>
-                  <div className="text-xs sm:text-sm font-bold text-slate-800 tracking-wider">
-                    {a4Cfg.subTitle || settings.businessSubtitle || 'HS ENTERPRISES'}
-                  </div>
-                  <div className="text-[11px] text-slate-600 font-medium">
-                    Powered by PHARMIGO Cloud ERP
-                  </div>
-                  <div className="text-[11px] text-slate-700 font-medium">
-                    {settings.address || 'ahmed complex dr bano road quetta'} | Ph: {settings.phone || '03367700034'}
-                  </div>
+                  {(a4Cfg.subTitle || settings.businessSubtitle) && (
+                    <div className="text-xs sm:text-sm font-bold text-slate-800 tracking-wider">
+                      {invoice.orderType === 'retail' ? (settings.businessSubtitle || 'Retail Pharmacy Division') : (a4Cfg.subTitle || settings.businessSubtitle)}
+                    </div>
+                  )}
+                  {(settings.address || cfg.address || settings.phone || cfg.phone) && (
+                    <div className="text-[11px] text-slate-700 font-medium">
+                      {settings.address || cfg.address || ''} {(settings.phone || cfg.phone) ? `| Helpline: ${settings.phone || cfg.phone}` : ''}
+                    </div>
+                  )}
                   <div className="text-[11px] font-bold text-slate-800 tracking-wide flex items-center justify-center gap-2 flex-wrap">
                     {settings.ntn && <span>NTN: {settings.ntn}</span>}
                     {settings.strn && <span>| STRN: {settings.strn}</span>}
@@ -494,24 +498,28 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
               ref={memoRef}
               className="print-receipt-80mm relative overflow-hidden bg-[#fcfbf7] text-slate-950 p-4 sm:p-5 rounded-lg shadow-2xl w-full max-w-[360px] font-mono text-[10.5px] leading-tight select-none border-t-8 border-b-8 border-dashed border-slate-300"
             >
-              {/* Background Security Watermark Overlay */}
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden opacity-[0.04]">
-                <span className="font-black text-3xl sm:text-4xl text-slate-950 uppercase -rotate-45 tracking-widest whitespace-nowrap">
-                  MBA SOFTWARE HUB
-                </span>
-              </div>
+              {/* Store Receipt Overlay (No forced third-party watermark on customer slip) */}
 
               {/* Header: Store Identity & POS No */}
               <div className="text-center space-y-0.5 pb-2">
                 <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                  {cfg.slipTitle || 'Purchase Slip'}
+                  {invoice.orderType === 'retail'
+                    ? (cfg.slipTitle && cfg.slipTitle !== 'Purchase Slip' ? cfg.slipTitle : 'RETAIL CASH MEMO')
+                    : (cfg.slipTitle || 'INVOICE / RECEIPT')}
                 </div>
                 <div className="text-base font-black tracking-tight text-slate-950">
-                  {cfg.pharmacyName || settings.businessName || 'Life Pharmacy'}
+                  {cfg.pharmacyName || settings.businessName}
                 </div>
-                <div className="text-[10px] text-slate-700">
-                  {cfg.address || settings.address || 'Airport Road Quetta'}
-                </div>
+                {(cfg.address || settings.address) && (
+                  <div className="text-[10px] text-slate-700">
+                    {cfg.address || settings.address}
+                  </div>
+                )}
+                {(cfg.phone || settings.phone) && (
+                  <div className="text-[10px] font-bold text-slate-800">
+                    Helpline: {cfg.phone || settings.phone}
+                  </div>
+                )}
                 <div className="text-[10px] font-bold text-slate-900 pt-0.5">
                   POS No: {cfg.posNumber || 'POS-01'}
                 </div>
@@ -611,22 +619,20 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
               {/* Gross Total Line */}
               {cfg.showGrossTotalRow && (
                 <div className="py-1 border-b border-dashed border-slate-400 text-[9.5px] font-bold flex justify-between">
-                  <span>Gross Total:</span>
+                  <span>Subtotal ({grossQtyTotal} Items):</span>
                   <div className="flex gap-4 font-mono">
-                    <span>{grossRateTotal.toFixed(1)}</span>
-                    <span>{grossQtyTotal}</span>
-                    <span>{grossDiscTotal.toFixed(0)}</span>
-                    <span className="font-black">{invoice.subtotal.toFixed(0)}</span>
+                    {grossDiscTotal > 0 && <span className="text-slate-600">Disc: {grossDiscTotal.toFixed(2)}</span>}
+                    <span className="font-black">{(invoice.subtotal || 0).toFixed(2)}</span>
                   </div>
                 </div>
               )}
 
               {/* Totals & FBR Service Fee */}
               <div className="py-1.5 border-b border-dashed border-slate-400 space-y-0.5 text-[10px]">
-                {cfg.enableFbrIntegration && (
+                {cfg.enableFbrIntegration && fbrFee > 0 && (
                   <div className="flex justify-between text-slate-800">
                     <span>FBR Services Fee:</span>
-                    <span className="font-bold font-mono">{cfg.fbrServicesFee}</span>
+                    <span className="font-bold font-mono">{fbrFee.toFixed(2)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-black text-xs pt-1 border-t border-slate-300">

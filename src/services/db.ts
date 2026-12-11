@@ -897,30 +897,33 @@ class PharmacyDbService {
     return list;
   }
 
-  // Real-time sale profit calculation
-  calculateSaleProfit(sale: SaleInvoice): number {
+  getTotalSaleCost(sale: SaleInvoice): number {
     if (sale.status === 'returned' || sale.totalAmount <= 0) return 0;
     const batches = this.getBatches();
     const products = this.getProducts();
     let totalCost = 0;
-    
     for (const item of sale.items) {
       const netQty = Math.max(0, item.quantity - (item.returnedQty || 0));
       if (netQty <= 0) continue;
       const batch = batches.find(b => b.id === item.batchId);
       const product = products.find(p => p.id === item.productId);
-      const tp = batch?.tp || product?.tp || (item.unitPrice * 0.85);
-      
-      let itemCost = tp * netQty;
+      const rate = batch?.purchaseRate ?? batch?.tp ?? product?.tp ?? (item.unitPrice * 0.85);
+      let itemCost = rate * netQty;
       if (item.unitType === 'strip') {
         const stripsPerPack = Math.max(1, Math.round((item.packSize || 10) / 10));
-        itemCost = (tp / stripsPerPack) * netQty;
+        itemCost = (rate / stripsPerPack) * netQty;
       } else if (item.unitType === 'tablet') {
-        itemCost = (tp / Math.max(1, item.packSize || 1)) * netQty;
+        itemCost = (rate / Math.max(1, item.packSize || 1)) * netQty;
       }
       totalCost += itemCost;
     }
-    
+    return Math.round(totalCost * 100) / 100;
+  }
+
+  // Real-time sale profit calculation
+  calculateSaleProfit(sale: SaleInvoice): number {
+    if (sale.status === 'returned' || sale.totalAmount <= 0) return 0;
+    const totalCost = this.getTotalSaleCost(sale);
     return Math.max(0, Math.round((sale.totalAmount - totalCost) * 100) / 100);
   }
 
@@ -976,11 +979,13 @@ class PharmacyDbService {
     sales.unshift(sale);
     this.setItem(STORAGE_KEYS.SALES, sales);
 
-    // Deduct batch stocks (converting strip/tablet units to pack equivalents, including any free bonus items)
-    sale.items.forEach(item => {
-      const packQty = this.getPackEquivalentQty(item);
-      this.deductStock(item.batchId, packQty);
-    });
+    // Deduct batch stocks ONLY for completed/settled sales (pending token deducts upon settlement)
+    if (sale.status !== 'pending_payment') {
+      sale.items.forEach(item => {
+        const packQty = this.getPackEquivalentQty(item);
+        this.deductStock(item.batchId, packQty);
+      });
+    }
 
     // If credit / khata sale, update customer debt and record ledger entry (only for completed sales)
     if (sale.status !== 'pending_payment' && sale.paymentMode === 'credit' && sale.customerId) {
@@ -1012,8 +1017,8 @@ class PharmacyDbService {
           id: 'narc_' + Date.now() + Math.random().toString(36).substring(2, 5),
           date: sale.soldAt,
           invoiceNo: sale.invoiceNo,
-          doctorName: sale.doctorName || 'Dr. Counter Prescriber',
-          doctorPmdc: 'PMDC-VERIFIED',
+          doctorName: sale.doctorName || 'Prescribing Doctor',
+          doctorPmdc: (sale as any).doctorPmdc || 'Unverified (Manual)',
           patientName: sale.customerName,
           patientCnic: sale.patientCnic || 'N/A',
           patientPhone: sale.customerPhone || 'N/A',
@@ -1123,8 +1128,9 @@ class PharmacyDbService {
     if (idx === -1) return null;
 
     const sale = { ...sales[idx] };
+    const wasPending = sale.status === 'pending_payment';
     sale.status = 'completed';
-    sale.paymentStatus = 'paid';
+    sale.paymentStatus = paymentDetails.paymentMode === 'credit' ? 'unpaid' : 'paid';
     sale.paymentMode = paymentDetails.paymentMode;
     sale.paidAmount = paymentDetails.paidAmount;
     sale.changeAmount = paymentDetails.changeAmount;
@@ -1137,6 +1143,14 @@ class PharmacyDbService {
 
     sales[idx] = sale;
     this.setItem(STORAGE_KEYS.SALES, sales);
+
+    // Deduct stock now that pending token is settled
+    if (wasPending) {
+      sale.items.forEach(item => {
+        const packQty = this.getPackEquivalentQty(item);
+        this.deductStock(item.batchId, packQty);
+      });
+    }
 
     // If credit / khata sale, update customer debt and record ledger entry
     if (sale.paymentMode === 'credit' && sale.customerId) {
@@ -1316,6 +1330,7 @@ class PharmacyDbService {
       }>;
       refundMethod: 'cash' | 'credit_adjust';
       reason: string;
+      reasonNotes?: string;
       processedBy: string;
     }
   ): { success: boolean; message: string; salesReturn?: SalesReturn; updatedSale?: SaleInvoice } {
@@ -1367,7 +1382,9 @@ class PharmacyDbService {
       totalRefund,
       refundMethod: returnData.refundMethod,
       reasonCategory: returnData.reason,
-      reasonNotes: `Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`,
+      reasonNotes: returnData.reasonNotes?.trim()
+      ? `${returnData.reasonNotes.trim()} — Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`
+      : `Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`,
       items: cappedItems.map(vi => ({
         batchId: vi.batchId || vi.orig?.batchId,
         productId: vi.productId,
@@ -1982,19 +1999,68 @@ class PharmacyDbService {
     if (!merged.availableCounters || merged.availableCounters.length === 0) {
       merged.availableCounters = INITIAL_SETTINGS.availableCounters;
     }
+    const activeTenant = getTenantDomain();
+    const isPrimary = activeTenant === 'pharmigo.mbasofthub.com' || activeTenant === 'pharma.mbasofthub.com' || activeTenant === 'localhost';
+    const demoShop = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_shop') || '').trim() : '';
+    const demoPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_phone') || '').trim() : '';
+    const demoCity = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_city') || '').trim() : '';
+
+    if (!isPrimary || demoShop) {
+      const tenantName = demoShop || (merged.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : merged.businessName);
+      if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
+        merged.businessName = tenantName;
+        merged.brandName = tenantName;
+        merged.businessSubtitle = 'Pharmigo Cloud ERP';
+        merged.businessNameUr = tenantName;
+      }
+      if (!isPrimary) {
+        if (!saved || saved.phone === INITIAL_SETTINGS.phone) merged.phone = demoPhone || '';
+        if (!saved || saved.address === INITIAL_SETTINGS.address) merged.address = demoCity || '';
+        if (!saved || saved.ntn === INITIAL_SETTINGS.ntn) merged.ntn = '';
+        if (!saved || saved.strn === INITIAL_SETTINGS.strn) merged.strn = '';
+        if (!saved || saved.drugLicenseNo === INITIAL_SETTINGS.drugLicenseNo) merged.drugLicenseNo = '';
+        if (!saved || saved.email === INITIAL_SETTINGS.email) merged.email = (typeof window !== 'undefined' ? sessionStorage.getItem('mba_pharmigo_email') : '') || '';
+      }
+    }
+
     if (!merged.thermalSlip) {
-      merged.thermalSlip = DEFAULT_THERMAL_SLIP_CONFIG;
+      merged.thermalSlip = {
+        ...DEFAULT_THERMAL_SLIP_CONFIG,
+        pharmacyName: merged.businessName,
+        address: merged.address || '',
+        phone: merged.phone || '',
+        ntn: merged.ntn || '',
+        strn: merged.strn || '',
+        drugLicenseNo: merged.drugLicenseNo || '',
+        slipTitle: 'Retail Cash Memo',
+        fbrServicesFee: 0,
+      };
     } else {
       merged.thermalSlip = { ...DEFAULT_THERMAL_SLIP_CONFIG, ...merged.thermalSlip };
-      merged.thermalSlip.softwareBrandingLine1 = '⚡ Software Developed by MBA Software Hub';
-      merged.thermalSlip.softwareBrandingLine2 = '🌐 www.mbasofthub.com • mbasofthub@gmail.com';
+      if ((!isPrimary || demoShop) && merged.thermalSlip.pharmacyName === DEFAULT_THERMAL_SLIP_CONFIG.pharmacyName) {
+        merged.thermalSlip.pharmacyName = merged.businessName;
+        merged.thermalSlip.address = merged.address || '';
+        merged.thermalSlip.phone = merged.phone || '';
+        merged.thermalSlip.ntn = merged.ntn || '';
+        merged.thermalSlip.strn = merged.strn || '';
+        merged.thermalSlip.drugLicenseNo = merged.drugLicenseNo || '';
+        merged.thermalSlip.slipTitle = 'Retail Cash Memo';
+        merged.thermalSlip.fbrServicesFee = 0;
+      }
     }
     if (!merged.a4Memo) {
-      merged.a4Memo = DEFAULT_A4_MEMO_CONFIG;
+      merged.a4Memo = {
+        ...DEFAULT_A4_MEMO_CONFIG,
+        subTitle: merged.businessName,
+        showWatermark: false,
+        watermarkText: merged.businessName,
+        drugLicenseNo: merged.drugLicenseNo || '',
+      };
     } else {
       merged.a4Memo = { ...DEFAULT_A4_MEMO_CONFIG, ...merged.a4Memo };
-      if (!merged.a4Memo.watermarkText || merged.a4Memo.watermarkText === 'PHARMIGO') {
-        merged.a4Memo.watermarkText = DEFAULT_A4_MEMO_CONFIG.watermarkText;
+      if (!isPrimary || demoShop) {
+        if (merged.a4Memo.subTitle === DEFAULT_A4_MEMO_CONFIG.subTitle) merged.a4Memo.subTitle = merged.businessName;
+        if (merged.a4Memo.watermarkText === DEFAULT_A4_MEMO_CONFIG.watermarkText) merged.a4Memo.watermarkText = merged.businessName;
       }
     }
     if (!merged.posTableConfig) {

@@ -56,7 +56,14 @@ export const ReportsCenter: React.FC = () => {
   const allBatches = useMemo(() => db.getBatches(), [refreshKey]);
   const batches = useMemo(() => {
     if (isSuperAdmin && effectiveBranch === 'all') return allBatches;
-    return allBatches.filter(b => (b.agencyId || 'ag1') === effectiveBranch);
+    const eff = (effectiveBranch || 'central').toLowerCase().trim();
+    return allBatches.filter(b => {
+      const bAg = (b.agencyId || 'central').toLowerCase().trim();
+      if (eff === 'central' || eff === 'ag1') {
+        return bAg === 'central' || bAg === 'ag1' || !b.agencyId || bAg === 'hq' || bAg === 'main';
+      }
+      return bAg === eff;
+    });
   }, [allBatches, effectiveBranch, isSuperAdmin]);
 
   const rawSales = useMemo(() => {
@@ -86,7 +93,7 @@ export const ReportsCenter: React.FC = () => {
   }, [effectiveBranch, isSuperAdmin, refreshKey]);
 
   // Active Tab State
-  type TabType = 'sales_audit' | 'inventory' | 'expiry' | 'valuation' | 'pnl' | 'expenses' | 'khata' | 'doctor' | 'expiry_return';
+  type TabType = 'sales_audit' | 'inventory' | 'expiry' | 'valuation' | 'pnl' | 'expenses' | 'khata' | 'suppliers' | 'doctor' | 'expiry_return';
   const [activeTab, setActiveTab] = useState<TabType>('sales_audit');
 
   // Tab 1: Sales Audit Filters
@@ -143,16 +150,16 @@ export const ReportsCenter: React.FC = () => {
       settledCount += 1;
       revenue += (s.totalAmount || 0);
       discounts += (s.discountAmount || 0);
-      const effectivePaid = Math.max(0, (s.paidAmount !== undefined ? s.paidAmount : s.totalAmount) - (s.returnedAmount || 0));
+      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
       if (s.paymentMode === 'cash') {
         cash += effectivePaid;
-      } else if (s.paymentMode === 'card') {
-        digital += Math.max(0, s.totalAmount);
+      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
+        digital += effectivePaid;
       } else if (s.paymentMode === 'split') {
-        cash += Math.max(0, (s.splitDetails?.cashAmount || 0) - (s.returnedAmount || 0));
-        digital += s.splitDetails?.digitalAmount || 0;
+        cash += Math.max(0, s.splitDetails?.cashAmount || 0);
+        digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
       } else if (s.paymentMode === 'credit') {
-        credit += Math.max(0, (s.balanceDue !== undefined ? s.balanceDue : s.totalAmount) - (s.returnedAmount || 0));
+        credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
       }
     });
 
@@ -216,18 +223,23 @@ export const ReportsCenter: React.FC = () => {
   const totalSaleValue = batches.reduce((s, b) => s + (b.stockQty * b.mrp), 0);
   const potentialGrossMargin = totalSaleValue - totalCostValue;
 
-  // Tab 5: Profit & Loss Computation (using settledSales only!)
-  const totalSalesRevenue = settledSales.reduce((s, sale) => s + sale.totalAmount, 0);
-  const estimatedCogs = totalSalesRevenue * 0.82; // ~82% average cost of sales
-  const grossProfit = totalSalesRevenue - estimatedCogs;
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
-  const netProfit = grossProfit - totalExpenses;
+  // Tab 5: Profit & Loss Computation (using settledSales & real batch COGS!)
+  const totalSalesRevenue = Math.round(settledSales.reduce((s, sale) => s + sale.totalAmount, 0) * 100) / 100;
+  const actualCogs = Math.round(settledSales.reduce((s, sale) => s + db.getTotalSaleCost(sale), 0) * 100) / 100;
+  const grossProfit = Math.round((totalSalesRevenue - actualCogs) * 100) / 100;
+  const operatingExpenses = useMemo(() => expenses.filter(e => {
+    const cat = (e.category || '').toLowerCase();
+    return !cat.includes('handover') && !cat.includes('distributor payment') && !cat.includes('supplier payment');
+  }), [expenses]);
+  const totalExpenses = Math.round(operatingExpenses.reduce((s, e) => s + e.amount, 0) * 100) / 100;
+  const netProfit = Math.round((grossProfit - totalExpenses) * 100) / 100;
 
   // Tab 6: Expenses Filters
   const [expenseCatFilter, setExpenseCatFilter] = useState<string>('all');
   const filteredExpenses = useMemo(() => {
     if (expenseCatFilter === 'all') return expenses;
-    return expenses.filter(e => e.category === expenseCatFilter);
+    const f = expenseCatFilter.toLowerCase();
+    return expenses.filter(e => e.category === expenseCatFilter || e.category.toLowerCase().includes(f));
   }, [expenses, expenseCatFilter]);
   const expenseTotalAmt = filteredExpenses.reduce((s, e) => s + e.amount, 0);
 
@@ -459,12 +471,23 @@ export const ReportsCenter: React.FC = () => {
       const headers = ['Line Item', 'Amount (PKR)'];
       const rows = [
         ['Total Settled Sales Revenue', totalSalesRevenue],
-        ['Estimated COGS (~82%)', -estimatedCogs],
+        ['Cost of Goods Sold (Batch / TP Basis)', -actualCogs],
         ['Gross Trading Profit', grossProfit],
         ['Operating Overheads & Expenses', -totalExpenses],
         ['Net Clean Profit', netProfit]
       ];
       downloadCsv(`Profit_and_Loss_Statement_${branchLabel}_${dateStr}`, headers, rows);
+    } else if (activeTab === 'suppliers') {
+      const supList = db.getSuppliers();
+      const headers = ['Supplier / Distributor', 'Company', 'Phone', 'NTN / License', 'Payable Balance'];
+      const rows = supList.map(s => [
+        `"${s.name.replace(/"/g, '""')}"`,
+        `"${(s.company || '').replace(/"/g, '""')}"`,
+        `"${s.phone || ''}"`,
+        `"${s.ntn || ''}"`,
+        s.currentPayable || 0
+      ]);
+      downloadCsv(`Suppliers_Payables_Report_${branchLabel}_${dateStr}`, headers, rows);
     } else if (activeTab === 'expenses') {
       const headers = ['Expense Title / Note', 'Category', 'Amount (PKR)', 'Recorded By', 'Date', 'Branch'];
       const rows = filteredExpenses.map(e => [
@@ -608,6 +631,7 @@ export const ReportsCenter: React.FC = () => {
           { id: 'pnl' as const, label: 'Profit & Loss (نفع و نقصان)', icon: TrendingUp },
           { id: 'expenses' as const, label: 'Expenses (اخراجات)', icon: Wallet },
           { id: 'khata' as const, label: 'Customer Khata (کھاتہ و ادھار)', icon: Users },
+          { id: 'suppliers' as const, label: 'Suppliers & Payables (سپلائرز)', icon: Truck },
           { 
             id: 'doctor' as const, 
             label: settings.enableVipCommission 
@@ -1014,17 +1038,6 @@ export const ReportsCenter: React.FC = () => {
       {/* ========================================================================= */}
       {activeTab === 'valuation' && (
         <div className="space-y-4">
-          <div className="flex justify-end no-print">
-            <button
-              type="button"
-              onClick={exportActiveReport}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Export CSV</span>
-            </button>
-          </div>
-
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="glass-card rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Purchase Cost Value (TP)</span>
@@ -1050,6 +1063,45 @@ export const ReportsCenter: React.FC = () => {
               </p>
             </div>
           </div>
+
+          <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
+            <table className="w-full text-xs text-start">
+              <thead>
+                <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
+                  <th className="pb-3 text-start font-bold">Medicine / Batch</th>
+                  <th className="pb-3 text-end font-bold">Stock Qty</th>
+                  <th className="pb-3 text-end font-bold">Cost Rate</th>
+                  <th className="pb-3 text-end font-bold">MRP Rate</th>
+                  <th className="pb-3 text-end font-bold">Total Cost</th>
+                  <th className="pb-3 text-end font-bold">Retail Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                {batches.filter(b => b.stockQty > 0).length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">No active batches with stock in scope.</td>
+                  </tr>
+                ) : (
+                  batches.filter(b => b.stockQty > 0).map(b => {
+                    const costRate = b.purchaseRate !== undefined ? b.purchaseRate : b.tp;
+                    return (
+                      <tr key={b.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <td className="py-2.5">
+                          <div className="font-bold text-slate-900 dark:text-white">{b.productName || allProducts.find(p => p.id === b.productId)?.name || b.productId}</div>
+                          <div className="text-[10px] font-mono text-slate-400">Batch: {b.batchNo} • Exp: {b.expiryDate}</div>
+                        </td>
+                        <td className="py-2.5 text-end font-mono font-bold text-slate-700 dark:text-slate-300">{b.stockQty}</td>
+                        <td className="py-2.5 text-end font-mono text-slate-500">{formatMoney(costRate, settings.currencySymbol)}</td>
+                        <td className="py-2.5 text-end font-mono text-slate-500">{formatMoney(b.mrp, settings.currencySymbol)}</td>
+                        <td className="py-2.5 text-end font-mono font-bold text-slate-900 dark:text-white">{formatMoney(b.stockQty * costRate, settings.currencySymbol)}</td>
+                        <td className="py-2.5 text-end font-mono font-bold text-emerald-600 dark:text-emerald-400">{formatMoney(b.stockQty * b.mrp, settings.currencySymbol)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1058,17 +1110,6 @@ export const ReportsCenter: React.FC = () => {
       {/* ========================================================================= */}
       {activeTab === 'pnl' && (
         <div className="space-y-4">
-          <div className="flex justify-end no-print">
-            <button
-              type="button"
-              onClick={exportActiveReport}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Export CSV</span>
-            </button>
-          </div>
-
           <div className="glass-card rounded-3xl p-6 border border-slate-200 dark:border-slate-800 max-w-2xl mx-auto space-y-4 font-mono text-xs shadow-sm">
             <div className="text-center pb-3 border-b border-slate-200 dark:border-slate-800 font-sans">
               <h3 className="text-lg font-black text-slate-900 dark:text-white">{settings.businessName}</h3>
@@ -1083,8 +1124,8 @@ export const ReportsCenter: React.FC = () => {
                 <span className="text-slate-900 dark:text-white font-bold">{formatMoney(totalSalesRevenue, settings.currencySymbol)}</span>
               </div>
               <div className="flex justify-between py-1 text-rose-600 dark:text-rose-400">
-                <span className="font-sans">Less: Estimated COGS (~82%):</span>
-                <span>-{formatMoney(estimatedCogs, settings.currencySymbol)}</span>
+                <span className="font-sans">Less: Cost of Goods Sold (Batch Cost):</span>
+                <span>-{formatMoney(actualCogs, settings.currencySymbol)}</span>
               </div>
               <div className="flex justify-between py-2 border-t border-b border-slate-200 dark:border-slate-800 font-bold text-emerald-600 dark:text-emerald-400">
                 <span className="font-sans">Gross Trading Profit:</span>
@@ -1117,23 +1158,15 @@ export const ReportsCenter: React.FC = () => {
                 className="py-1.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
               >
                 <option value="all">All Categories / تمام اخراجات</option>
-                <option value="Rent">Rent / کرایہ</option>
+                <option value="Shop Rent">Shop Rent / کرایہ</option>
                 <option value="Salaries">Salaries / تنخواہیں</option>
-                <option value="Utilities">Utilities / یوٹیلٹی بلز</option>
-                <option value="Supplies">Supplies / سامان</option>
-                <option value="Maintenance">Maintenance / مرمت</option>
-                <option value="Miscellaneous">Miscellaneous / متفرق</option>
+                <option value="Electricity & Utilities">Electricity & Utilities / یوٹیلٹی بلز</option>
+                <option value="Staff Tea & Refreshment">Staff Tea & Refreshment</option>
+                <option value="Generator Fuel">Generator Fuel</option>
+                <option value="Maintenance & Repairs">Maintenance & Repairs / مرمت</option>
+                <option value="Other Miscellaneous">Other Miscellaneous / متفرق</option>
               </select>
             </div>
-
-            <button
-              type="button"
-              onClick={exportActiveReport}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Export CSV</span>
-            </button>
           </div>
 
           <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
@@ -1827,6 +1860,58 @@ export const ReportsCenter: React.FC = () => {
                 })}
               </div>
             )}
+          </div>
+        );
+      })()}
+
+      {/* ========================================================================= */}
+      {/* TAB: SUPPLIERS & PAYABLES LEDGER REPORT                                   */}
+      {/* ========================================================================= */}
+      {activeTab === 'suppliers' && (() => {
+        const supList = db.getSuppliers();
+        const totalPayables = supList.reduce((sum, s) => sum + (s.currentPayable || 0), 0);
+        return (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500">Total Outstanding Payables to Distributors:</span>
+              <span className="text-xl font-black font-mono text-rose-600 dark:text-rose-400">
+                {formatMoney(totalPayables, settings.currencySymbol)}
+              </span>
+            </div>
+            <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
+              <table className="w-full text-xs text-start">
+                <thead>
+                  <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
+                    <th className="pb-3 text-start font-bold">Distributor / Supplier</th>
+                    <th className="pb-3 text-start font-bold">Company</th>
+                    <th className="pb-3 text-start font-bold">Phone</th>
+                    <th className="pb-3 text-end font-bold">Payable Balance</th>
+                    <th className="pb-3 text-center font-bold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                  {supList.length === 0 ? (
+                    <tr><td colSpan={5} className="py-8 text-center text-slate-400">No distributors configured.</td></tr>
+                  ) : supList.map(s => (
+                    <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                      <td className="py-3 font-bold text-slate-900 dark:text-white">{s.name}</td>
+                      <td className="py-3 text-slate-600 dark:text-slate-400">{s.company || '—'}</td>
+                      <td className="py-3 font-mono text-slate-500">{s.phone || '—'}</td>
+                      <td className="py-3 text-end font-mono font-bold text-rose-600 dark:text-rose-400">
+                        {formatMoney(s.currentPayable || 0, settings.currencySymbol)}
+                      </td>
+                      <td className="py-3 text-center">
+                        {(s.currentPayable || 0) > 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-bold">Payable Due</span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">Cleared</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         );
       })()}

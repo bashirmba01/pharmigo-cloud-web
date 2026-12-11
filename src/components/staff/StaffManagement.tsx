@@ -22,15 +22,27 @@ export const StaffManagement: React.FC = () => {
   const { user, refreshAccounts } = useAuth();
   const settings = db.getSettings();
 
+  const currentMonthLabel = useMemo(() => new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }), []);
+  const currentMonthIso = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const salaryMonthOptions = useMemo(() => {
+    const opts: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      opts.push(d.toLocaleString('en-US', { month: 'long', year: 'numeric' }));
+    }
+    return opts;
+  }, []);
+
   // Active Sub-Tab
-  const [activeTab, setActiveTab] = useState<'partners' | 'staff' | 'matrix' | 'payroll' | 'attendance'>('partners');
+  const [activeTab, setActiveTab] = useState<'partners' | 'staff' | 'matrix' | 'payroll' | 'attendance'>('staff');
   const [selectedAgencyFilter, setSelectedAgencyFilter] = useState<string>('all');
   const [inspectedPartner, setInspectedPartner] = useState<AgencyBranch | null>(null);
   const [partnerDossierTab, setPartnerDossierTab] = useState<'staff' | 'financials' | 'counters'>('staff');
 
   // Salary & Payroll Modal State
   const [salaryModal, setSalaryModal] = useState<{ open: boolean; emp: Employee | null }>({ open: false, emp: null });
-  const [salaryMonth, setSalaryMonth] = useState<string>('September 2026');
+  const [salaryMonth, setSalaryMonth] = useState<string>(currentMonthLabel);
   const [salaryBonus, setSalaryBonus] = useState<string>('0');
   const [salaryDeduction, setSalaryDeduction] = useState<string>('0');
   const [salaryMethod, setSalaryMethod] = useState<'cash' | 'bank_transfer'>('cash');
@@ -52,9 +64,6 @@ export const StaffManagement: React.FC = () => {
     const existing = db.getAttendance(new Date().toISOString().split('T')[0]);
     const map: Record<string, any> = {};
     existing.forEach(a => { map[a.employeeId] = a.status; });
-    db.getEmployees().forEach(e => {
-      if (!map[e.id]) map[e.id] = 'present';
-    });
     return map;
   });
 
@@ -140,7 +149,7 @@ export const StaffManagement: React.FC = () => {
   // Attendance Branch Filter & History Views
   const [attendanceBranchFilter, setAttendanceBranchFilter] = useState<string>(defaultStaffBranch);
   const [attendanceViewMode, setAttendanceViewMode] = useState<'daily' | 'history'>('daily');
-  const [attendanceMonth, setAttendanceMonth] = useState<string>('2026-09');
+  const [attendanceMonth, setAttendanceMonth] = useState<string>(currentMonthIso);
   const [showPrintRegisterModal, setShowPrintRegisterModal] = useState<boolean>(false);
 
   // Add Staff Modal State
@@ -209,7 +218,7 @@ export const StaffManagement: React.FC = () => {
       cnic: emp.cnic || '',
       photo: emp.photo || '',
       username: emp.username || '',
-      password: emp.password || '1234',
+      password: '',
       role: emp.role,
       customRole: emp.role,
       partnerType: emp.partnerType || 'Staff Cashier',
@@ -251,7 +260,7 @@ export const StaffManagement: React.FC = () => {
       cnic: editStaffForm.cnic.trim() || undefined,
       photo: editStaffForm.photo.trim() || undefined,
       username: editStaffForm.canLogin ? (cleanUsername || undefined) : undefined,
-      password: editStaffForm.canLogin ? (editStaffForm.password.trim() || '1234') : undefined,
+      password: editStaffForm.canLogin ? (editStaffForm.password.trim() || editStaffModal.emp.password || '1234') : undefined,
       role: finalRole,
       partnerType: editStaffForm.partnerType,
       counterNo: editStaffForm.counterNo,
@@ -1118,21 +1127,9 @@ export const StaffManagement: React.FC = () => {
                               <span>{emp.username || 'unassigned'}</span>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-bold">
-                                Code: {showPasswordMap[emp.id] ? (emp.password || '1234') : '••••••••'}
+                              <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
+                                Password: •••••••• (Encrypted / Reset via Edit)
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => togglePasswordVisibility(emp.id)}
-                                className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors"
-                                title={showPasswordMap[emp.id] ? "Hide Password / پاس ورڈ چھپائیں" : "View Password / پاس ورڈ دیکھیں"}
-                              >
-                                {showPasswordMap[emp.id] ? (
-                                  <EyeOff className="w-3.5 h-3.5 text-amber-500" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5 text-slate-400 hover:text-slate-200" />
-                                )}
-                              </button>
                             </div>
                           </div>
                         )}
@@ -1327,7 +1324,7 @@ export const StaffManagement: React.FC = () => {
                         {emp.counterNo || 'General'}
                       </td>
                       <td className="p-3.5 text-end font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                        {formatMoney(emp.salary || 30000, settings)}
+                        {formatMoney(emp.salary || 0, settings)}
                       </td>
                       <td className="p-3.5 text-center">
                         {isPaid ? (
@@ -1350,7 +1347,7 @@ export const StaffManagement: React.FC = () => {
                           <button
                             onClick={() => {
                               setSalaryModal({ open: true, emp });
-                              setSalaryMonth('September 2026');
+                              setSalaryMonth(currentMonthLabel);
                               setSalaryBonus('0');
                               setSalaryDeduction('0');
                               setSalaryNotes('');
@@ -2031,7 +2028,7 @@ export const StaffManagement: React.FC = () => {
                     {reportAttendanceStaff.reduce((sum, emp) => sum + (monthlyAttendanceMap[emp.id]?.present || 0), 0)}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    In month of {attendanceMonth}
+                    Month: {attendanceMonth}
                   </div>
                 </div>
 
@@ -3574,17 +3571,9 @@ export const StaffManagement: React.FC = () => {
                                       @{emp.username || 'unassigned'}
                                     </div>
                                     <div className="flex items-center gap-1.5 mt-0.5">
-                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                        {showPasswordMap[emp.id] ? (emp.password || '1234') : '••••••••'}
+                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                        ••••••••
                                       </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => togglePasswordVisibility(emp.id)}
-                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                                        title={showPasswordMap[emp.id] ? "Hide Password" : "Show Password"}
-                                      >
-                                        {showPasswordMap[emp.id] ? <EyeOff className="w-3 h-3 text-amber-500" /> : <Eye className="w-3 h-3 text-slate-400" />}
-                                      </button>
                                     </div>
                                   </div>
                                 )}
@@ -3594,7 +3583,7 @@ export const StaffManagement: React.FC = () => {
                                 <div className="text-[10px] text-slate-400">{emp.phone}</div>
                               </td>
                               <td className="p-3 text-end font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                {formatMoney(emp.salary || 30000, settings)}
+                                {formatMoney(emp.salary || 0, settings)}
                               </td>
                               <td className="p-3 text-center">
                                 <div className="flex items-center justify-center gap-1">
@@ -3787,7 +3776,7 @@ export const StaffManagement: React.FC = () => {
                 <div className="text-end">
                   <span className="text-[10px] text-slate-400 block uppercase font-bold">Base Salary</span>
                   <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400">
-                    {formatMoney(salaryModal.emp.salary || 30000, settings)}
+                    {formatMoney(salaryModal.emp.salary || 0, settings)}
                   </span>
                 </div>
               </div>
@@ -3802,10 +3791,9 @@ export const StaffManagement: React.FC = () => {
                   onChange={e => setSalaryMonth(e.target.value)}
                   className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-xs focus:ring-1 focus:ring-emerald-500 cursor-pointer"
                 >
-                  <option value="September 2026">September 2026 (ستمبر)</option>
-                  <option value="August 2026">August 2026 (اگست)</option>
-                  <option value="July 2026">July 2026 (جولائی)</option>
-                  <option value="October 2026">October 2026 (اکتوبر)</option>
+                  {salaryMonthOptions.map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
                 </select>
               </div>
 

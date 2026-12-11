@@ -133,10 +133,12 @@ export const ProductCatalog: React.FC = () => {
   });
 
   // New Batch Form State
+  const defaultExpDt = new Date();
+  defaultExpDt.setFullYear(defaultExpDt.getFullYear() + 2);
   const [newBatch, setNewBatch] = useState({
     batchNo: '',
     mfgDate: new Date().toISOString().split('T')[0],
-    expiryDate: new Date(Date.now() + 365*2*86400000).toISOString().split('T')[0],
+    expiryDate: defaultExpDt.toISOString().split('T')[0],
     stockQty: 20,
     freeBonusQty: 0,
     tp: 0,
@@ -144,7 +146,8 @@ export const ProductCatalog: React.FC = () => {
     discountPercent: 0,
     purchaseRate: 0,
     mrp: 0,
-    salePrice: 0
+    salePrice: 0,
+    supplierId: ''
   });
 
   const categories = useMemo(() => {
@@ -249,6 +252,31 @@ export const ProductCatalog: React.FC = () => {
     };
 
     db.saveProduct(prod);
+    const openingQty = Number((newProduct as any).openingQty) || 0;
+    if (openingQty > 0) {
+      const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
+      const targetAgency = agencies.find(a => a.id === targetBranch);
+      db.saveBatch({
+        id: 'b_open_' + Date.now(),
+        productId: prod.id,
+        productName: prod.name,
+        batchNo: ((newProduct as any).openingBatchNo || 'OP-' + new Date().getFullYear()).trim().toUpperCase(),
+        mfgDate: new Date().toISOString().split('T')[0],
+        expiryDate: (newProduct as any).openingExpiry || new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        tp: tpVal,
+        tpPercent: tpPct,
+        discountPercent: prod.discountPercent || 0,
+        purchaseRate: tpVal,
+        mrp: mrpVal || prod.salePrice,
+        salePrice: prod.salePrice || mrpVal,
+        stockQty: openingQty,
+        freeBonusQty: 0,
+        supplierId: '',
+        agencyId: targetBranch,
+        agencyName: targetAgency?.name || settings.businessName || 'Main Branch / Central HQ'
+      });
+      setBatches(db.getBatches());
+    }
     setProducts(db.getProducts());
     sound.playSuccessChime();
     setShowAddModal(false);
@@ -278,8 +306,9 @@ export const ProductCatalog: React.FC = () => {
     e.preventDefault();
     if (!selectedProductForBatch || !newBatch.batchNo) return;
 
-    const targetBranch = effectiveBranch === 'all' ? 'ag1' : effectiveBranch;
+    const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
     const targetAgency = agencies.find(a => a.id === targetBranch);
+    const chosenSupp = newBatch.supplierId ? db.getSuppliers().find(s => s.id === newBatch.supplierId) : undefined;
 
     const purchasedQty = Number(newBatch.stockQty) || 0;
     const bonusQty = Number(newBatch.freeBonusQty) || 0;
@@ -298,20 +327,27 @@ export const ProductCatalog: React.FC = () => {
       batchNo: newBatch.batchNo.trim().toUpperCase(),
       mfgDate: newBatch.mfgDate,
       expiryDate: newBatch.expiryDate,
-      tp,
+      tp: Math.round(tp * 100) / 100,
       tpPercent: tpPct,
       discountPercent: discPct,
-      purchaseRate,
-      mrp,
-      salePrice: Number(newBatch.salePrice) || mrp,
+      purchaseRate: Math.round(purchaseRate * 100) / 100,
+      mrp: Math.round(mrp * 100) / 100,
+      salePrice: Math.round((Number(newBatch.salePrice) || mrp) * 100) / 100,
       stockQty: totalStock,
       freeBonusQty: bonusQty,
-      supplierId: 's1',
+      supplierId: chosenSupp?.id || '',
       agencyId: targetBranch,
-      agencyName: targetAgency?.name || 'Main Quetta Branch'
+      agencyName: targetAgency?.name || settings.businessName || 'Main Branch / Central HQ'
     };
 
     db.saveBatch(batch);
+    if (chosenSupp && purchasedQty > 0) {
+      const payableAdd = Math.round(purchasedQty * purchaseRate * 100) / 100;
+      db.saveSupplier({
+        ...chosenSupp,
+        currentPayable: Math.round(((chosenSupp.currentPayable || 0) + payableAdd) * 100) / 100,
+      });
+    }
     setBatches(db.getBatches());
     sound.playSuccessChime();
     setShowBatchModal(false);
@@ -482,7 +518,12 @@ export const ProductCatalog: React.FC = () => {
           const prodBatches = batches.filter(b => {
             if (b.productId !== product.id) return false;
             if (effectiveBranch === 'all') return true;
-            return (b.agencyId || 'ag1') === effectiveBranch;
+            const bAg = (b.agencyId || 'central').toLowerCase().trim();
+            const eff = (effectiveBranch || 'central').toLowerCase().trim();
+            if (eff === 'central' || eff === 'ag1') {
+              return bAg === 'central' || bAg === 'ag1' || !b.agencyId || bAg === 'hq' || bAg === 'main';
+            }
+            return bAg === eff;
           });
           const totalStock = prodBatches.reduce((s, b) => s + b.stockQty, 0);
 
@@ -611,7 +652,8 @@ export const ProductCatalog: React.FC = () => {
                         discountPercent: prodDiscPct,
                         purchaseRate: prodPurchaseRate,
                         mrp: product.mrp || product.salePrice || 0,
-                        salePrice: product.salePrice || product.mrp || 0
+                        salePrice: product.salePrice || product.mrp || 0,
+                        supplierId: ''
                       });
                       setShowBatchModal(true);
                     }}
@@ -1150,6 +1192,40 @@ export const ProductCatalog: React.FC = () => {
                 </label>
               </div>
 
+              {/* Optional Opening Stock */}
+              <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Opening Stock (Packs)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0 (Optional)"
+                    value={(newProduct as any).openingQty || ''}
+                    onChange={e => setNewProduct({ ...newProduct, openingQty: parseInt(e.target.value) || 0 } as any)}
+                    className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Opening Batch #</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. OP-2026"
+                    value={(newProduct as any).openingBatchNo || ''}
+                    onChange={e => setNewProduct({ ...newProduct, openingBatchNo: e.target.value } as any)}
+                    className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Expiry Date</label>
+                  <input
+                    type="date"
+                    value={(newProduct as any).openingExpiry || newBatch.expiryDate}
+                    onChange={e => setNewProduct({ ...newProduct, openingExpiry: e.target.value } as any)}
+                    className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+              </div>
+
               <button
                 type="submit"
                 className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-lg shadow-emerald-500/20 mt-2"
@@ -1176,16 +1252,31 @@ export const ProductCatalog: React.FC = () => {
             </div>
 
             <form onSubmit={handleAddBatch} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('batch_no')} *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. BTH-2026-X1"
-                  value={newBatch.batchNo}
-                  onChange={e => setNewBatch({ ...newBatch, batchNo: e.target.value })}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('batch_no')} *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. BTH-2026-X1"
+                    value={newBatch.batchNo}
+                    onChange={e => setNewBatch({ ...newBatch, batchNo: e.target.value })}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Supplier / Distributor (سپلائر)</label>
+                  <select
+                    value={newBatch.supplierId || ''}
+                    onChange={e => setNewBatch({ ...newBatch, supplierId: e.target.value })}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
+                  >
+                    <option value="">— Cash / Direct Stock Entry —</option>
+                    {db.getSuppliers().map(s => (
+                      <option key={s.id} value={s.id}>{s.name} ({s.company})</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

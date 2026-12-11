@@ -50,7 +50,7 @@ export const getDynamicAccounts = (): UserSession[] => {
           username: emp.username || emp.id,
           fullName: emp.name,
           password: emp.password || 'pharmigo123',
-          role: emp.role === 'Chief Pharmacist' || emp.role === 'Manager' ? 'admin' : 'cashier',
+          role: (emp.username === 'admin' || emp.role === 'Super Admin' || emp.role === 'Chief Pharmacist' || emp.role === 'Manager') ? 'admin' : 'cashier',
           portalType,
           counterNo: emp.counterNo || 'Counter 1',
           counterId: emp.counterId,
@@ -91,23 +91,7 @@ export const getDynamicAccounts = (): UserSession[] => {
       }
     });
 
-    // Ensure dedicated Partner A account (Dr. Asim Farooq - Partner Branch AG-1) has equal partner access
-    const partnerAExists = accounts.some(a => a.username.toLowerCase() === 'partner1' || a.username.toLowerCase() === 'partner_a');
-    if (!partnerAExists) {
-      accounts.push({
-        id: 'usr_partner1',
-        username: 'partner1',
-        fullName: 'Dr. Asim Farooq (Partner A)',
-        password: 'admin',
-        role: 'admin',
-        portalType: 'partner',
-        counterNo: 'Counter 1 (Main Cashier)',
-        partnerType: 'Partner',
-        agencyId: 'ag1',
-        agencyName: 'Quetta Regional Distribution Hub AG-1',
-        employeeRole: 'Branch Partner / Director'
-      });
-    }
+    // Remove insecure hardcoded 'partner1'/'admin' fallback unless explicitly registered in Store Employees/Agencies
 
     // Ensure dedicated Central Super Admin account has exclusive HQ rights
     const adminExists = accounts.some(a => a.username.toLowerCase() === 'admin');

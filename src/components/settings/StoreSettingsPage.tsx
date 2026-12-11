@@ -299,8 +299,8 @@ export const StoreSettingsPage: React.FC = () => {
     grossTotalQty: 5,
     grossTotalDisc: 0,
     grossTotalAmount: 109.00,
-    fbrFee: thermalConfig.enableFbrIntegration ? (thermalConfig.fbrServicesFee || 1) : 0,
-    netTotal: 109.00 + (thermalConfig.enableFbrIntegration ? (thermalConfig.fbrServicesFee || 1) : 0)
+    fbrFee: thermalConfig.enableFbrIntegration ? (thermalConfig.fbrServicesFee ?? 0) : 0,
+    netTotal: 109.00 + (thermalConfig.enableFbrIntegration ? (thermalConfig.fbrServicesFee ?? 0) : 0)
   };
 
   // QR Code payload for FBR TaxAsaan verification
@@ -3638,8 +3638,19 @@ export const StoreSettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const bName = settings.brandName || 'PHARMIGO';
-                  setSettings({ ...settings, businessName: bName });
+                  const bName = settings.brandName || settings.businessName || 'PHARMIGO';
+                  setSettings({
+                    ...settings,
+                    businessName: bName,
+                    thermalSlip: {
+                      ...(settings.thermalSlip || DEFAULT_THERMAL_SLIP_CONFIG),
+                      pharmacyName: bName,
+                    },
+                    a4Memo: {
+                      ...(settings.a4Memo || DEFAULT_A4_MEMO_CONFIG),
+                      watermarkText: bName,
+                    }
+                  });
                 }}
                 className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] border border-emerald-500/30 transition-colors cursor-pointer"
               >

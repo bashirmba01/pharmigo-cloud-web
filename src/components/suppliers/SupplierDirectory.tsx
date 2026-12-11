@@ -31,6 +31,15 @@ export const SupplierDirectory: React.FC = () => {
     };
   }, []);
 
+  const [supplierPayments, setSupplierPayments] = useState<Array<{ id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('pharmigo_supplier_payments_log');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const handlePaySupplierSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payingSupplier) return;
@@ -38,14 +47,17 @@ export const SupplierDirectory: React.FC = () => {
     if (amt <= 0) return;
     const updatedPayable = Math.max(0, Math.round((payingSupplier.currentPayable - amt) * 100) / 100);
     db.updateSupplier({ ...payingSupplier, currentPayable: updatedPayable });
-    db.addExpense({
-      id: `exp_supp_${Date.now()}`,
-      category: 'Supplier Payment',
-      amount: Math.round(amt),
-      spentOn: new Date().toISOString(),
-      note: `Paid distributor ${payingSupplier.name}${payNote.trim() ? `: ${payNote.trim()}` : ''}`,
-      recordedBy: 'Accounts / Admin'
-    });
+    const entry = {
+      id: `spay_${Date.now()}`,
+      supplierId: payingSupplier.id,
+      supplierName: payingSupplier.name,
+      amount: Math.round(amt * 100) / 100,
+      date: new Date().toISOString().split('T')[0],
+      note: payNote.trim() || 'Distributor Balance Payment',
+    };
+    const nextLog = [entry, ...supplierPayments];
+    setSupplierPayments(nextLog);
+    try { localStorage.setItem('pharmigo_supplier_payments_log', JSON.stringify(nextLog)); } catch {}
     sound.playSuccessChime();
     setPayingSupplier(null);
     setPayAmount('');

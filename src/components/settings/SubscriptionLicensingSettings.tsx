@@ -245,7 +245,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">Monthly Plan Fee</span>
               <p className="text-base font-black text-emerald-500 font-mono mt-0.5">
-                PKR {subData.monthlyFeePkr.toLocaleString()} / mo
+                $5 / mo (PKR {subData.monthlyFeePkr.toLocaleString()})
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
@@ -257,7 +257,9 @@ export const SubscriptionLicensingSettings: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">Last Payment Verified</span>
               <p className="text-xs font-black text-slate-900 dark:text-white font-mono mt-1">
-                {subData.lastPaymentDate || 'Initial Setup'}
+                {health.isTrial && !subData.lastPaymentDate
+                  ? 'Free Trial Active (No payment yet)'
+                  : (subData.lastPaymentDate || 'Free Trial / Pending')}
               </p>
             </div>
           </div>

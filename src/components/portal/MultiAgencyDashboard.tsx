@@ -71,7 +71,7 @@ export const MultiAgencyDashboard: React.FC = () => {
   const [equityPercent, setEquityPercent] = useState<string>('25');
   const [marginPercent, setMarginPercent] = useState<string>('16');
   const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('admin');
+  const [password, setPassword] = useState('');
   const [countersInput, setCountersInput] = useState('Counter 1, Counter 2');
   const [agencyColor, setAgencyColor] = useState<string>('emerald');
   const [notes, setNotes] = useState('');
