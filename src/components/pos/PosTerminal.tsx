@@ -713,11 +713,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
-    // Block Credit / Udhar on anonymous Walk-In Customer
+    // Block Credit / Udhar on anonymous Walk-In Customer & enforce customer creditLimit
     if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
       sound.playErrorAlert();
       setPosError('Credit (Udhar / Khata) is only allowed for registered customers. Please select or add a customer first.');
       return;
+    }
+    if (paymentMode === 'credit' && customer?.creditLimit && customer.creditLimit > 0) {
+      const projectedDue = (customer.currentDue || 0) + totalAmount;
+      if (projectedDue > customer.creditLimit) {
+        sound.playErrorAlert();
+        setPosError(`Credit Limit Exceeded: Current Due (${customer.currentDue || 0}) + Bill (${totalAmount.toFixed(2)}) exceeds limit (${customer.creditLimit}). Collect partial payment or raise limit.`);
+        return;
+      }
     }
 
     const tokenNo = '#T-' + Math.floor(100 + Math.random() * 900);
@@ -817,11 +825,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
-    // Block Credit / Udhar on anonymous Walk-In Customer
+    // Block Credit / Udhar on anonymous Walk-In Customer & enforce customer creditLimit
     if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
       sound.playErrorAlert();
       setPosError('Credit (Udhar / Khata) is only allowed for registered customers. Please select or add a customer first.');
       return;
+    }
+    if (paymentMode === 'credit' && customer?.creditLimit && customer.creditLimit > 0) {
+      const projectedDue = (customer.currentDue || 0) + totalAmount;
+      if (projectedDue > customer.creditLimit) {
+        sound.playErrorAlert();
+        setPosError(`Credit Limit Exceeded: Current Due (${customer.currentDue || 0}) + Bill (${totalAmount.toFixed(2)}) exceeds limit (${customer.creditLimit}). Collect partial payment or raise limit.`);
+        return;
+      }
     }
 
     const parsedPaid = parseFloat(paidAmountInput);

@@ -55,7 +55,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   // Gross Total Calculations
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
   const grossQtyTotal = invoice.items.reduce((sum, it) => sum + (it.quantity || 0), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * it.discountPercent / 100) : 0), 0);
+  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * (it.quantity || 1) * it.discountPercent / 100) : 0), 0);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
@@ -123,15 +123,15 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 <span>Date: {formattedDate}</span>
                 {(cfg.ntn || settings.ntn) && <span>NTN: {cfg.ntn || settings.ntn}</span>}
               </div>
-              {cfg.strn && (
+              {(cfg.strn || settings.strn) && (
                 <div className="flex justify-between">
-                  <span>STRN: {cfg.strn}</span>
-                  <span>Rep: Cash Sales</span>
+                  <span>STRN: {cfg.strn || settings.strn}</span>
+                  <span>Rep: {invoice.paymentMode === 'credit' ? 'Khata Credit' : 'Cash Sales'}</span>
                 </div>
               )}
-              {!cfg.strn && (
+              {!(cfg.strn || settings.strn) && (
                 <div className="flex justify-between">
-                  <span>Rep: Cash Sales</span>
+                  <span>Rep: {invoice.paymentMode === 'credit' ? 'Khata Credit' : 'Cash Sales'}</span>
                   <span>{(invoice.cashierName || invoice.salesmanName || 'Cashier').split(' ')[0]}</span>
                 </div>
               )}
@@ -213,6 +213,18 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 <span>Total Value Including Sales Tax:</span>
                 <span className="font-mono text-sm">{netTotalWithTax.toFixed(2)}</span>
               </div>
+              {invoice.paymentMode === 'credit' && (
+                <div className="flex justify-between text-[10px] font-black text-amber-900 pt-0.5">
+                  <span>Payment Mode:</span>
+                  <span>Paid (Khata / Credit)</span>
+                </div>
+              )}
+              {((invoice.balanceDue ?? 0) > 0 || invoice.paymentMode === 'credit') && (
+                <div className="flex justify-between text-[10px] font-black text-rose-800 pt-0.5">
+                  <span>Khata Balance Due:</span>
+                  <span className="font-mono">{(invoice.balanceDue ?? netTotalWithTax).toFixed(2)}</span>
+                </div>
+              )}
               {cfg.showPaidAndChange !== false && invoice.paidAmount > 0 && (
                 <div className="flex justify-between text-[9.5px] text-slate-700 pt-0.5">
                   <span>Paid Amount:</span>

@@ -1843,8 +1843,9 @@ class PharmacyDbService {
     const sales = this.getSales();
 
     return employees.map(emp => {
-      // Find sales handled by this employee
+      // Find settled sales handled by this employee (exclude unpaid pending tokens)
       const empSales = sales.filter(s => {
+        if (s.status === 'pending_payment') return false;
         if (s.cashierId && s.cashierId === emp.id) return true;
         const sName = (s.cashierName || '').toLowerCase();
         if (emp.username && sName.includes(emp.username.toLowerCase())) return true;
@@ -2013,8 +2014,8 @@ class PharmacyDbService {
         merged.brandName = tenantName;
         merged.businessSubtitle = 'Pharmigo Cloud ERP';
       }
-      if (!merged.businessNameUr || merged.businessNameUr === INITIAL_SETTINGS.businessNameUr) {
-        merged.businessNameUr = merged.businessName || tenantName;
+      if (!saved || !merged.businessNameUr || merged.businessNameUr === INITIAL_SETTINGS.businessNameUr) {
+        merged.businessNameUr = '';
       }
       if (!isPrimary) {
         if (!merged.phone || merged.phone === INITIAL_SETTINGS.phone) merged.phone = demoPhone || '';
@@ -3099,7 +3100,7 @@ class PharmacyDbService {
   // --- BRANCH REAL-TIME DAILY STATS & VAULT ---
   getBranchDailyStats(agencyId: string) {
     const todayStr = new Date().toISOString().split('T')[0];
-    const branchSales = this.getSales(agencyId);
+    const branchSales = this.getSales(agencyId).filter(s => s.status !== 'pending_payment');
     const todaySalesList = branchSales.filter(s => s.soldAt && s.soldAt.startsWith(todayStr));
     const todaySalesTotal = todaySalesList.reduce((sum, s) => sum + s.totalAmount, 0);
 

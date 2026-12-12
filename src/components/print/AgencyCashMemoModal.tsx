@@ -92,12 +92,15 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
 
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
   const grossQtyTotal = invoice.items.reduce((sum, it) => sum + (it.quantity || 0), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * it.discountPercent / 100) : 0), 0);
+  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * (it.quantity || 1) * it.discountPercent / 100) : 0), 0);
   const hasBonusItems = invoice.items.some(it => (it.bonusQty || 0) > 0);
   const totalBonusQty = invoice.items.reduce((sum, it) => sum + (it.bonusQty || 0), 0);
 
-  // Safe calculated values
-  const subTotal = invoice.subtotal || invoice.totalAmount + (invoice.discountAmount || 0);
+  // Safe calculated values (reconciled with item lines sum)
+  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + (it.lineTotal || ((it.unitPrice || 0) * (it.quantity || 1))), 0);
+  const subTotal = (invoice.items.length > 0 && calculatedLinesSubTotal > 0)
+    ? (invoice.subtotal || calculatedLinesSubTotal)
+    : (invoice.subtotal || invoice.totalAmount + (invoice.discountAmount || 0));
   const discountTotal = invoice.discountAmount || 0;
   const netTotal = invoice.totalAmount;
   const paid = invoice.paidAmount !== undefined ? invoice.paidAmount : netTotal;
@@ -135,7 +138,9 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Official wholesale distribution cashmemo with PHARMIGO watermark & Drug Act warranty
+                {invoice.orderType === 'retail'
+                  ? 'Retail Pharmacy Cash Memo & Drug Act Warranty'
+                  : 'Official Wholesale Distribution Cash Memo & Drug Act Warranty'}
               </p>
             </div>
           </div>
@@ -325,19 +330,19 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <div className="space-y-1">
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Doctor Name</span>
-                      <span className="text-slate-900 font-medium">: {invoice.doctorName || 'Ashraf khan'}</span>
+                      <span className="text-slate-900 font-medium">: {invoice.doctorName || '—'}</span>
                     </div>
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Salesman</span>
-                      <span className="text-slate-900 font-medium">: {invoice.salesmanName || invoice.cashierName || 'Tariq Javed (Booker)'}</span>
+                      <span className="text-slate-900 font-medium">: {invoice.salesmanName || invoice.cashierName || 'Cashier'}</span>
                     </div>
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Counter</span>
-                      <span className="text-slate-900 font-mono">: {invoice.counterNo || 'Agency Booker'}</span>
+                      <span className="text-slate-900 font-mono">: {invoice.counterNo || 'Counter 1'}</span>
                     </div>
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Payment</span>
-                      <span className="text-slate-900 uppercase font-mono">: {invoice.paymentMode}</span>
+                      <span className="text-slate-900 uppercase font-mono">: {invoice.status === 'pending_payment' ? 'PENDING TOKEN (UNPAID)' : invoice.paymentMode === 'credit' ? 'Paid (Khata / Credit)' : invoice.paymentMode}</span>
                     </div>
                   </div>
                 </div>
@@ -541,19 +546,27 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <span>Receipt No: {invoice.invoiceNo}</span>
                   <span>Time: {formattedTime}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Date: {formattedDate}</span>
-                  <span>NTN: {cfg.ntn || settings.ntn || '5298899'}</span>
-                </div>
-                {cfg.strn && (
+                {(cfg.ntn || settings.ntn) && (
                   <div className="flex justify-between">
-                    <span>STRN: {cfg.strn}</span>
-                    <span>Rep: Cash Sales</span>
+                    <span>Date: {formattedDate}</span>
+                    <span>NTN: {cfg.ntn || settings.ntn}</span>
                   </div>
                 )}
-                {!cfg.strn && (
+                {!(cfg.ntn || settings.ntn) && (
                   <div className="flex justify-between">
-                    <span>Rep: Cash Sales</span>
+                    <span>Date: {formattedDate}</span>
+                    <span>{(invoice.cashierName || invoice.salesmanName || 'Cashier').split(' ')[0]}</span>
+                  </div>
+                )}
+                {(cfg.strn || settings.strn) && (
+                  <div className="flex justify-between">
+                    <span>STRN: {cfg.strn || settings.strn}</span>
+                    <span>Rep: {invoice.paymentMode === 'credit' ? 'Khata Credit' : 'Cash Sales'}</span>
+                  </div>
+                )}
+                {!(cfg.strn || settings.strn) && (
+                  <div className="flex justify-between">
+                    <span>Rep: {invoice.paymentMode === 'credit' ? 'Khata Credit' : 'Cash Sales'}</span>
                     <span>{(invoice.cashierName || invoice.salesmanName || 'Cashier').split(' ')[0]}</span>
                   </div>
                 )}
@@ -643,6 +656,18 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <span>Total Value Including Sales Tax:</span>
                   <span className="font-mono text-sm">{netTotalWithTax.toFixed(2)}</span>
                 </div>
+                {invoice.paymentMode === 'credit' && (
+                  <div className="flex justify-between text-[10px] font-black text-amber-900 pt-0.5">
+                    <span>Payment Mode:</span>
+                    <span>{invoice.status === 'pending_payment' ? 'Pending Token' : 'Paid (Khata / Credit)'}</span>
+                  </div>
+                )}
+                {(balanceDue > 0 || invoice.paymentMode === 'credit') && invoice.status !== 'pending_payment' && (
+                  <div className="flex justify-between text-[10px] font-black text-rose-800 pt-0.5">
+                    <span>Khata Balance Due:</span>
+                    <span className="font-mono">{balanceDue.toFixed(2)}</span>
+                  </div>
+                )}
                 {cfg.showPaidAndChange !== false && invoice.paidAmount > 0 && (
                   <div className="flex justify-between text-[9.5px] text-slate-700 pt-0.5">
                     <span>Paid Amount:</span>

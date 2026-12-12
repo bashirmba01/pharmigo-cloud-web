@@ -346,7 +346,24 @@ export const StoreSettingsPage: React.FC = () => {
 
   const handleSave = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    db.saveSettings(settings, selectedBranch);
+    const syncedSettings: StoreSettings = {
+      ...settings,
+      thermalSlip: {
+        ...(settings.thermalSlip || DEFAULT_THERMAL_SLIP_CONFIG),
+        pharmacyName: settings.businessName || settings.thermalSlip?.pharmacyName || '',
+        address: settings.address ?? settings.thermalSlip?.address ?? '',
+        phone: settings.phone ?? settings.thermalSlip?.phone ?? '',
+        ntn: settings.ntn ?? settings.thermalSlip?.ntn ?? '',
+        strn: settings.strn ?? settings.thermalSlip?.strn ?? '',
+        drugLicenseNo: settings.drugLicenseNo ?? settings.thermalSlip?.drugLicenseNo ?? '',
+      },
+      a4Memo: {
+        ...(settings.a4Memo || DEFAULT_A4_MEMO_CONFIG),
+        drugLicenseNo: settings.drugLicenseNo ?? settings.a4Memo?.drugLicenseNo ?? '',
+      },
+    };
+    setSettings(syncedSettings);
+    db.saveSettings(syncedSettings, selectedBranch);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3500);
   };
@@ -2478,15 +2495,15 @@ export const StoreSettingsPage: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span>Date: {previewSampleInvoice.date}</span>
-                      <span>NTN: {thermalConfig.ntn || '5298899'}</span>
+                      {(thermalConfig.ntn || settings.ntn) && <span>NTN: {thermalConfig.ntn || settings.ntn}</span>}
                     </div>
-                    {thermalConfig.strn && (
+                    {(thermalConfig.strn || settings.strn) && (
                       <div className="flex justify-between">
-                        <span>STRN: {thermalConfig.strn}</span>
+                        <span>STRN: {thermalConfig.strn || settings.strn}</span>
                         <span>Rep: Cash Sales</span>
                       </div>
                     )}
-                    {!thermalConfig.strn && (
+                    {!(thermalConfig.strn || settings.strn) && (
                       <div className="flex justify-between">
                         <span>Rep: Cash Sales</span>
                         <span>{previewSampleInvoice.cashierName.split(' ')[0]}</span>
@@ -2532,11 +2549,9 @@ export const StoreSettingsPage: React.FC = () => {
                   {/* Gross Total Summary Line */}
                   {thermalConfig.showGrossTotalRow && (
                     <div className="py-1 border-b border-dashed border-slate-400 text-[9.5px] font-bold flex justify-between">
-                      <span>Gross Total:</span>
+                      <span>Subtotal ({previewSampleInvoice.grossTotalQty} Items):</span>
                       <div className="flex gap-4 font-mono">
-                        <span>{previewSampleInvoice.grossTotalRate}</span>
-                        <span>{previewSampleInvoice.grossTotalQty}</span>
-                        <span>{previewSampleInvoice.grossTotalDisc}</span>
+                        {Number(previewSampleInvoice.grossTotalDisc) > 0 && <span>Disc: {previewSampleInvoice.grossTotalDisc}</span>}
                         <span className="font-black">{previewSampleInvoice.grossTotalAmount}</span>
                       </div>
                     </div>

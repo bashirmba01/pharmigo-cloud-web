@@ -86,11 +86,13 @@ export const PayrollSlips: React.FC = () => {
       </div>
 
       {/* Payroll Slips Cards */}
-      {slips.length === 0 ? (
+      {(() => {
+        const visibleSlips = slips.filter(s => !selectedMonth || s.month === selectedMonth);
+        return visibleSlips.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 space-y-3">
           <Wallet className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">
-            No Payroll Slips Found / کوئی پے رول سلپ موجود نہیں ہے
+            No Payroll Slips Found for {selectedMonth} / کوئی پے رول سلپ موجود نہیں ہے
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             Jab staff salaries disburse ki jayengi to unki verified salary vouchers aur payment slips yahan automatically show hongi.
@@ -98,7 +100,7 @@ export const PayrollSlips: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {slips.map(slip => (
+          {visibleSlips.map(slip => (
             <div
               key={slip.id}
               className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 transition-all space-y-4 flex flex-col justify-between shadow-sm"
@@ -168,7 +170,8 @@ export const PayrollSlips: React.FC = () => {
             </div>
           ))}
         </div>
-      )}
+      );
+      })()}
 
       {/* --- SALARY & PAYMENT VOUCHER PRINT MODAL --- */}
       {activePrintSlip && (

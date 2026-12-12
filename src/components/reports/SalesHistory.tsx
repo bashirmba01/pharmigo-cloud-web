@@ -914,8 +914,8 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                         </td>
 
                         {/* Discounts */}
-                        <td className="py-3.5 px-3 text-end font-mono text-rose-600 dark:text-rose-400">
-                          {day.discounts > 0 ? `-${formatMoney(day.discounts, settings.currencySymbol)}` : '—'}
+                        <td className="py-3.5 px-3 text-end font-mono text-amber-600 dark:text-amber-400">
+                          {day.discounts > 0 ? `Less: ${formatMoney(day.discounts, settings.currencySymbol)}` : '—'}
                         </td>
 
                         {/* Cash in Till */}

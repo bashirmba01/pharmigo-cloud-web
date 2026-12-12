@@ -1200,7 +1200,7 @@ export const StaffManagement: React.FC = () => {
                                 type="button"
                                 onClick={() => {
                                   setSalaryModal({ open: true, emp });
-                                  setSalaryMonth('September 2026');
+                                  setSalaryMonth(new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }));
                                   setSalaryBonus('0');
                                   setSalaryDeduction('0');
                                   setSalaryNotes('');
@@ -1290,7 +1290,8 @@ export const StaffManagement: React.FC = () => {
                   ? employees 
                   : employees.filter(e => e.agencyId === selectedAgencyFilter || (!e.agencyId && selectedAgencyFilter === 'ag1'))
                 ).map(emp => {
-                  const payment = allSalaryPayments.find(p => p.employeeId === emp.id && p.month.includes('2026'));
+                  const curMonthLabel = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+                  const payment = allSalaryPayments.find(p => p.employeeId === emp.id && p.month === curMonthLabel);
                   const isPaid = !!payment;
 
                   return (
@@ -1846,15 +1847,16 @@ export const StaffManagement: React.FC = () => {
                   </div>
 
                   {/* Month Picker */}
-                  <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700">
-                    <CalendarDays className="w-4 h-4 text-emerald-500" />
+                  <label className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <CalendarDays className="w-4 h-4 text-emerald-500 shrink-0" />
                     <input
                       type="month"
                       value={attendanceMonth}
                       onChange={e => setAttendanceMonth(e.target.value)}
+                      onClick={(e) => { try { (e.currentTarget as any).showPicker?.(); } catch {} }}
                       className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer font-mono"
                     />
-                  </div>
+                  </label>
 
                   {/* Print Attendance Register Button */}
                   <button
@@ -3622,7 +3624,7 @@ export const StaffManagement: React.FC = () => {
                                         type="button"
                                         onClick={() => {
                                           setSalaryModal({ open: true, emp });
-                                          setSalaryMonth('September 2026');
+                                          setSalaryMonth(new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }));
                                           setSalaryBonus('0');
                                           setSalaryDeduction('0');
                                           setSalaryNotes('');

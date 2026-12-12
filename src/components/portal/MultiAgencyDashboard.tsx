@@ -228,12 +228,17 @@ export const MultiAgencyDashboard: React.FC = () => {
       const stockValuation = allBatches.reduce((sum, b) => sum + (b.stockQty * (b.tp || b.salePrice * 0.85)), 0);
       const totalStockPacks = allBatches.reduce((sum, b) => sum + b.stockQty, 0);
 
-      // Cash drawers & vaults
+      // Cash drawers & vaults (combined counter till drawers + booker collections + branch manager vaults)
       const totalSettledToBranch = branchBookerMatrix.reduce((sum, b) => sum + b.totalSettledToBranch, 0);
       const totalRemittedToHQ = branchBookerMatrix.reduce((sum, b) => sum + b.partnerRemittedToHQ, 0);
       const totalCashInBookerHands = branchBookerMatrix.reduce((sum, b) => sum + b.totalCashInBookerHands, 0);
+      const allCounterNetTillCash = allCounters.reduce((sum, c) => {
+        const cStats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
+        const opening = c.openingCash || 5000;
+        return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
+      }, 0);
       const totalVaultCash = Math.max(0, totalSettledToBranch - totalRemittedToHQ);
-      const totalPendingDrawerCash = totalCashInBookerHands;
+      const totalPendingDrawerCash = totalCashInBookerHands + allCounterNetTillCash;
 
       return {
         scopeType: 'all' as const,
@@ -278,9 +283,16 @@ export const MultiAgencyDashboard: React.FC = () => {
       const avgMargin = totalSales > 0 ? Math.round((netProfit / totalSales) * 100) : 16;
       const roiPercent = agFin ? agFin.roiPercent : (capitalInvested > 0 ? Number(((partnerProfitShare / capitalInvested) * 100).toFixed(1)) : 0);
 
+      const branchCountersNetTill = allCounters
+        .filter(c => (c.agencyId || 'ag1') === selectedAgencyId)
+        .reduce((sum, c) => {
+          const cStats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
+          const opening = c.openingCash || 5000;
+          return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
+        }, 0);
       const totalRemittedToHQ = agMatrix ? agMatrix.partnerRemittedToHQ : (branchStats.totalRemittedToHQ || 0);
       const totalVaultCash = branchStats.managerVaultCash || 0;
-      const totalPendingDrawerCash = agMatrix ? agMatrix.totalCashInBookerHands : 0;
+      const totalPendingDrawerCash = (agMatrix ? agMatrix.totalCashInBookerHands : 0) + branchCountersNetTill;
 
       return {
         scopeType: 'branch' as const,
@@ -1189,12 +1201,12 @@ export const MultiAgencyDashboard: React.FC = () => {
                 </p>
               </div>
               <div className="px-3.5 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-mono font-bold text-xs">
-                {allCounters.length} Counters Registered
+                {(selectedAgencyId === 'all' ? allCounters : allCounters.filter(c => (c.agencyId || 'ag1') === selectedAgencyId)).length} Counters Registered
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {allCounters.map(c => {
+              {(selectedAgencyId === 'all' ? allCounters : allCounters.filter(c => (c.agencyId || 'ag1') === selectedAgencyId)).map(c => {
                 const cashier = allEmployees.find(e => e.id === c.assignedStaffId || (e.counterNo && e.counterNo.includes(c.name)));
                 const stats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
                 const opening = c.openingCash || 5000;
@@ -1245,7 +1257,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                       <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-800 font-mono text-[11px]">
                         <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                           <div className="text-[9px] text-slate-500 uppercase">Sales / Orders</div>
-                          <div className="font-bold text-slate-900 dark:text-white">{stats.salesCount} ({stats.completedSalesCount} paid)</div>
+                          <div className="font-bold text-slate-900 dark:text-white">{stats.completedSalesCount} Paid{stats.pendingSalesCount > 0 ? ` (${stats.pendingSalesCount} Pending)` : ''}</div>
                         </div>
                         <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                           <div className="text-[9px] text-slate-500 uppercase">Volume ({settings.currencySymbol || 'PKR'})</div>

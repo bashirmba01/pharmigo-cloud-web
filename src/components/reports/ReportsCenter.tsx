@@ -234,13 +234,13 @@ export const ReportsCenter: React.FC = () => {
   const totalExpenses = Math.round(operatingExpenses.reduce((s, e) => s + e.amount, 0) * 100) / 100;
   const netProfit = Math.round((grossProfit - totalExpenses) * 100) / 100;
 
-  // Tab 6: Expenses Filters
+  // Tab 6: Expenses Filters (exclude non-operating supplier/distributor/handover settlements from All Operating Expenses)
   const [expenseCatFilter, setExpenseCatFilter] = useState<string>('all');
   const filteredExpenses = useMemo(() => {
-    if (expenseCatFilter === 'all') return expenses;
+    if (expenseCatFilter === 'all') return operatingExpenses;
     const f = expenseCatFilter.toLowerCase();
     return expenses.filter(e => e.category === expenseCatFilter || e.category.toLowerCase().includes(f));
-  }, [expenses, expenseCatFilter]);
+  }, [operatingExpenses, expenses, expenseCatFilter]);
   const expenseTotalAmt = filteredExpenses.reduce((s, e) => s + e.amount, 0);
 
   // Tab 7: Khata / Customers Filters
@@ -598,17 +598,6 @@ export const ReportsCenter: React.FC = () => {
             </div>
           )}
 
-          {/* Export Active Tab Button */}
-          <button
-            type="button"
-            onClick={exportActiveReport}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs no-print transition-all cursor-pointer shadow-xs"
-            title="Download active report in Excel/CSV format"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Export CSV (ایکسل ڈاؤنلوڈ)</span>
-          </button>
-
           {/* Print Button */}
           <button
             type="button"
@@ -796,8 +785,8 @@ export const ReportsCenter: React.FC = () => {
                       <td className="py-3 text-center font-mono font-bold">
                         {sale.items.reduce((sum, i) => sum + i.quantity, 0)}
                       </td>
-                      <td className="py-3 text-end font-mono text-rose-500">
-                        {sale.discountAmount > 0 ? `-${formatMoney(sale.discountAmount, settings.currencySymbol)}` : '—'}
+                      <td className="py-3 text-end font-mono text-amber-600 dark:text-amber-400">
+                        {sale.discountAmount > 0 ? `Less: ${formatMoney(sale.discountAmount, settings.currencySymbol)}` : '—'}
                       </td>
                       <td className="py-3 text-end font-mono font-black text-slate-900 dark:text-white">
                         {formatMoney(sale.totalAmount, settings.currencySymbol)}
