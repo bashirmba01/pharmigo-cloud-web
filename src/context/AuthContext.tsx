@@ -317,7 +317,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const customAdminPwd = localStorage.getItem('pharmigo_admin_custom_pwd');
     const requiredPassword = (candidate.portalType === 'admin' && customAdminPwd) ? customAdminPwd : (candidate.password || 'pharmigo123');
     const isPasswordCorrect = cleanPass === requiredPassword ||
-      (!customAdminPwd && candidate.portalType === 'admin' && (cleanPass === 'admin' || cleanPass === (candidate.password || 'admin')));
+      (!customAdminPwd && candidate.portalType === 'admin' && (cleanPass === 'admin123' || cleanPass === 'pharmigo123' || cleanPass === 'admin' || cleanPass === (candidate.password || 'admin123')));
 
     if (!isPasswordCorrect) {
       return { success: false, error: 'Incorrect Password / غلط پاس ورڈ درج کیا گیا ہے' };

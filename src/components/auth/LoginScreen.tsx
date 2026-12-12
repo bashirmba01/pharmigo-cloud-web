@@ -351,8 +351,8 @@ export const LoginScreen: React.FC = () => {
                     </div>
                     <div className="text-[10px] font-mono text-lime-200/90 mt-0.5">
                       {tr(
-                        'Default Admin: admin / pharmigo123 (or your signup password · Change in Settings)',
-                        'ڈیفالٹ ایڈمن: admin / pharmigo123 (یا ٹرائل پاس ورڈ · سیٹنگز سے تبدیل کریں)'
+                        'Default Admin: admin / admin123 (or your signup password · Change in Settings)',
+                        'ڈیفالٹ ایڈمن: admin / admin123 (یا ٹرائل پاس ورڈ · سیٹنگز سے تبدیل کریں)'
                       )}
                     </div>
                   </div>
