@@ -42,7 +42,9 @@ export const LoginScreen: React.FC = () => {
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryInput, setRecoveryInput] = useState('');
   const [recoveryVerified, setRecoveryVerified] = useState(false);
+  const [recoveryToken, setRecoveryToken] = useState<string | undefined>(undefined);
   const [recoveryNewPwd, setRecoveryNewPwd] = useState('');
+  const [showRecoveryPwd, setShowRecoveryPwd] = useState(false);
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
 
@@ -52,60 +54,38 @@ export const LoginScreen: React.FC = () => {
     if (!val) return;
     setRecoveryBusy(true);
     setRecoveryMsg(null);
-    if (/^(MBA-SAAS-|PHARM-|MBA-)/i.test(val)) {
-      const res = await subscriptionService.verifyRecoveryKey(val);
-      setRecoveryBusy(false);
-      setRecoveryVerified(res.verified);
-      setRecoveryMsg({ ok: res.verified, text: res.message });
-      return;
-    }
-    const saas = subscriptionService.getSaasCache();
-    if (saas && saas.licenseKey && !saas.isTrial && !saas.isLocked) {
-      setRecoveryBusy(false);
-      setRecoveryMsg({
-        ok: false,
-        text: tr(
-          'Please enter your Portal Cloud License Key (MBA-SAAS-PHM-...) to reset Admin password.',
-          'ایڈمن پاس ورڈ ری سیٹ کرنے کے لیے اپنا کلاؤڈ لائسنس کی (MBA-SAAS-PHM-...) درج کریں۔'
-        )
-      });
-      return;
-    }
-    const norm = val.replace(/[\s-]/g, '').toLowerCase();
-    const regPhone = (settings.phone || '').replace(/[\s-]/g, '').toLowerCase();
-    const regEmail = (settings.email || '').trim().toLowerCase();
-    const matched = (regPhone.length >= 6 && norm === regPhone) || (regEmail.length >= 5 && val.toLowerCase() === regEmail);
+    const res = await subscriptionService.verifyRecoveryKey(val);
     setRecoveryBusy(false);
-    if (matched) {
-      setRecoveryVerified(true);
-      setRecoveryMsg({
-        ok: true,
-        text: tr(
-          'Registered store contact verified! Set a new Admin password below.',
-          'رجسٹرڈ اسٹور فون یا ای میل تصدیق ہو گئی! اب نیا ایڈمن پاس ورڈ سیٹ کریں۔'
-        )
-      });
-    } else {
-      setRecoveryMsg({
-        ok: false,
-        text: tr(
-          'Invalid Cloud Key or Store Phone/Email. Contact MBA SoftHub support if needed.',
-          'غلط لائسنس کی یا رجسٹرڈ فون/ای میل۔ مدد کے لیے MBA SoftHub سپورٹ سے رابطہ کریں۔'
-        )
-      });
-    }
+    setRecoveryVerified(res.verified);
+    setRecoveryToken(res.recoveryToken);
+    setRecoveryMsg({ ok: res.verified, text: res.message });
   };
 
-  const handleSaveRecoveredPwd = (e: React.FormEvent) => {
+  const handleSaveRecoveredPwd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recoveryVerified) return;
-    const res = resetAdminPassword(recoveryNewPwd);
+    const cleanNew = recoveryNewPwd.trim();
+    if (cleanNew.length < 4) {
+      setRecoveryMsg({ ok: false, text: tr('Password must be at least 4 characters.', 'پاس ورڈ کم از کم 4 حروف کا ہونا ضروری ہے۔') });
+      return;
+    }
+    if (recoveryToken) {
+      setRecoveryBusy(true);
+      const cloudRes = await subscriptionService.updatePasswordWithRecovery(recoveryToken, cleanNew);
+      setRecoveryBusy(false);
+      if (!cloudRes.ok) {
+        setRecoveryMsg({ ok: false, text: cloudRes.message || tr('Recovery token expired. Please verify your key again.', 'ریکوری ٹوکن ختم ہو گیا ہے۔ دوبارہ تصدیق کریں۔') });
+        return;
+      }
+    }
+    const res = resetAdminPassword(cleanNew);
     if (!res.success) {
       setRecoveryMsg({ ok: false, text: res.message || 'Password too short.' });
       return;
     }
     setUsername(res.username);
-    setPassword(recoveryNewPwd.trim());
+    setPassword(cleanNew);
+    setRecoveryToken(undefined);
     setShowRecovery(false);
     setError('');
   };
@@ -189,6 +169,16 @@ export const LoginScreen: React.FC = () => {
           });
           const d = await r.json().catch(() => null);
           if (r.ok && d?.authenticated) {
+            if (d.shopName || d.phone || d.email || d.city) {
+              const cur = db.getSettings();
+              db.saveSettings({
+                ...cur,
+                ...(d.shopName ? { businessName: d.shopName, brandName: d.shopName } : {}),
+                ...(d.phone ? { phone: d.phone } : {}),
+                ...(d.email ? { email: d.email } : {}),
+                ...(d.city ? { address: cur.address && cur.address !== 'Airport Road Quetta' ? cur.address : d.city } : {}),
+              });
+            }
             resetAdminPassword(cleanPass);
             res = login('admin', cleanPass, selectedPortalId);
           }
@@ -575,8 +565,8 @@ export const LoginScreen: React.FC = () => {
 
             <p className={`text-[11px] text-slate-400 leading-relaxed ${fontCls}`}>
               {tr(
-                <>Admin / Owner: Enter your Portal Cloud License Key (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) or registered Store Phone/Email to view your Admin User ID and reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.</>,
-                <>ایڈمن / اونر: اپنا یوزر آئی ڈی دیکھنے اور نیا پاس ورڈ لگانے کے لیے کلاؤڈ لائسنس کی (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) یا رجسٹرڈ اسٹور فون/ای میل درج کریں۔ کیشئر اور اسٹاف اپنے اسٹور ایڈمن سے رابطہ کریں۔</>
+                <>Admin / Owner: Enter your One-Time Recovery Key (<span className="font-mono text-emerald-300">MBA-REC-...</span>) from signup or your Portal Cloud License Key (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) to reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.</>,
+                <>ایڈمن / اونر: نیا پاس ورڈ لگانے کے لیے سائن اپ والا ریکوری کی (<span className="font-mono text-emerald-300">MBA-REC-...</span>) یا کلاؤڈ لائسنس کی (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) درج کریں۔ کیشئر اور اسٹاف اپنے اسٹور ایڈمن سے رابطہ کریں۔</>
               )}
             </p>
 
@@ -587,7 +577,7 @@ export const LoginScreen: React.FC = () => {
                   required
                   value={recoveryInput}
                   onChange={e => setRecoveryInput(e.target.value)}
-                  placeholder={tr('MBA-SAAS-PHM-... or registered Phone / Email', 'MBA-SAAS-PHM-... یا رجسٹرڈ فون / ای میل')}
+                  placeholder={tr('MBA-REC-... or MBA-SAAS-PHM-...', 'MBA-REC-... یا MBA-SAAS-PHM-...')}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
                 />
                 <button
@@ -601,23 +591,33 @@ export const LoginScreen: React.FC = () => {
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
                 <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between">
-                  <span className={`text-slate-300 ${fontCls}`}>{tr('Admin User ID:', 'ایڈمن یوزر آئی ڈی:')}</span>
+                  <span className={`text-slate-300 ${fontCls}`}>{tr('Verified Admin ID:', 'تصدیق شدہ ایڈمن آئی ڈی:')}</span>
                   <strong className="font-mono text-emerald-300 text-sm">admin</strong>
                 </div>
-                <input
-                  type="text"
-                  required
-                  minLength={4}
-                  value={recoveryNewPwd}
-                  onChange={e => setRecoveryNewPwd(e.target.value)}
-                  placeholder={tr('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)')}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
-                />
+                <div className="relative">
+                  <input
+                    type={showRecoveryPwd ? 'text' : 'password'}
+                    required
+                    minLength={4}
+                    value={recoveryNewPwd}
+                    onChange={e => setRecoveryNewPwd(e.target.value)}
+                    placeholder={tr('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)')}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 pe-10 text-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRecoveryPwd(v => !v)}
+                    className="absolute inset-y-0 end-2.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {showRecoveryPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <button
                   type="submit"
-                  className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer ${fontCls}`}
+                  disabled={recoveryBusy}
+                  className={`w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer disabled:opacity-50 ${fontCls}`}
                 >
-                  {tr('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں')}
+                  {recoveryBusy ? tr('Saving...', 'محفوظ ہو رہا ہے...') : tr('Save New Password & Fill Login', 'نیا پاس ورڈ محفوظ کریں')}
                 </button>
               </form>
             )}

@@ -330,9 +330,10 @@ export const ReportsCenter: React.FC = () => {
       `📅 *Date:* {date}\n\n` +
       `Thank you for your valued partnership and patient care!`;
 
+    const cleanDoc = docName.replace(/^Dr\.?\s+/i, '').trim() || docName;
     const message = template
       .replace(/{pharmacyName}/g, settings.businessName || settings.brandName || 'Pharmigo Pharmacy')
-      .replace(/{doctorName}/g, docName)
+      .replace(/{doctorName}/g, cleanDoc)
       .replace(/{count}/g, count.toString())
       .replace(/{total}/g, total.toLocaleString())
       .replace(/{rate}/g, rate.toString())
@@ -789,12 +790,27 @@ export const ReportsCenter: React.FC = () => {
                         {sale.discountAmount > 0 ? `Less: ${formatMoney(sale.discountAmount, settings.currencySymbol)}` : '—'}
                       </td>
                       <td className="py-3 text-end font-mono font-black text-slate-900 dark:text-white">
-                        {formatMoney(sale.totalAmount, settings.currencySymbol)}
+                        {sale.status === 'returned' || (sale.totalAmount || 0) === 0 ? (
+                          <div>
+                            <span className="text-[10px] text-slate-400 line-through block">
+                              Orig: {formatMoney((sale.totalAmount || 0) + (sale.returnedAmount || 0), settings.currencySymbol)}
+                            </span>
+                            <span className="text-rose-500 text-[11px]">
+                              Ret: -{formatMoney(sale.returnedAmount || 0, settings.currencySymbol)}
+                            </span>
+                          </div>
+                        ) : (
+                          formatMoney(sale.totalAmount, settings.currencySymbol)
+                        )}
                       </td>
                       <td className="py-3 text-center">
                         {sale.status === 'pending_payment' ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                             Queue Pending
+                          </span>
+                        ) : sale.status === 'returned' || (sale.totalAmount || 0) === 0 ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                            Returned
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
@@ -857,6 +873,32 @@ export const ReportsCenter: React.FC = () => {
               <Download className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Export CSV</span>
             </button>
+          </div>
+
+          {/* Medicine Stock SKU Summary Totals (#75) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Filtered SKUs Count</span>
+              <div className="text-lg font-black text-slate-900 dark:text-white font-mono mt-1">{productStockStats.length} SKUs</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">In Stock SKUs</span>
+              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">
+                {productStockStats.filter(i => i.totalStock > 0).length} SKUs
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Low Stock Alert</span>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
+                {productStockStats.filter(i => i.totalStock > 0 && i.totalStock <= i.product.minStockAlert).length} SKUs
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Stock Packs</span>
+              <div className="text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono mt-1">
+                {productStockStats.reduce((s, i) => s + i.totalStock, 0).toLocaleString()} packs
+              </div>
+            </div>
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
@@ -970,6 +1012,32 @@ export const ReportsCenter: React.FC = () => {
             </button>
           </div>
 
+          {/* Medicine Stock SKU Summary Totals (#75) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Filtered SKUs Count</span>
+              <div className="text-lg font-black text-slate-900 dark:text-white font-mono mt-1">{productStockStats.length} SKUs</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">In Stock SKUs</span>
+              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">
+                {productStockStats.filter(i => i.totalStock > 0).length} SKUs
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Low Stock Alert</span>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
+                {productStockStats.filter(i => i.totalStock > 0 && i.totalStock <= i.product.minStockAlert).length} SKUs
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Stock Packs</span>
+              <div className="text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono mt-1">
+                {productStockStats.reduce((s, i) => s + i.totalStock, 0).toLocaleString()} packs
+              </div>
+            </div>
+          </div>
+
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-start">
               <thead>
@@ -1029,11 +1097,11 @@ export const ReportsCenter: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="glass-card rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Purchase Cost Value (TP)</span>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Purchase Cost Value (Exact Net TP Basis)</span>
               <div className="text-2xl font-black text-slate-900 dark:text-white font-mono mt-2">
                 {formatMoney(totalCostValue, settings.currencySymbol)}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">Across {totalStockUnits} medicine packs</p>
+              <p className="text-[11px] text-slate-400 mt-1">Across {totalStockUnits} medicine packs (exact 2-decimal cost)</p>
             </div>
             <div className="glass-card rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Resale Value (MRP)</span>

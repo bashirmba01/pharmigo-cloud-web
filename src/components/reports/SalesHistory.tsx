@@ -1014,7 +1014,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                     {isSuperAdmin && (
                       <td className="py-3 px-3">
                         <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-[10px] whitespace-nowrap">
-                          {sale.agencyName || (sale.agencyId && sale.agencyId !== 'central' ? sale.agencyId : (settings.businessName || 'Main Branch'))}
+                          {sale.agencyName && sale.agencyName !== 'Central HQ Administration'
+                            ? sale.agencyName
+                            : (settings.businessName || 'Main Store (HQ)')}
                         </span>
                       </td>
                     )}
@@ -1071,17 +1073,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                     {/* Payment Mode & Return Status */}
                     <td className="py-3 px-3 text-center">
                       <div className="flex flex-col items-center gap-1">
-                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          sale.paymentMode === 'cash'
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                            : sale.paymentMode === 'card'
-                            ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
-                            : sale.paymentMode === 'split'
-                            ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
-                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                        }`}>
-                          {sale.paymentMode}
-                        </span>
+                        {sale.status === 'pending_payment' ? (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                            ⏳ PENDING TOKEN
+                          </span>
+                        ) : (
+                          <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            sale.paymentMode === 'cash'
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                              : sale.paymentMode === 'card'
+                              ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+                              : sale.paymentMode === 'split'
+                              ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
+                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                          }`}>
+                            {sale.paymentMode === 'credit' ? 'KHATA / CREDIT' : sale.paymentMode}
+                          </span>
+                        )}
                         {(sale.status === 'returned' || sale.totalAmount === 0) ? (
                           <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                             Returned (واپس)

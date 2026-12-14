@@ -629,7 +629,7 @@ class PharmacyDbService {
   /** Auto-load the full Pharmigo + Pharmigrow master medicine catalog with 0 stock when empty or un-synced */
   private async ensureMasterCatalogSeeded(): Promise<void> {
     if (typeof window === 'undefined') return;
-    const CATALOG_SYNC_VERSION = '2026_11_25_pharmigrow_master_v1';
+    const CATALOG_SYNC_VERSION = '2026_12_13_clean_catalog_v2';
     const currentProducts = this.getProducts();
     const alreadySynced = localStorage.getItem('pharmigo_catalog_sync_version') === CATALOG_SYNC_VERSION;
     if (currentProducts.length > 0 && alreadySynced) return;
@@ -637,14 +637,67 @@ class PharmacyDbService {
     const masterList = await this.getMasterCatalog();
     if (masterList.length === 0) return;
 
-    const existingIds = new Set(currentProducts.map(p => String(p.id)));
-    const existingNames = new Set(currentProducts.map(p => (p.name || '').trim().toLowerCase()));
+    const batches = this.getBatches();
+    const stockMap = new Map<string, number>();
+    for (const b of batches) {
+      stockMap.set(b.productId, (stockMap.get(b.productId) || 0) + (Number(b.stockQty) || 0));
+    }
+    const masterByName = new Map<string, Product>();
+    for (const mp of masterList) {
+      masterByName.set((mp.name || '').trim().toLowerCase(), mp);
+    }
+
+    // One-time cleanup: drop 0-stock Pharmigo-* duplicates & garbled combinatorial SKUs, and normalize Panadol prices
+    const isGarbled = (n: string) =>
+      /^Pharmigo-/i.test(n) ||
+      /\b(Plus Plus|Forte Forte|Eye Ointment Skin Ointment|Eye Ointment Plus Ointment|Skin Ointment Eye Ointment|Eye Ointment Eye Ointment|Betnesol Betnesol-N)\b/i.test(n) ||
+      /\(Forte\)\s+\(Tablets\)$/i.test(n);
+
+    const cleanedExisting: Product[] = [];
+    const seenCleanNames = new Set<string>();
+    for (const p of currentProducts) {
+      const stock = stockMap.get(p.id) || 0;
+      const rawName = (p.name || '').trim();
+      if (stock <= 0 && isGarbled(rawName)) continue;
+      const key = rawName.toLowerCase();
+      if (stock <= 0 && seenCleanNames.has(key)) continue;
+      seenCleanNames.add(key);
+      const matched = masterByName.get(key);
+      if (matched && /^panadol (500|650|1000)mg \(tablets\)$/i.test(rawName)) {
+        cleanedExisting.push({ ...p, tp: matched.tp, mrp: matched.mrp, salePrice: matched.salePrice });
+      } else {
+        cleanedExisting.push(p);
+      }
+    }
+
+    if (cleanedExisting.length !== currentProducts.length) {
+      this.productsCache = cleanedExisting;
+      this.setItem(STORAGE_KEYS.PRODUCTS, cleanedExisting);
+      idb.set(STORAGE_KEYS.PRODUCTS, cleanedExisting).catch(() => {});
+    }
+
+    const existingIds = new Set(cleanedExisting.map(p => String(p.id)));
+    const existingNames = new Set(cleanedExisting.map(p => (p.name || '').trim().toLowerCase()));
     const missing = masterList.filter(
       p => !existingIds.has(String(p.id)) && !existingNames.has((p.name || '').trim().toLowerCase())
     );
 
     if (missing.length > 0) {
       this.saveProductsBulk(missing, 'skip');
+    }
+
+    // One-time cleanup of stale seed doctor "Ashraf khan" from old sample invoices (#26)
+    const allSales = this.getItem<SaleInvoice[]>(STORAGE_KEYS.SALES, []);
+    let salesChanged = false;
+    const cleanedSales = allSales.map(s => {
+      if (s.doctorName && s.doctorName.trim().toLowerCase() === 'ashraf khan') {
+        salesChanged = true;
+        return { ...s, doctorName: undefined };
+      }
+      return s;
+    });
+    if (salesChanged) {
+      this.setItem(STORAGE_KEYS.SALES, cleanedSales);
     }
 
     try {
@@ -1017,8 +1070,9 @@ class PharmacyDbService {
           id: 'narc_' + Date.now() + Math.random().toString(36).substring(2, 5),
           date: sale.soldAt,
           invoiceNo: sale.invoiceNo,
+          prescriptionNo: (sale as any).prescriptionNo || '',
           doctorName: sale.doctorName || 'Prescribing Doctor',
-          doctorPmdc: (sale as any).doctorPmdc || 'Unverified (Manual)',
+          doctorPmdc: (sale as any).doctorPmdc || 'Pending Manual PMDC',
           patientName: sale.customerName,
           patientCnic: sale.patientCnic || 'N/A',
           patientPhone: sale.customerPhone || 'N/A',
@@ -1667,6 +1721,11 @@ class PharmacyDbService {
     return all.filter(l => l.customerId === customerId).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }
 
+  getAllLedgerEntries(): CustomerLedgerEntry[] {
+    const all = this.getItem<CustomerLedgerEntry[]>(STORAGE_KEYS.LEDGER, []);
+    return [...all].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }
+
   addLedgerEntry(entry: CustomerLedgerEntry): void {
     const all = this.getItem<CustomerLedgerEntry[]>(STORAGE_KEYS.LEDGER, []);
     all.unshift(entry);
@@ -1843,9 +1902,9 @@ class PharmacyDbService {
     const sales = this.getSales();
 
     return employees.map(emp => {
-      // Find settled sales handled by this employee (exclude unpaid pending tokens)
+      // Find settled sales handled by this employee (exclude unpaid pending tokens, cancelled, and returned invoices #59)
       const empSales = sales.filter(s => {
-        if (s.status === 'pending_payment') return false;
+        if (s.status === 'pending_payment' || s.status === 'cancelled' || s.status === 'returned' || (s.totalAmount || 0) <= 0) return false;
         if (s.cashierId && s.cashierId === emp.id) return true;
         const sName = (s.cashierName || '').toLowerCase();
         if (emp.username && sName.includes(emp.username.toLowerCase())) return true;
@@ -1999,31 +2058,35 @@ class PharmacyDbService {
     const merged = { ...INITIAL_SETTINGS, ...saved };
     if (!merged.availableCounters || merged.availableCounters.length === 0) {
       merged.availableCounters = INITIAL_SETTINGS.availableCounters;
+    } else {
+      const seen = new Set<string>();
+      merged.availableCounters = merged.availableCounters.filter(c => {
+        const k = c.trim().toLowerCase();
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
     }
     const activeTenant = getTenantDomain();
     const isPrimary = activeTenant === 'pharmigo.mbasofthub.com' || activeTenant === 'pharma.mbasofthub.com' || activeTenant === 'localhost';
-    const demoShop = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_shop') || '').trim() : '';
-    const demoPhone = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_phone') || '').trim() : '';
-    const demoCity = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_city') || '').trim() : '';
-    const demoEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('mba_pharmigo_email') || '').trim() : '';
 
-    if (!isPrimary || demoShop || (merged.businessName && merged.businessName !== INITIAL_SETTINGS.businessName)) {
-      const tenantName = demoShop || (merged.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : merged.businessName);
+    if (!isPrimary || (merged.businessName && merged.businessName !== INITIAL_SETTINGS.businessName)) {
+      const tenantName = merged.businessName === INITIAL_SETTINGS.businessName ? activeTenant.split('.')[0].toUpperCase() : merged.businessName;
       if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
         merged.businessName = tenantName;
         merged.brandName = tenantName;
         merged.businessSubtitle = 'Pharmigo Cloud ERP';
       }
-      if (!saved || !merged.businessNameUr || merged.businessNameUr === INITIAL_SETTINGS.businessNameUr) {
+      if (!saved || (saved.businessNameUr === INITIAL_SETTINGS.businessNameUr && !saved.businessNameUr)) {
         merged.businessNameUr = '';
       }
       if (!isPrimary) {
-        if (!merged.phone || merged.phone === INITIAL_SETTINGS.phone) merged.phone = demoPhone || '';
-        if (!merged.address || merged.address === INITIAL_SETTINGS.address) merged.address = demoCity || '';
+        if (!merged.phone || merged.phone === INITIAL_SETTINGS.phone) merged.phone = '';
+        if (!merged.address || merged.address === INITIAL_SETTINGS.address) merged.address = '';
         if (!merged.ntn || merged.ntn === INITIAL_SETTINGS.ntn) merged.ntn = '';
         if (!merged.strn || merged.strn === INITIAL_SETTINGS.strn) merged.strn = '';
         if (!merged.drugLicenseNo || merged.drugLicenseNo === INITIAL_SETTINGS.drugLicenseNo) merged.drugLicenseNo = '';
-        if (!merged.email || merged.email === INITIAL_SETTINGS.email) merged.email = demoEmail || '';
+        if (!merged.email || merged.email === INITIAL_SETTINGS.email) merged.email = '';
       }
     }
 
@@ -2041,7 +2104,7 @@ class PharmacyDbService {
       };
     } else {
       merged.thermalSlip = { ...DEFAULT_THERMAL_SLIP_CONFIG, ...merged.thermalSlip };
-      if (!isPrimary || demoShop || merged.businessName !== INITIAL_SETTINGS.businessName) {
+      if (!isPrimary || merged.businessName !== INITIAL_SETTINGS.businessName) {
         if (merged.thermalSlip.pharmacyName === DEFAULT_THERMAL_SLIP_CONFIG.pharmacyName) {
           merged.thermalSlip.pharmacyName = merged.businessName;
         }
@@ -2067,7 +2130,7 @@ class PharmacyDbService {
       };
     } else {
       merged.a4Memo = { ...DEFAULT_A4_MEMO_CONFIG, ...merged.a4Memo };
-      if (!isPrimary || demoShop) {
+      if (!isPrimary) {
         if (merged.a4Memo.subTitle === DEFAULT_A4_MEMO_CONFIG.subTitle) merged.a4Memo.subTitle = merged.businessName;
         if (merged.a4Memo.watermarkText === DEFAULT_A4_MEMO_CONFIG.watermarkText) merged.a4Memo.watermarkText = merged.businessName;
       }
@@ -2108,11 +2171,11 @@ class PharmacyDbService {
     }
     try {
       const activeTenant = getTenantDomain();
-      const demoShop = sessionStorage.getItem('mba_pharmigo_shop');
-      if (demoShop && demoShop.trim() && activeTenant !== 'pharmigo.mbasofthub.com') {
-        if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
-          merged.businessName = demoShop.trim();
-          merged.brandName = demoShop.trim();
+      if (!saved || !saved.businessName || saved.businessName === INITIAL_SETTINGS.businessName) {
+        if (activeTenant !== 'pharmigo.mbasofthub.com' && activeTenant !== 'pharma.mbasofthub.com' && activeTenant !== 'localhost') {
+          const fallbackShop = activeTenant.split('.')[0].replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+          merged.businessName = fallbackShop;
+          merged.brandName = fallbackShop;
           merged.businessSubtitle = 'Pharmigo Cloud ERP';
         }
       }
@@ -2173,6 +2236,32 @@ class PharmacyDbService {
     counters.push(clean);
     settings.availableCounters = counters;
     this.saveSettings(settings);
+    return true;
+  }
+
+  updateCounter(oldName: string, newName: string): boolean {
+    const clean = newName.trim();
+    if (!clean) return false;
+    const settings = this.getSettings();
+    const counters = [...(settings.availableCounters || this.getCounters())];
+    if (oldName.toLowerCase() !== clean.toLowerCase() && counters.some(c => c.toLowerCase() === clean.toLowerCase())) {
+      return false;
+    }
+    const idx = counters.findIndex(c => c === oldName);
+    if (idx === -1) return false;
+    counters[idx] = clean;
+    settings.availableCounters = counters;
+    this.saveSettings(settings);
+    const branchCounters = this.getBranchCounters();
+    let changed = false;
+    const nextBranch = branchCounters.map(bc => {
+      if (bc.name === oldName) {
+        changed = true;
+        return { ...bc, name: clean };
+      }
+      return bc;
+    });
+    if (changed) this.setItem(STORAGE_KEYS.BRANCH_COUNTERS, nextBranch);
     return true;
   }
 
@@ -2324,18 +2413,16 @@ class PharmacyDbService {
       if (id && (id === query1 || id === counterObjId)) return true;
       if (no && (no === query1 || no === query2 || no === counterObjName)) return true;
 
-      // Substring matches
-      if (no && (no.includes(query1) || (query1 && query1.includes(no)))) return true;
-      if (query2 && no && (no.includes(query2) || query2.includes(no))) return true;
-      if (counterObjName && no && (no.includes(counterObjName) || counterObjName.includes(no))) return true;
-
-      // Number digit check: e.g. "Counter 2" vs "cnt_khi_2" or "Counter 2 (Dispenser)"
+      // Exact prefix/digit match without overlapping multi-counter substring leakage
       if (targetDigit) {
         const sDigit = extractCounterNumber(no) || extractCounterNumber(id);
         if (sDigit && sDigit === targetDigit) return true;
         if (targetDigit === '1' && !no && !id) return true;
+        return false;
       }
 
+      if (no && counterObjName && (no === counterObjName || no.includes(counterObjName))) return true;
+      if (no && query1 && query1.length > 3 && no.includes(query1)) return true;
       return false;
     };
 
@@ -2365,11 +2452,18 @@ class PharmacyDbService {
     let cashCollected = 0;
     let digitalCollected = 0;
 
-    matchingSales.forEach(s => {
+    const seenMatchingIds = new Set<string>();
+    const dedupMatchingSales = matchingSales.filter(s => {
+      if (seenMatchingIds.has(s.id)) return false;
+      seenMatchingIds.add(s.id);
+      return true;
+    });
+
+    dedupMatchingSales.forEach(s => {
       if (s.status === 'pending_payment') {
         pendingSalesCount += 1;
         pendingSalesRs += (s.totalAmount || 0);
-      } else if (s.status !== 'cancelled') {
+      } else if (s.status !== 'cancelled' && s.status !== 'returned' && (s.totalAmount || 0) > 0) {
         completedSalesCount += 1;
         totalSalesRs += (s.totalAmount || 0);
         if (s.paymentMode === 'cash') {
@@ -2387,8 +2481,9 @@ class PharmacyDbService {
     let cashierCollectedFromTokens = 0;
     if (isCashierDesk) {
       sales.forEach(s => {
-        // If the sale was dispensed elsewhere, but completed at cashier
-        if (s.status === 'completed' && !isCounterSale(s)) {
+        if (seenMatchingIds.has(s.id)) return;
+        // If the sale was dispensed elsewhere, but completed at cashier (exclude returned/0)
+        if (s.status === 'completed' && (s.totalAmount || 0) > 0 && !isCounterSale(s)) {
           const isCollectedByThisCashier = 
             (s.cashierId && (s.cashierId.toLowerCase() === query1 || s.cashierId.toLowerCase().includes('cashier'))) ||
             (s.cashierName && (s.cashierName.toLowerCase().includes(query1) || s.cashierName.toLowerCase().includes('cashier')));

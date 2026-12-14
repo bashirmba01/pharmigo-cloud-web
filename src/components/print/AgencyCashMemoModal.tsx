@@ -97,16 +97,20 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
   const totalBonusQty = invoice.items.reduce((sum, it) => sum + (it.bonusQty || 0), 0);
 
   // Safe calculated values (reconciled with item lines sum)
-  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + (it.lineTotal || ((it.unitPrice || 0) * (it.quantity || 1))), 0);
-  const subTotal = (invoice.items.length > 0 && calculatedLinesSubTotal > 0)
-    ? (invoice.subtotal || calculatedLinesSubTotal)
+  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + (it.lineTotal ?? ((it.unitPrice || 0) * (it.quantity || 1))), 0);
+  const grossLinesTotal = invoice.items.reduce((sum, it) => sum + ((it.unitPrice || 0) * (it.quantity || 1)), 0);
+  const linesAlreadyDiscounted = invoice.items.length > 0 && grossLinesTotal > calculatedLinesSubTotal + 0.05 && Math.abs(calculatedLinesSubTotal - (invoice.totalAmount || 0)) < 1;
+  const subTotal = invoice.items.length > 0 && calculatedLinesSubTotal > 0
+    ? calculatedLinesSubTotal
     : (invoice.subtotal || invoice.totalAmount + (invoice.discountAmount || 0));
-  const discountTotal = invoice.discountAmount || 0;
+  const discountTotal = linesAlreadyDiscounted
+    ? Math.max(0, Math.round((invoice.totalAmount < calculatedLinesSubTotal ? calculatedLinesSubTotal - invoice.totalAmount : 0) * 100) / 100)
+    : (invoice.discountAmount || 0);
   const netTotal = invoice.totalAmount;
-  const paid = invoice.paidAmount !== undefined ? invoice.paidAmount : netTotal;
+  const paid = invoice.paidAmount !== undefined ? invoice.paidAmount : (invoice.paymentMode === 'credit' ? 0 : netTotal);
   const balanceDue = invoice.balanceDue !== undefined 
     ? invoice.balanceDue 
-    : Math.max(0, netTotal - paid);
+    : (invoice.paymentMode === 'credit' ? Math.max(0, netTotal - paid) : Math.max(0, netTotal - paid));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
@@ -330,7 +334,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <div className="space-y-1">
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Doctor Name</span>
-                      <span className="text-slate-900 font-medium">: {invoice.doctorName || '—'}</span>
+                      <span className="text-slate-900 font-medium">: {invoice.doctorName ? `Dr. ${invoice.doctorName.replace(/^Dr\.?\s+/i, '')}` : '—'}</span>
                     </div>
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Salesman</span>
@@ -342,7 +346,11 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                     </div>
                     <div className="flex">
                       <span className="w-28 font-bold text-slate-900">Payment</span>
-                      <span className="text-slate-900 uppercase font-mono">: {invoice.status === 'pending_payment' ? 'PENDING TOKEN (UNPAID)' : invoice.paymentMode === 'credit' ? 'Paid (Khata / Credit)' : invoice.paymentMode}</span>
+                      <span className="text-slate-900 uppercase font-mono">: {invoice.status === 'pending_payment'
+                        ? 'PENDING TOKEN (UNPAID)'
+                        : invoice.paymentMode === 'credit'
+                        ? (balanceDue <= 0 ? 'CREDIT / KHATA (SETTLED)' : paid > 0 ? 'CREDIT / KHATA (PARTIAL PAID)' : 'CREDIT / KHATA (UNPAID)')
+                        : invoice.paymentMode}</span>
                     </div>
                   </div>
                 </div>
@@ -359,7 +367,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                         {a4Cfg.showBatchNo && <th className="border border-slate-900 py-1.5 px-2 w-20">Batch</th>}
                         {a4Cfg.showExpiryDate && <th className="border border-slate-900 py-1.5 px-2 w-24">Exp</th>}
                         {a4Cfg.showTpRate && <th className="border border-slate-900 py-1.5 px-2 w-20">TP %</th>}
-                        {a4Cfg.showDiscountCol && <th className="border border-slate-900 py-1.5 px-2 w-16">Dis%</th>}
+                        {(a4Cfg.showDiscountCol !== false || invoice.items.some(it => (it.discountPercent || 0) > 0)) && <th className="border border-slate-900 py-1.5 px-2 w-16">Dis%</th>}
                         <th className="border border-slate-900 py-1.5 px-2 w-24 text-end">Net Rate</th>
                         <th className="border border-slate-900 py-1.5 px-2 w-24 text-end">Amount</th>
                       </tr>
@@ -397,7 +405,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                             {a4Cfg.showBatchNo && <td className="border border-slate-900 py-1 px-2 text-center font-mono text-[11px]">{item.batchNo || '---'}</td>}
                             {a4Cfg.showExpiryDate && <td className="border border-slate-900 py-1 px-2 text-center font-mono text-[11px]">{item.expiryDate || '---'}</td>}
                             {a4Cfg.showTpRate && <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold text-purple-800">{tpPercentDisplay}</td>}
-                            {a4Cfg.showDiscountCol && <td className="border border-slate-900 py-1 px-2 text-center font-mono text-emerald-700">{disPercent}</td>}
+                            {(a4Cfg.showDiscountCol !== false || invoice.items.some(it => (it.discountPercent || 0) > 0)) && <td className="border border-slate-900 py-1 px-2 text-center font-mono text-emerald-700">{disPercent}</td>}
                             <td className="border border-slate-900 py-1 px-2 text-end font-mono font-medium">{netRate.toFixed(2)}</td>
                             <td className="border border-slate-900 py-1 px-2 text-end font-mono font-bold text-slate-950">{item.lineTotal.toFixed(2)}</td>
                           </tr>

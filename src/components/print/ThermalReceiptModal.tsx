@@ -86,20 +86,32 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             <div className="text-center space-y-0.5 pb-2">
               <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                 {invoice.orderType === 'retail'
-                  ? (cfg.slipTitle && cfg.slipTitle !== 'Purchase Slip' ? cfg.slipTitle : 'RETAIL CASH MEMO')
-                  : (cfg.slipTitle || 'INVOICE / RECEIPT')}
+                  ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
+                  : 'WHOLESALE / AGENCY CASH MEMO'}
               </div>
               <div className="text-base font-black tracking-tight text-slate-950">
-                {cfg.pharmacyName || settings.businessName}
+                {settings.businessName || cfg.pharmacyName}
               </div>
-              {(cfg.address || settings.address) && (
-                <div className="text-[10px] text-slate-700">
-                  {cfg.address || settings.address}
+              {settings.businessNameUr && !isPureEnglishMode && (
+                <div className="text-sm font-black font-urdu text-slate-900" dir="rtl">
+                  {settings.businessNameUr}
                 </div>
               )}
-              {(cfg.phone || settings.phone) && (
+              {(settings.address || cfg.address) && (
+                <div className="text-[10px] text-slate-700">
+                  {settings.address || cfg.address}
+                </div>
+              )}
+              {(settings.phone || cfg.phone) && (
                 <div className="text-[10px] text-slate-800 font-bold">
-                  Helpline: {cfg.phone || settings.phone}
+                  Helpline: {settings.phone || cfg.phone}
+                </div>
+              )}
+              {(settings.ntn || cfg.ntn || settings.strn || cfg.strn) && (
+                <div className="text-[9px] font-bold text-slate-700 font-mono">
+                  {(settings.ntn || cfg.ntn) ? `NTN: ${settings.ntn || cfg.ntn}` : ''}
+                  {(settings.ntn || cfg.ntn) && (settings.strn || cfg.strn) ? ' • ' : ''}
+                  {(settings.strn || cfg.strn) ? `STRN: ${settings.strn || cfg.strn}` : ''}
                 </div>
               )}
               <div className="text-[10px] font-bold text-slate-900 pt-0.5">
@@ -216,16 +228,28 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               {invoice.paymentMode === 'credit' && (
                 <div className="flex justify-between text-[10px] font-black text-amber-900 pt-0.5">
                   <span>Payment Mode:</span>
-                  <span>Paid (Khata / Credit)</span>
+                  <span>
+                    {(invoice.balanceDue ?? netTotalWithTax) <= 0
+                      ? 'Credit / Khata (Settled)'
+                      : (invoice.paidAmount || 0) > 0
+                      ? 'Credit / Khata (Partial Paid)'
+                      : 'Credit / Khata (Unpaid)'}
+                  </span>
                 </div>
               )}
-              {((invoice.balanceDue ?? 0) > 0 || invoice.paymentMode === 'credit') && (
+              {invoice.paymentMode === 'credit' && (
+                <div className="flex justify-between text-[9.5px] text-slate-700 pt-0.5">
+                  <span>Paid Now:</span>
+                  <span className="font-mono font-bold">{(invoice.paidAmount || 0).toFixed(2)}</span>
+                </div>
+              )}
+              {((invoice.balanceDue ?? 0) > 0 || (invoice.paymentMode === 'credit' && (invoice.balanceDue ?? netTotalWithTax) > 0)) && (
                 <div className="flex justify-between text-[10px] font-black text-rose-800 pt-0.5">
                   <span>Khata Balance Due:</span>
-                  <span className="font-mono">{(invoice.balanceDue ?? netTotalWithTax).toFixed(2)}</span>
+                  <span className="font-mono">{(invoice.balanceDue ?? Math.max(0, netTotalWithTax - (invoice.paidAmount || 0))).toFixed(2)}</span>
                 </div>
               )}
-              {cfg.showPaidAndChange !== false && invoice.paidAmount > 0 && (
+              {invoice.paymentMode !== 'credit' && cfg.showPaidAndChange !== false && invoice.paidAmount > 0 && (
                 <div className="flex justify-between text-[9.5px] text-slate-700 pt-0.5">
                   <span>Paid Amount:</span>
                   <span className="font-mono">{invoice.paidAmount.toFixed(2)}</span>

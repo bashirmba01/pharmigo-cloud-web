@@ -234,7 +234,7 @@ export const MultiAgencyDashboard: React.FC = () => {
       const totalCashInBookerHands = branchBookerMatrix.reduce((sum, b) => sum + b.totalCashInBookerHands, 0);
       const allCounterNetTillCash = allCounters.reduce((sum, c) => {
         const cStats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
-        const opening = c.openingCash || 5000;
+        const opening = Number(c.openingCash ?? 0);
         return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
       }, 0);
       const totalVaultCash = Math.max(0, totalSettledToBranch - totalRemittedToHQ);
@@ -287,7 +287,7 @@ export const MultiAgencyDashboard: React.FC = () => {
         .filter(c => (c.agencyId || 'ag1') === selectedAgencyId)
         .reduce((sum, c) => {
           const cStats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
-          const opening = c.openingCash || 5000;
+          const opening = Number(c.openingCash ?? 0);
           return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
         }, 0);
       const totalRemittedToHQ = agMatrix ? agMatrix.partnerRemittedToHQ : (branchStats.totalRemittedToHQ || 0);
@@ -1209,7 +1209,7 @@ export const MultiAgencyDashboard: React.FC = () => {
               {(selectedAgencyId === 'all' ? allCounters : allCounters.filter(c => (c.agencyId || 'ag1') === selectedAgencyId)).map(c => {
                 const cashier = allEmployees.find(e => e.id === c.assignedStaffId || (e.counterNo && e.counterNo.includes(c.name)));
                 const stats = db.getCounterSalesStats(c.id, c.agencyId, c.name);
-                const opening = c.openingCash || 5000;
+                const opening = Number(c.openingCash ?? 0);
                 const netTill = Math.max(0, opening + stats.cashCollected - (c.totalSubmitted || stats.totalSubmitted));
                 const isDispenser = c.name.toLowerCase().includes('dispenser') || c.name.includes('Counter 2');
                 const isCashier = c.name.toLowerCase().includes('cashier') || c.name.includes('Counter 1');
@@ -2864,7 +2864,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                           ) : (
                             inspectedData.branchCounters.map(cntr => {
                               const stats = db.getCounterSalesStats(cntr.id, inspectedAgency.id, cntr.name);
-                              const opening = cntr.openingCash || 5000;
+                              const opening = Number(cntr.openingCash ?? 0);
                               const netTill = Math.max(0, opening + stats.cashCollected - (cntr.totalSubmitted || stats.totalSubmitted));
                               const isDispenser = cntr.name.toLowerCase().includes('dispenser') || cntr.name.includes('Counter 2');
                               const isCashier = cntr.name.toLowerCase().includes('cashier') || cntr.name.includes('Counter 1');

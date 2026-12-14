@@ -452,6 +452,7 @@ export interface StoreSettings {
   businessNamePs?: string;
   address: string;
   phone: string;
+  whatsapp?: string;
   email: string;
   ntn: string;
   strn: string;
@@ -474,6 +475,9 @@ export interface StoreSettings {
   displayMode?: 'international' | 'bilingual' | 'urdu';
   allowNegativeStock: boolean;
   soundFxEnabled: boolean;
+  enableWholesaleKhata?: boolean;
+  wholesaleZeroDefaultRule?: boolean;
+  printerPaperWidth?: '80mm' | '58mm' | 'a4';
   availableCounters?: string[];
   thermalSlip?: ThermalSlipConfig;
   a4Memo?: A4MemoConfig;
@@ -496,6 +500,7 @@ export interface NarcoticLog {
   id: string;
   date: string;
   invoiceNo: string;
+  prescriptionNo?: string;
   doctorName: string;
   doctorPmdc: string;
   patientName: string;

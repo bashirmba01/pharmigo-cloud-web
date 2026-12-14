@@ -5,25 +5,6 @@ export function getTenantDomain(): string {
   if (typeof window === 'undefined') return 'pharmigo.mbasofthub.com';
   try {
     const params = new URLSearchParams(window.location.search);
-    const paramShop = params.get('shop');
-    if (paramShop && paramShop.trim()) {
-      try { sessionStorage.setItem('mba_pharmigo_shop', paramShop.trim()); } catch {}
-    }
-    for (const [qp, sk] of [
-      ['owner', 'mba_pharmigo_owner'],
-      ['phone', 'mba_pharmigo_phone'],
-      ['email', 'mba_pharmigo_email'],
-      ['city', 'mba_pharmigo_city'],
-      ['exp', 'mba_pharmigo_exp'],
-      ['trial', 'mba_pharmigo_trial'],
-      ['user', 'mba_pharmigo_admin_user'],
-      ['pass', 'mba_pharmigo_admin_pass'],
-    ] as const) {
-      const pv = params.get(qp);
-      if (pv && pv.trim()) {
-        try { sessionStorage.setItem(sk, pv.trim()); } catch {}
-      }
-    }
     const paramTenant = params.get('tenant');
     if (paramTenant && paramTenant.trim()) {
       const clean = paramTenant.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];

@@ -253,12 +253,12 @@ export const PurchaseInvoices: React.FC = () => {
       return;
     }
 
-    const isCentral = destinationAgencyId === 'central';
-    const targetAgency = isCentral ? null : agencies.find(a => a.id === destinationAgencyId);
+    const isCentralOrRetail = destinationAgencyId === 'central' || destinationAgencyId === 'retail_pos';
+    const targetAgency = isCentralOrRetail ? null : agencies.find(a => a.id === destinationAgencyId);
 
     // Create all batches in db
     draftItems.forEach((it, idx) => {
-      const effectivePurchaseRate = it.purchaseRate !== undefined ? Number(it.purchaseRate) : (Number(it.tp) || 0);
+      const effectivePurchaseRate = Math.round((it.purchaseRate !== undefined ? Number(it.purchaseRate) : (Number(it.tp) || 0)) * 100) / 100;
       const newBatch: MedicineBatch = {
         id: `b_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         productId: it.productId,
@@ -266,17 +266,17 @@ export const PurchaseInvoices: React.FC = () => {
         batchNo: it.batchNo.trim().toUpperCase(),
         mfgDate: it.mfgDate || defaultMfgDate,
         expiryDate: it.expiryDate || defaultExpiryDate,
-        tp: Number(it.tp) || 0,
+        tp: Math.round((Number(it.tp) || 0) * 100) / 100,
         tpPercent: it.tpPercent !== undefined ? Number(it.tpPercent) : undefined,
         discountPercent: it.discountPercent !== undefined ? Number(it.discountPercent) : 0,
         purchaseRate: effectivePurchaseRate,
-        mrp: Number(it.mrp) || 0,
-        salePrice: Number(it.mrp) || 0,
+        mrp: Math.round((Number(it.mrp) || 0) * 100) / 100,
+        salePrice: Math.round((Number(it.mrp) || 0) * 100) / 100,
         stockQty: Number(it.qty) + Number(it.freeBonusQty || 0),
         freeBonusQty: Number(it.freeBonusQty) || 0,
         supplierId: selectedSupplier,
         agencyId: targetAgency ? targetAgency.id : 'central',
-        agencyName: targetAgency ? targetAgency.name : (settings.businessName || 'Main Branch / Central HQ')
+        agencyName: targetAgency ? targetAgency.name : (destinationAgencyId === 'retail_pos' ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'))
       };
       db.saveBatch(newBatch);
     });
@@ -320,13 +320,10 @@ export const PurchaseInvoices: React.FC = () => {
 
   // Filter products for Catalog Picker Modal
   const filteredCatalogProducts = useMemo(() => {
+    const tokens = catalogSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
     return products.filter(p => {
-      const matchSearch = !catalogSearch.trim() || 
-        p.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
-        p.salt.toLowerCase().includes(catalogSearch.toLowerCase()) ||
-        (p.company && p.company.toLowerCase().includes(catalogSearch.toLowerCase())) ||
-        (p.sku && p.sku.toLowerCase().includes(catalogSearch.toLowerCase()));
-      
+      const hay = `${p.name} ${p.salt} ${p.category} ${p.company || ''} ${p.sku || ''}`.toLowerCase();
+      const matchSearch = tokens.length === 0 || tokens.every(tok => hay.includes(tok));
       const matchCat = catalogCategory === 'all' || p.category.toLowerCase() === catalogCategory.toLowerCase();
       return matchSearch && matchCat;
     });
@@ -334,11 +331,12 @@ export const PurchaseInvoices: React.FC = () => {
 
   // Quick inline search results
   const inlineSearchResults = useMemo(() => {
-    if (!quickSearch.trim()) return [];
-    return products.filter(p => 
-      p.name.toLowerCase().includes(quickSearch.toLowerCase()) ||
-      p.salt.toLowerCase().includes(quickSearch.toLowerCase())
-    ).slice(0, 6);
+    const tokens = quickSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return [];
+    return products.filter(p => {
+      const hay = `${p.name} ${p.salt} ${p.category} ${p.company || ''} ${p.sku || ''}`.toLowerCase();
+      return tokens.every(tok => hay.includes(tok));
+    }).slice(0, 8);
   }, [products, quickSearch]);
 
   // History batches filter
@@ -493,7 +491,7 @@ export const PurchaseInvoices: React.FC = () => {
                 <span>Distributor Purchase Invoice Details (انوائس معلومات)</span>
               </h3>
               <span className="text-xs text-slate-400 font-mono">
-                Auto-assigned ID: {invoiceNo}
+                Auto-assigned ID: {invoiceNo.trim() || `PUR-${new Date().getFullYear()}-${String(batches.length + draftItems.length + 1).padStart(4, '0')}`}
               </span>
             </div>
 
@@ -538,6 +536,7 @@ export const PurchaseInvoices: React.FC = () => {
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
                   <option value="central">🏛️ Central Warehouse HQ (مرکزی گودام)</option>
+                  <option value="retail_pos">🏪 {settings.businessName || 'Main Pharmacy'} (Retail POS Shelf)</option>
                   {agencies.map(ag => (
                     <option key={ag.id} value={ag.id}>
                       🏢 {ag.code}: {ag.name} ({ag.city || 'Branch'})
@@ -866,7 +865,7 @@ export const PurchaseInvoices: React.FC = () => {
                               type="number"
                               step="0.01"
                               min="0"
-                              value={item.purchaseRate !== undefined ? item.purchaseRate : item.tp}
+                              value={Number((item.purchaseRate !== undefined ? item.purchaseRate : item.tp).toFixed(2))}
                               onChange={e => updateDraftItem(item.tempId, { purchaseRate: parseFloat(e.target.value) || 0 })}
                               className="w-full py-1 px-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/50 text-end font-mono text-emerald-600 dark:text-emerald-400 text-[11px] font-black"
                               title="Net Purchase Rate = TP - Discount (خالص خریداری ریٹ)"

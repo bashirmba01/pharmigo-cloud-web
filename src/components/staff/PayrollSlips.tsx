@@ -6,7 +6,7 @@ import { Employee, PayrollSlip, VoucherConfig } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { 
   Wallet, Printer, CheckCircle2, UserCheck, X, Building2, 
-  Receipt, FileText, Check, ShieldCheck, Trash2 
+  Receipt, FileText, Check, ShieldCheck, Trash2, Plus 
 } from 'lucide-react';
 
 export const PayrollSlips: React.FC = () => {
@@ -32,8 +32,45 @@ export const PayrollSlips: React.FC = () => {
   const [activePrintSlip, setActivePrintSlip] = useState<PayrollSlip | null>(null);
   const [printFormat, setPrintFormat] = useState<'a4' | 'a5' | '80mm_thermal'>(() => voucherConfig.paperFormat || 'a4');
   const [voucherRecipientType, setVoucherRecipientType] = useState<'salary' | 'supplier' | 'expense'>('salary');
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [genEmpId, setGenEmpId] = useState<string>(() => employees[0]?.id || '');
+  const [genBonus, setGenBonus] = useState('0');
+  const [genDeduction, setGenDeduction] = useState('0');
+  const [genMode, setGenMode] = useState<'cash' | 'bank_transfer'>('cash');
 
   const [slips, setSlips] = useState<PayrollSlip[]>(() => db.getPayrollSlips());
+
+  const handleGenerateSlipSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const emp = employees.find(em => em.id === genEmpId) || employees[0];
+    if (!emp) return;
+    const basicSalary = Number(emp.salary) || 0;
+    const bonus = Math.max(0, parseFloat(genBonus) || 0);
+    const advanceDeduction = Math.max(0, parseFloat(genDeduction) || 0);
+    const netPaid = Math.max(0, basicSalary + bonus - advanceDeduction);
+    db.paySalary({
+      id: `sal_${Date.now()}`,
+      voucherNo: `VCH-${Math.floor(1000 + Math.random() * 9000)}`,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      employeeRole: emp.role,
+      agencyId: emp.agencyId || 'central',
+      agencyName: emp.agencyName || 'Main Branch / Central HQ',
+      month: selectedMonth,
+      baseSalary: basicSalary,
+      bonus,
+      commissionAmount: 0,
+      deductions: advanceDeduction,
+      netPaid,
+      paymentMethod: genMode,
+      paidBy: user?.fullName || 'Super Admin',
+      paidAt: new Date().toISOString()
+    });
+    setSlips(db.getPayrollSlips());
+    setShowGenerateModal(false);
+    setGenBonus('0');
+    setGenDeduction('0');
+  };
 
   React.useEffect(() => {
     const handleUpdate = () => {
@@ -82,6 +119,17 @@ export const PayrollSlips: React.FC = () => {
               <option key={m} value={m}>{m}</option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => {
+              if (!genEmpId && employees[0]) setGenEmpId(employees[0].id);
+              setShowGenerateModal(true);
+            }}
+            className="px-4 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Generate Slip</span>
+          </button>
         </div>
       </div>
 
@@ -92,7 +140,7 @@ export const PayrollSlips: React.FC = () => {
         <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8 space-y-3">
           <Wallet className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">
-            No Payroll Slips Found for {selectedMonth} / کوئی پے رول سلپ موجود نہیں ہے
+            No Payroll Slips Found for{' '}{selectedMonth} / کوئی پے رول سلپ موجود نہیں ہے
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             Jab staff salaries disburse ki jayengi to unki verified salary vouchers aur payment slips yahan automatically show hongi.
@@ -355,6 +403,71 @@ export const PayrollSlips: React.FC = () => {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Generate Salary Slip Modal (#60) */}
+      {showGenerateModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="font-black text-slate-900 dark:text-white text-base">Generate Salary Slip ({selectedMonth})</h3>
+              <button type="button" onClick={() => setShowGenerateModal(false)} className="text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleGenerateSlipSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Select Staff Member *</label>
+                <select
+                  value={genEmpId}
+                  onChange={e => setGenEmpId(e.target.value)}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
+                >
+                  {employees.map(emp => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({emp.role}) — Base: {formatMoney(emp.salary || 0, settings.currencySymbol)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Bonus ({settings.currencySymbol})</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={genBonus}
+                    onChange={e => setGenBonus(e.target.value)}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Deduction ({settings.currencySymbol})</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={genDeduction}
+                    onChange={e => setGenDeduction(e.target.value)}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Payment Mode</label>
+                <select
+                  value={genMode}
+                  onChange={e => setGenMode(e.target.value as 'cash' | 'bank_transfer')}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
+                >
+                  <option value="cash">Cash Disbursement</option>
+                  <option value="bank_transfer">Bank Transfer</option>
+                </select>
+              </div>
+              <button type="submit" className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">
+                Disburse &amp; Generate Slip
+              </button>
+            </form>
           </div>
         </div>
       )}

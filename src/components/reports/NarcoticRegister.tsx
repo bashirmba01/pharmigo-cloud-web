@@ -2,18 +2,67 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
 import { NarcoticLog } from '../../types/pharmacy.ts';
-import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope } from 'lucide-react';
+import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope, Plus, X } from 'lucide-react';
 
 export const NarcoticRegister: React.FC = () => {
   const { t } = useLanguage();
   const settings = db.getSettings();
-  const [logs] = useState<NarcoticLog[]>(() => db.getNarcoticLogs());
+  const [logs, setLogs] = useState<NarcoticLog[]>(() => db.getNarcoticLogs());
   const [search, setSearch] = useState('');
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newLog, setNewLog] = useState({
+    prescriptionNo: '',
+    doctorName: '',
+    doctorPmdc: '',
+    patientName: '',
+    patientCnic: '',
+    patientPhone: '',
+    medicineName: '',
+    batchNo: '',
+    quantityDispensed: 1,
+    dispensedBy: 'Pharmacist / Staff'
+  });
 
-  const filteredLogs = logs.filter(l => 
+  const handleAddManualLog = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLog.medicineName.trim() || !newLog.patientName.trim()) return;
+    const entry: NarcoticLog = {
+      id: 'narc_' + Date.now(),
+      date: new Date().toISOString(),
+      invoiceNo: 'MANUAL-' + Math.floor(1000 + Math.random() * 9000),
+      prescriptionNo: newLog.prescriptionNo.trim(),
+      doctorName: newLog.doctorName.trim() || 'Prescribing Physician',
+      doctorPmdc: newLog.doctorPmdc.trim() || 'Pending Verification',
+      patientName: newLog.patientName.trim(),
+      patientCnic: newLog.patientCnic.trim(),
+      patientPhone: newLog.patientPhone.trim(),
+      medicineName: newLog.medicineName.trim(),
+      batchNo: newLog.batchNo.trim() || 'MANUAL',
+      quantityDispensed: Math.max(1, Number(newLog.quantityDispensed) || 1),
+      dispensedBy: newLog.dispensedBy.trim() || 'Pharmacist'
+    };
+    db.recordNarcoticLog(entry);
+    setLogs(db.getNarcoticLogs());
+    setShowAddModal(false);
+    setNewLog({
+      prescriptionNo: '',
+      doctorName: '',
+      doctorPmdc: '',
+      patientName: '',
+      patientCnic: '',
+      patientPhone: '',
+      medicineName: '',
+      batchNo: '',
+      quantityDispensed: 1,
+      dispensedBy: 'Pharmacist / Staff'
+    });
+  };
+
+  const filteredLogs = logs.filter(l =>
     l.patientName.toLowerCase().includes(search.toLowerCase()) ||
     l.patientCnic.includes(search) ||
     l.doctorName.toLowerCase().includes(search.toLowerCase()) ||
+    (l.prescriptionNo && l.prescriptionNo.toLowerCase().includes(search.toLowerCase())) ||
     l.medicineName.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -36,13 +85,24 @@ export const NarcoticRegister: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 transition-all no-print"
-        >
-          <Printer className="w-4 h-4" />
-          Print Inspection Register
-        </button>
+        <div className="flex items-center gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Add Entry</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            Print Inspection Register
+          </button>
+        </div>
       </div>
 
       {/* Search & Notice */}
@@ -77,6 +137,7 @@ export const NarcoticRegister: React.FC = () => {
             <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
               <th className="pb-3 text-start font-bold">Date & Time</th>
               <th className="pb-3 text-start font-bold">Invoice #</th>
+              <th className="pb-3 text-start font-bold">Rx No</th>
               <th className="pb-3 text-start font-bold">Medicine [Batch]</th>
               <th className="pb-3 text-center font-bold">Qty</th>
               <th className="pb-3 text-start font-bold">Prescribing Doctor</th>
@@ -92,6 +153,9 @@ export const NarcoticRegister: React.FC = () => {
                 </td>
                 <td className="py-3 font-mono font-bold text-emerald-400">
                   {log.invoiceNo}
+                </td>
+                <td className="py-3 font-mono text-amber-300 text-[11px]">
+                  {log.prescriptionNo || '—'}
                 </td>
                 <td className="py-3">
                   <div className="font-bold text-white flex items-center gap-1.5">
@@ -109,7 +173,9 @@ export const NarcoticRegister: React.FC = () => {
                     <Stethoscope className="w-3.5 h-3.5 text-cyan-400" />
                     <span>{log.doctorName}</span>
                   </div>
-                  <div className="text-[10px] text-slate-500 font-mono">{log.doctorPmdc}</div>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    {log.doctorPmdc && !/PMDC-VERIFIED|Unverified/i.test(log.doctorPmdc) ? log.doctorPmdc : 'PMDC Pending Entry'}
+                  </div>
                 </td>
                 <td className="py-3">
                   <div className="font-bold text-slate-200 flex items-center gap-1">
@@ -128,6 +194,118 @@ export const NarcoticRegister: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      {/* Add Manual Narcotic Log Modal (#46) */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-black text-white text-base">Record Schedule-G / Narcotic Entry</h3>
+              <button type="button" onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddManualLog} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Prescription / Rx No *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLog.prescriptionNo}
+                    onChange={e => setNewLog({ ...newLog, prescriptionNo: e.target.value })}
+                    placeholder="e.g. RX-2026-441"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Doctor PMDC No</label>
+                  <input
+                    type="text"
+                    value={newLog.doctorPmdc}
+                    onChange={e => setNewLog({ ...newLog, doctorPmdc: e.target.value })}
+                    placeholder="e.g. 54321-B"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Doctor Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLog.doctorName}
+                    onChange={e => setNewLog({ ...newLog, doctorName: e.target.value })}
+                    placeholder="Doctor name"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Patient Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLog.patientName}
+                    onChange={e => setNewLog({ ...newLog, patientName: e.target.value })}
+                    placeholder="Patient full name"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Patient CNIC *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLog.patientCnic}
+                    onChange={e => setNewLog({ ...newLog, patientCnic: e.target.value })}
+                    placeholder="e.g. 54400-1234567-1"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Medicine Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLog.medicineName}
+                    onChange={e => setNewLog({ ...newLog, medicineName: e.target.value })}
+                    placeholder="e.g. Xanax 0.5mg Tab"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Batch No</label>
+                  <input
+                    type="text"
+                    value={newLog.batchNo}
+                    onChange={e => setNewLog({ ...newLog, batchNo: e.target.value })}
+                    placeholder="e.g. BTH-2026"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1 font-bold">Qty Dispensed</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={newLog.quantityDispensed}
+                    onChange={e => setNewLog({ ...newLog, quantityDispensed: parseInt(e.target.value) || 1 })}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+              </div>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">
+                Save Register Entry
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

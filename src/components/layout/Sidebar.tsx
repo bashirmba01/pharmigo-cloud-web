@@ -217,7 +217,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.fullName}</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">{user.role}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">
+                {user.portalType === 'admin' ? 'SUPER ADMIN' : (user.employeeRole || user.role)}
+              </p>
             </div>
           </div>
           <button

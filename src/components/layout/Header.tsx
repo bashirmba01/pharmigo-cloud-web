@@ -364,7 +364,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                 {user.fullName}
               </div>
               <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase">
-                {user.role}
+                {user.portalType === 'admin' ? 'SUPER ADMIN' : (user.employeeRole || user.role)}
               </div>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400" />

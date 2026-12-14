@@ -226,6 +226,54 @@ export const SupplierDirectory: React.FC = () => {
         ))}
       </div>
 
+      {/* Supplier Payment Ledger / History (#44) */}
+      <div className="glass-card rounded-3xl p-5 border border-slate-800 space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 className="text-sm font-black text-white flex items-center gap-2">
+              <Banknote className="w-4 h-4 text-emerald-400" />
+              <span>Supplier Payment History &amp; Settlement Ledger</span>
+            </h3>
+            <p className="text-[11px] text-slate-400">Complete audit trail of payments made to distributors and wholesalers.</p>
+          </div>
+          <span className="px-3 py-1 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono font-bold text-xs">
+            {supplierPayments.length} Payments
+          </span>
+        </div>
+        {supplierPayments.length === 0 ? (
+          <div className="py-6 text-center text-xs text-slate-500 italic">
+            No supplier payments recorded yet. Click "Pay" on any supplier above to log a settlement.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-start">
+              <thead>
+                <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
+                  <th className="pb-2.5 text-start font-bold">Date</th>
+                  <th className="pb-2.5 text-start font-bold">Distributor / Supplier</th>
+                  <th className="pb-2.5 text-start font-bold">Reference / Note</th>
+                  <th className="pb-2.5 text-end font-bold">Amount Paid</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/50">
+                {supplierPayments.map(p => (
+                  <tr key={p.id} className="hover:bg-slate-800/30">
+                    <td className="py-2.5 font-mono text-slate-400">
+                      {new Date(p.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </td>
+                    <td className="py-2.5 font-bold text-white">{p.supplierName}</td>
+                    <td className="py-2.5 text-slate-300">{p.note}</td>
+                    <td className="py-2.5 text-end font-mono font-black text-emerald-400">
+                      {formatMoney(p.amount, settings.currencySymbol)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Add Supplier Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">

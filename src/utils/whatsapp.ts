@@ -29,7 +29,10 @@ export const renderTemplate = (
 ): string => {
   let result = template;
   for (const [key, value] of Object.entries(variables)) {
-    result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), value ?? '');
+    const cleanVal = key === 'doctorName'
+      ? (value ?? '').replace(/^Dr\.?\s+/i, '').trim()
+      : (value ?? '');
+    result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), cleanVal);
   }
   return result;
 };

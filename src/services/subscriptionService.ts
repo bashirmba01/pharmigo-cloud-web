@@ -242,21 +242,6 @@ class SubscriptionService {
       if (!data || !data.ok) return { online: true };
 
       const prev = this.getSaasCache();
-      try {
-        const profRes = await fetch(`${getApiBaseUrl() || 'https://api.mbasofthub.com'}/api/saas/tenant-profile?domain=${encodeURIComponent(domain)}`, {
-          headers: { 'Accept': 'application/json' }
-        }).catch(() => null);
-        if (profRes && profRes.ok) {
-          const prof = await profRes.json().catch(() => null);
-          if (prof?.ok) {
-            if (prof.clientName && !sessionStorage.getItem('mba_pharmigo_shop')) sessionStorage.setItem('mba_pharmigo_shop', prof.clientName);
-            if (prof.phone && !sessionStorage.getItem('mba_pharmigo_phone')) sessionStorage.setItem('mba_pharmigo_phone', prof.phone);
-            if (prof.email && !sessionStorage.getItem('mba_pharmigo_email')) sessionStorage.setItem('mba_pharmigo_email', prof.email);
-            if (prof.city && !sessionStorage.getItem('mba_pharmigo_city')) sessionStorage.setItem('mba_pharmigo_city', prof.city);
-            if (prof.expiresAt && !sessionStorage.getItem('mba_pharmigo_exp')) sessionStorage.setItem('mba_pharmigo_exp', prof.expiresAt);
-          }
-        }
-      } catch {}
       const nextCache: SaasDomainCache = {
         domain,
         clientName: data.clientName || this.subscription.tenantName,
@@ -1679,10 +1664,10 @@ class SubscriptionService {
     return true;
   }
 
-  public async verifyRecoveryKey(keyInput: string): Promise<{ verified: boolean; message: string }> {
+  public async verifyRecoveryKey(keyInput: string): Promise<{ verified: boolean; recoveryToken?: string; message: string }> {
     const domain = getTenantDomain();
     const cleanKey = keyInput.trim().toUpperCase();
-    if (!cleanKey) return { verified: false, message: 'Please enter your Cloud SaaS License Key.' };
+    if (!cleanKey) return { verified: false, message: 'Please enter your Cloud SaaS License Key or One-Time Recovery Key.' };
 
     try {
       const res = await fetch(apiUrl('/api/saas/verify-recovery'), {
@@ -1692,7 +1677,11 @@ class SubscriptionService {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.verified) {
-        return { verified: true, message: 'Portal ownership verified! Set your new Admin password below.' };
+        return {
+          verified: true,
+          recoveryToken: data.recoveryToken || undefined,
+          message: 'Portal ownership verified! Set your new Admin password below.'
+        };
       }
       if (res.status === 403 && /revoked/i.test(data?.message || '')) {
         return { verified: false, message: data.message };
@@ -1700,13 +1689,32 @@ class SubscriptionService {
       if (this.verifyRecoveryKeyLocally(cleanKey, domain)) {
         return { verified: true, message: 'License key verified locally! Set your new Admin password below.' };
       }
-      return { verified: false, message: data?.message || 'Invalid or mismatched License Key for this portal.' };
+      return { verified: false, message: data?.message || 'Invalid Recovery Key or Cloud License Key for this portal.' };
     } catch {
       const valid = this.verifyRecoveryKeyLocally(cleanKey, domain);
       return {
         verified: valid,
-        message: valid ? 'License key verified! Set your new Admin password below.' : 'Invalid License Key for this portal.',
+        message: valid ? 'License key verified! Set your new Admin password below.' : 'Invalid Recovery Key or Cloud License Key for this portal.',
       };
+    }
+  }
+
+  public async updatePasswordWithRecovery(recoveryToken: string | undefined, newPassword: string): Promise<{ ok: boolean; message?: string }> {
+    const domain = getTenantDomain();
+    try {
+      const res = await fetch(`${getApiBaseUrl() || 'https://api.mbasofthub.com'}/api/saas/update-tenant-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          newPassword: newPassword.trim(),
+          ...(recoveryToken ? { recoveryToken } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: !!res.ok && !!data?.ok, message: data?.message };
+    } catch {
+      return { ok: false, message: 'Unable to reach cloud authentication server.' };
     }
   }
 }

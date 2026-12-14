@@ -244,10 +244,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed = JSON.parse(saved);
         if (parsed && parsed.username) {
           const fresh = dynamicList.find(a => a.username.toLowerCase() === parsed.username.toLowerCase() || a.id === parsed.id);
+          const isSuper = parsed.username?.toLowerCase() === 'admin' || parsed.portalType === 'admin' || fresh?.portalType === 'admin';
           return {
             ...DEFAULT_ADMIN,
             ...(fresh || {}),
             ...parsed,
+            role: isSuper ? 'admin' : ((fresh?.role) || parsed.role || 'cashier'),
+            portalType: isSuper ? 'admin' : ((fresh?.portalType) || parsed.portalType || 'cashier'),
+            employeeRole: isSuper ? 'Super Admin' : ((fresh?.employeeRole) || parsed.employeeRole || 'Staff'),
             cnic: (fresh && fresh.cnic) || parsed.cnic,
             photo: (fresh && fresh.photo) || parsed.photo,
             counterNo: parsed.counterNo || (fresh && fresh.counterNo) || 'Counter 1',

@@ -12,11 +12,11 @@ import {
 import { SubscriptionLicensingSettings } from './SubscriptionLicensingSettings.tsx';
 import { BRAND_COLOR_PRESETS, getBrandStyles } from '../../utils/brandTheme.ts';
 import { 
-  Settings, Save, Download, Upload, Check, Volume2, Monitor, Plus, Trash2, 
+  Settings, Save, Download, Upload, Check, Volume2, Monitor, Plus, Trash2, Pencil, 
   Printer, QrCode, Shield, FileText, Sliders, RefreshCw, Sparkles, Building2, 
   Store, DollarSign, AlertCircle, HelpCircle, CheckCircle2, Copy, LayoutGrid, Eye, EyeOff,
   MessageSquare, Smartphone, Send, Receipt, KeyRound, Gift, Clock, Calendar, AlertTriangle, Play, Database, History,
-  Globe, Image as ImageIcon, RotateCcw
+  Globe, Image as ImageIcon, RotateCcw, Users
 } from 'lucide-react';
 import { autoBackupService, AutoBackupConfig, BackupSnapshot } from '../../services/autoBackupService.ts';
 import { SUPPORTED_CURRENCIES, COUNTRY_PRESETS, formatCurrency } from '../../utils/currency.ts';
@@ -38,6 +38,8 @@ export const StoreSettingsPage: React.FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [newCounterName, setNewCounterName] = useState('');
+  const [editingCounterOld, setEditingCounterOld] = useState<string | null>(null);
+  const [editingCounterNew, setEditingCounterNew] = useState('');
   const [counterMessage, setCounterMessage] = useState<string | null>(null);
   const [posSubTab, setPosSubTab] = useState<'retail' | 'wholesale'>('retail');
 
@@ -314,16 +316,16 @@ export const StoreSettingsPage: React.FC = () => {
     });
   };
 
-  // Sample data for Live Preview
+  // Sample data for Live Preview (explicitly labeled SAMPLE)
   const previewSampleInvoice = {
-    invoiceNo: '1984950',
+    invoiceNo: 'SAMPLE-0001',
     posNo: thermalConfig.posNumber || 'POS-01',
-    fbrInvNo: `${thermalConfig.fbrPosId || 'POS-01'}FTEA6173551`,
-    date: '11-Sep-2026',
-    time: '01:06:21 AM',
-    cashierName: 'Muhammad Junaid',
+    fbrInvNo: `${thermalConfig.fbrPosId || 'POS-01'}FTEA0000001`,
+    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+    cashierName: 'Sample Cashier',
     items: [
-      { name: 'Erythrocin Tab 250 MG 10x10\'s', batch: 'ER-8812', exp: '12/28', rack: 'Shelf A-1', price: 21.80, qty: 5, disc: 0.00, stax: 0.00, total: 109.00 }
+      { name: 'Erythrocin Tab 250 MG 10x10\'s', batch: 'SAMPLE-B1', exp: '12/28', rack: 'Shelf A-1', price: 21.80, qty: 5, disc: 0.00, stax: 0.00, total: 109.00 }
     ],
     grossTotalRate: 21.8,
     grossTotalQty: 5,
@@ -435,6 +437,21 @@ export const StoreSettingsPage: React.FC = () => {
       setSettings(db.getSettings());
       setCounterMessage(`Removed counter: "${cName}"`);
       setTimeout(() => setCounterMessage(null), 3000);
+    }
+  };
+
+  const handleSaveEditCounter = (oldName: string) => {
+    const clean = editingCounterNew.trim();
+    if (!clean) return;
+    const ok = db.updateCounter(oldName, clean);
+    if (ok) {
+      setSettings(db.getSettings());
+      setEditingCounterOld(null);
+      setEditingCounterNew('');
+      setCounterMessage(`Renamed "${oldName}" to "${clean}"`);
+      setTimeout(() => setCounterMessage(null), 3000);
+    } else {
+      alert('Counter name already exists or invalid');
     }
   };
 
@@ -1912,11 +1929,11 @@ export const StoreSettingsPage: React.FC = () => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-xs truncate">
-                          {msgSubTab === 'doctor_wa' ? 'Dr. Tariq Tareen (FCPS)' : 'Muhammad Hashim'}
+                          {msgSubTab === 'doctor_wa' ? 'Dr. Sample Physician (SAMPLE)' : 'Sample Customer (SAMPLE)'}
                         </div>
                         <div className="text-[10px] text-emerald-200 flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                          <span>online</span>
+                          <span>sample preview</span>
                         </div>
                       </div>
                     </div>
@@ -1927,10 +1944,10 @@ export const StoreSettingsPage: React.FC = () => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-xs truncate">
-                          {msgSubTab === 'doctor_sms' ? 'Dr. Tariq Tareen (FCPS)' : 'Muhammad Hashim'}
+                          {msgSubTab === 'doctor_sms' ? 'Dr. Sample Physician (SAMPLE)' : 'Sample Customer (SAMPLE)'}
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          {msgSubTab === 'doctor_sms' ? '0300-8381122' : '0333-7821900'}
+                          {settings.whatsapp || settings.phone || '0300-0000000 (Sample)'}
                         </div>
                       </div>
                     </div>
@@ -1962,12 +1979,12 @@ export const StoreSettingsPage: React.FC = () => {
                             ? (settings.customerSmsTemplate ?? DEFAULT_CUSTOMER_SMS)
                             : (settings.doctorSmsTemplate ?? DEFAULT_DOCTOR_SMS),
                           {
-                            pharmacyName: settings.businessName || 'Life Pharmacy',
-                            address: settings.address || 'Airport Road Quetta',
-                            phone: settings.phone || '081-2820000',
-                            customerName: 'Muhammad Hashim',
-                            doctorName: 'Dr. Tariq Tareen (FCPS)',
-                            invoiceNo: 'INV-882314',
+                            pharmacyName: settings.businessName || 'Your Pharmacy',
+                            address: settings.address || 'Store Address',
+                            phone: settings.whatsapp || settings.phone || 'Helpline',
+                            customerName: 'Sample Customer',
+                            doctorName: 'Sample Physician',
+                            invoiceNo: 'SAMPLE-WA-001',
                             date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                             branchName: settings.businessName || 'Life Pharmacy',
                             itemsList: `1. *Augmentin 625mg* [B-789] x2 = ${settings.currencySymbol || 'Rs.'} 840\n2. *Panadol Extra* [B-102] x1 = ${settings.currencySymbol || 'Rs.'} 180\n3. *Nexum 40mg* [B-331] x1 = ${settings.currencySymbol || 'Rs.'} 450`,
@@ -2451,10 +2468,9 @@ export const StoreSettingsPage: React.FC = () => {
 
                 {/* Thermal Receipt Paper Card (Realistic Paper Styling matching user photo) */}
                 <div className="relative overflow-hidden bg-[#fcfbf7] text-slate-950 p-4 sm:p-5 rounded-lg shadow-xl font-mono text-[10.5px] leading-tight select-none border-t-8 border-b-8 border-dashed border-slate-300">
-                  {/* Background Security Watermark Overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden opacity-[0.04]">
-                    <span className="font-black text-3xl sm:text-4xl text-slate-950 uppercase -rotate-45 tracking-widest whitespace-nowrap">
-                      MBA SOFTWARE HUB
+                  <div className="mb-2 text-center">
+                    <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[8.5px] font-black uppercase tracking-wider">
+                      SAMPLE RECEIPT PREVIEW
                     </span>
                   </div>
                   
@@ -3039,12 +3055,12 @@ export const StoreSettingsPage: React.FC = () => {
                     {/* Meta Box */}
                     <div className="border border-slate-900 p-2 text-[9.5px] grid grid-cols-2 gap-2 bg-slate-50/50">
                       <div>
-                        <div><strong>Bill No:</strong> <span className="font-mono font-bold">INV-2026-9912</span></div>
-                        <div><strong>Date:</strong> <span className="font-mono">12-Sep-2026</span></div>
-                        <div><strong>Customer:</strong> <span className="font-bold">Al-Madina Medical Store</span></div>
+                        <div><strong>Bill No:</strong> <span className="font-mono font-bold">SAMPLE-A4-001</span></div>
+                        <div><strong>Date:</strong> <span className="font-mono">{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
+                        <div><strong>Customer:</strong> <span className="font-bold">Sample Pharmacy Customer</span></div>
                       </div>
                       <div>
-                        <div><strong>Salesman:</strong> Tariq Javed (Booker)</div>
+                        <div><strong>Salesman:</strong> Sample Booker</div>
                         <div><strong>Counter:</strong> Counter 1 (Wholesale Desk)</div>
                         <div><strong>Payment:</strong> <span className="font-mono font-bold uppercase">CASH</span></div>
                       </div>
@@ -3477,14 +3493,14 @@ export const StoreSettingsPage: React.FC = () => {
                 {/* Metadata Row */}
                 <div className="grid grid-cols-2 gap-2 text-[10px] py-1 border-b border-slate-200">
                   <div>
-                    <div><strong>Voucher No:</strong> <span className="font-mono font-bold">VCH-2026-0941</span></div>
-                    <div><strong>Payee Name:</strong> <span className="font-bold">Bilal Ahmad Khan (Staff)</span></div>
+                    <div><strong>Voucher No:</strong> <span className="font-mono font-bold">SAMPLE-VCH-001</span></div>
+                    <div><strong>Payee Name:</strong> <span className="font-bold">Sample Staff Member (SAMPLE)</span></div>
                     <div><strong>Purpose / Account:</strong> <span>Monthly Salary & Allowances</span></div>
                   </div>
                   <div className="text-end">
-                    <div><strong>Date:</strong> <span className="font-mono">12-Sep-2026</span></div>
+                    <div><strong>Date:</strong> <span className="font-mono">{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
                     <div><strong>Payment Mode:</strong> <span className="font-bold font-mono uppercase">CASH DISBURSEMENT</span></div>
-                    <div><strong>Branch:</strong> <span>Main Quetta Branch</span></div>
+                    <div><strong>Branch:</strong> <span>{settings.businessName || 'Main Store'}</span></div>
                   </div>
                 </div>
 
@@ -3988,19 +4004,19 @@ export const StoreSettingsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">Store Name (Urdu) *</label>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">Store Name (Urdu / اردو نام)</label>
                 <input
                   type="text"
-                  required
                   value={settings.businessNameUr}
                   onChange={e => setSettings({ ...settings, businessNameUr: e.target.value })}
+                  placeholder="اپنی فارمیسی کا اردو نام لکھیں (اختیاری)"
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu font-bold text-end"
                   dir="rtl"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">Drug Sale License No *</label>
                 <input
@@ -4018,6 +4034,16 @@ export const StoreSettingsPage: React.FC = () => {
                   required
                   value={settings.phone}
                   onChange={e => setSettings({ ...settings, phone: e.target.value })}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">WhatsApp Number (واٹس ایپ)</label>
+                <input
+                  type="text"
+                  value={settings.whatsapp || ''}
+                  onChange={e => setSettings({ ...settings, whatsapp: e.target.value })}
+                  placeholder="e.g. +92 300 1234567"
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                 />
               </div>
@@ -4561,21 +4587,54 @@ export const StoreSettingsPage: React.FC = () => {
                     <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-xs font-bold text-emerald-600 dark:text-emerald-400 flex-shrink-0">
                       🖥️ {idx + 1}
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-black text-slate-900 dark:text-white truncate">{cntr}</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Terminal Station #{idx + 1}</div>
+                    <div className="min-w-0 flex-1">
+                      {editingCounterOld === cntr ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={editingCounterNew}
+                            onChange={e => setEditingCounterNew(e.target.value)}
+                            className="w-full py-1 px-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-500 text-xs font-bold text-slate-900 dark:text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEditCounter(cntr)}
+                            className="p-1 rounded-lg bg-emerald-500 text-slate-950 font-black cursor-pointer"
+                            title="Save Counter Name"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-xs font-black text-slate-900 dark:text-white truncate">{cntr}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Terminal Station #{idx + 1}</div>
+                        </>
+                      )}
                     </div>
                   </div>
-                  {(settings.availableCounters?.length || 0) > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCounter(cntr)}
-                      title={`Delete ${cntr}`}
-                      className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {editingCounterOld !== cntr && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingCounterOld(cntr); setEditingCounterNew(cntr); }}
+                        title={`Edit ${cntr}`}
+                        className="p-1.5 rounded-lg hover:bg-amber-500/20 text-slate-400 hover:text-amber-500 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {(settings.availableCounters?.length || 0) > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCounter(cntr)}
+                        title={`Delete ${cntr}`}
+                        className="p-1.5 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -4781,6 +4840,103 @@ export const StoreSettingsPage: React.FC = () => {
                   className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                 />
               </label>
+
+              <label className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white block">
+                    Enable POS &amp; Wholesale Khata (ادھار بلنگ آن/آف)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Enforces whether Credit / Khata mode is allowed on Direct POS and Counter Token Settlement.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.enableWholesaleKhata !== false}
+                  onChange={e => setSettings({ ...settings, enableWholesaleKhata: e.target.checked })}
+                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+              </label>
+
+              <label className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white block">
+                    Wholesale Zero-Default Rule (ہول سیل صفر ادائیگی قانون)
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Starts wholesale bills at 0 paid amount until cashier enters manual cash collected.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={!!settings.wholesaleZeroDefaultRule}
+                  onChange={e => setSettings({ ...settings, wholesaleZeroDefaultRule: e.target.checked })}
+                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {/* Currency, Tax / VAT Rate & Receipt Printers (#9, #13) */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
+                  Currency Symbol
+                </label>
+                <input
+                  type="text"
+                  value={settings.currencySymbol || 'Rs.'}
+                  onChange={e => setSettings({ ...settings, currencySymbol: e.target.value })}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
+                  Tax / VAT Rate (%) — {settings.taxEnabled ? 'ENABLED' : 'OFF'}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={settings.taxRate ?? 0}
+                    onChange={e => setSettings({ ...settings, taxRate: parseFloat(e.target.value) || 0, taxEnabled: (parseFloat(e.target.value) || 0) > 0 })}
+                    className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
+                  Printer Format &amp; Paper Width
+                </label>
+                <select
+                  value={settings.printerPaperWidth || '80mm'}
+                  onChange={e => setSettings({ ...settings, printerPaperWidth: e.target.value as '80mm' | '58mm' | 'a4' })}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
+                >
+                  <option value="80mm">Thermal 80mm Receipt Printer</option>
+                  <option value="58mm">Thermal 58mm Portable Printer</option>
+                  <option value="a4">A4 Laser / Inkjet Full Page</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Users & Role Access Summary (#9) */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-emerald-500" />
+                  <span>Users &amp; Role Permissions ({db.getEmployees().length} Accounts)</span>
+                </span>
+                <span className="text-[10px] font-mono text-emerald-500 font-bold">Manage in Partners &amp; Branches → Staff</span>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {db.getEmployees().map(emp => (
+                  <span key={emp.id} className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono">
+                    <strong>{emp.name.split('(')[0].trim()}</strong> ({emp.role})
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -5184,7 +5340,7 @@ export const StoreSettingsPage: React.FC = () => {
               </ul>
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                <span>30,000+ Medicine Product Catalog and active batches will remain 100% PRESERVED!</span>
+                <span>{db.getProducts().length.toLocaleString()} Verified Medicine Product Catalog SKUs and active batches will remain 100% PRESERVED!</span>
               </div>
             </div>
 
@@ -5224,7 +5380,7 @@ export const StoreSettingsPage: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Are you sure you want to reset the system for a fresh customer? All past sales, invoices, counter bills, expenses, and demo partner accounts will be wiped permanently. The 30,000+ medicine catalog will be kept.
+                  Are you sure you want to reset the system for a fresh customer? All past sales, invoices, counter bills, expenses, and demo partner accounts will be wiped permanently. The {db.getProducts().length.toLocaleString()}-item medicine catalog will be kept.
                 </p>
 
                 <div className="space-y-2">

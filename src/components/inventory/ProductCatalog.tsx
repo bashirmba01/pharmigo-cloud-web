@@ -147,7 +147,8 @@ export const ProductCatalog: React.FC = () => {
     purchaseRate: 0,
     mrp: 0,
     salePrice: 0,
-    supplierId: ''
+    supplierId: '',
+    agencyId: 'central'
   });
 
   const categories = useMemo(() => {
@@ -306,8 +307,10 @@ export const ProductCatalog: React.FC = () => {
     e.preventDefault();
     if (!selectedProductForBatch || !newBatch.batchNo) return;
 
-    const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
-    const targetAgency = agencies.find(a => a.id === targetBranch);
+    const targetBranch = newBatch.agencyId || (effectiveBranch === 'all' ? 'central' : effectiveBranch);
+    const isRetailShelf = targetBranch === 'retail_pos';
+    const cleanTargetBranch = isRetailShelf ? 'central' : targetBranch;
+    const targetAgency = agencies.find(a => a.id === cleanTargetBranch);
     const chosenSupp = newBatch.supplierId ? db.getSuppliers().find(s => s.id === newBatch.supplierId) : undefined;
 
     const purchasedQty = Number(newBatch.stockQty) || 0;
@@ -336,8 +339,8 @@ export const ProductCatalog: React.FC = () => {
       stockQty: totalStock,
       freeBonusQty: bonusQty,
       supplierId: chosenSupp?.id || '',
-      agencyId: targetBranch,
-      agencyName: targetAgency?.name || settings.businessName || 'Main Branch / Central HQ'
+      agencyId: cleanTargetBranch,
+      agencyName: targetAgency?.name || (isRetailShelf ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'))
     };
 
     db.saveBatch(batch);
@@ -423,7 +426,7 @@ export const ProductCatalog: React.FC = () => {
           {/* Bulk Import Excel/CSV Button */}
           <button
             onClick={() => setShowImportModal(true)}
-            title="Bulk import up to 30,000+ medicines from Excel or CSV"
+            title="Bulk import medicines from Excel or CSV into your catalog"
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold text-xs shadow-sm transition-all hover:scale-105 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-500" />
@@ -640,20 +643,23 @@ export const ProductCatalog: React.FC = () => {
                       const prodTpPct = product.tpPercent ?? (product.mrp && product.tp ? Math.round(((product.mrp - product.tp) / product.mrp) * 100 * 10) / 10 : 15);
                       const prodDiscPct = product.discountPercent ?? 0;
                       const prodPurchaseRate = product.tp ? Math.round(product.tp * (1 - prodDiscPct / 100) * 100) / 100 : 0;
+                      const expDt = new Date();
+                      expDt.setFullYear(expDt.getFullYear() + 2);
                       setSelectedProductForBatch(product);
                       setNewBatch({
                         batchNo: '',
                         mfgDate: new Date().toISOString().split('T')[0],
-                        expiryDate: new Date(Date.now() + 365*2*86400000).toISOString().split('T')[0],
+                        expiryDate: expDt.toISOString().split('T')[0],
                         stockQty: 20,
                         freeBonusQty: 0,
-                        tp: product.tp || 0,
+                        tp: product.tp ? Math.round(product.tp * 100) / 100 : 0,
                         tpPercent: prodTpPct,
                         discountPercent: prodDiscPct,
                         purchaseRate: prodPurchaseRate,
                         mrp: product.mrp || product.salePrice || 0,
                         salePrice: product.salePrice || product.mrp || 0,
-                        supplierId: ''
+                        supplierId: '',
+                        agencyId: effectiveBranch === 'all' ? 'central' : effectiveBranch
                       });
                       setShowBatchModal(true);
                     }}
@@ -1277,6 +1283,21 @@ export const ProductCatalog: React.FC = () => {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Target Branch / Storage (منزل برانچ) *</label>
+                <select
+                  value={newBatch.agencyId}
+                  onChange={e => setNewBatch({ ...newBatch, agencyId: e.target.value })}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
+                >
+                  <option value="central">🏛️ Central Warehouse HQ</option>
+                  <option value="retail_pos">🏪 {settings.businessName || 'Main Store'} (Selling Branch / POS)</option>
+                  {agencies.map(ag => (
+                    <option key={ag.id} value={ag.id}>🏢 {ag.code}: {ag.name} ({ag.city || 'Branch'})</option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

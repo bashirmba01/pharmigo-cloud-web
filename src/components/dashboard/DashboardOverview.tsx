@@ -234,6 +234,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   }, [refreshKey, selectedBranch]);
   const allProducts = useMemo(() => db.getProducts(), [refreshKey]);
   const allCustomers = useMemo(() => db.getCustomers(), [refreshKey]);
+  const allLedgerEntries = useMemo(() => db.getAllLedgerEntries(), [refreshKey]);
   const allSuppliers = useMemo(() => db.getSuppliers(), [refreshKey]);
   const allExpenses = useMemo(() => db.getExpenses(selectedBranch), [refreshKey, selectedBranch]);
   const totalSupplierPayables = useMemo(() => {
@@ -309,7 +310,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   const profitMarginPercent = totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 1000) / 10 : 0;
 
-  // Liquid Cash vs Digital payments in period
+  // Liquid Cash vs Digital payments in period (including Khata Receive Pay cash recoveries #39b)
   const { cashTotal, digitalTotal, creditTotal } = useMemo(() => {
     let cash = 0;
     let digital = 0;
@@ -332,29 +333,55 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         cash += Math.max(0, (s.paidAmount || 0) - (s.returnedAmount || 0));
       }
     }
+
+    const now = new Date();
+    const cutoff = new Date();
+    cutoff.setDate(now.getDate() - (timeframe === '7days' ? 7 : 30));
+    const custSet = new Set(
+      (selectedBranch && selectedBranch !== 'all')
+        ? allCustomers.filter(c => !c.agencyId || c.agencyId === selectedBranch || (selectedBranch === 'central' && c.agencyId === 'ag1')).map(c => c.id)
+        : allCustomers.map(c => c.id)
+    );
+    for (const l of allLedgerEntries) {
+      if (l.type !== 'payment_received') continue;
+      if (custSet.size > 0 && !custSet.has(l.customerId)) continue;
+      if (timeframe === 'today') {
+        if (!String(l.date || '').startsWith(todayDateStr)) continue;
+      } else if (new Date(l.date) < cutoff) {
+        continue;
+      }
+      cash += Math.max(0, Number(l.credit) || 0);
+    }
+
     return { cashTotal: cash, digitalTotal: digital, creditTotal: credit };
-  }, [filteredSales]);
+  }, [filteredSales, allLedgerEntries, allCustomers, selectedBranch, timeframe, todayDateStr]);
 
   const totalKhataDue = useMemo(() => {
     return allCustomers.reduce((sum, c) => sum + c.currentDue, 0);
   }, [allCustomers]);
 
-  // 3. Stock Health Classification
+  // 3. Stock Health Classification (low-stock based on SKU total qty across batches, not isolated partial batches)
   const stockHealth = useMemo(() => {
     let safe = 0;
     let warning = 0;
     let low = 0;
     let expired = 0;
     let totalPacks = 0;
-
+    const skuTotals = new Map<string, number>();
     for (const b of allBatches) {
       totalPacks += b.stockQty;
+      skuTotals.set(b.productId, (skuTotals.get(b.productId) || 0) + (b.stockQty || 0));
+    }
+    const lowThresh = settings.lowStockAlert || 15;
+
+    for (const b of allBatches) {
       const days = b.daysUntilExpiry || 0;
+      const skuTotal = skuTotals.get(b.productId) ?? b.stockQty;
       if (days <= 0) {
         expired++;
       } else if (days <= 90) {
         warning++;
-      } else if (b.stockQty <= (settings.lowStockAlert || 15)) {
+      } else if (skuTotal <= lowThresh) {
         low++;
       } else {
         safe++;
@@ -518,9 +545,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       .slice(0, 5);
   }, [settledSales, allProducts]);
 
-  // Urgent Expiry & Low-Stock Watchlist for the Dashboard Intelligence Panel
+  // Urgent Expiry & Low-Stock Watchlist for the Dashboard Intelligence Panel (checks total SKU stock)
   const urgentWatchlist = useMemo(() => {
     const prodMap = new Map(allProducts.map(p => [p.id, p]));
+    const skuTotals = new Map<string, number>();
+    for (const b of allBatches) {
+      skuTotals.set(b.productId, (skuTotals.get(b.productId) || 0) + (b.stockQty || 0));
+    }
     const lowThresh = settings.lowStockAlert || 15;
     return allBatches
       .map(b => {
@@ -528,14 +559,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         const days = b.daysUntilExpiry ?? 999;
         const isExpired = days <= 0;
         const isNearExpiry = days > 0 && days <= 90;
-        const isLow = b.stockQty <= lowThresh;
+        const skuTotal = skuTotals.get(b.productId) ?? b.stockQty;
+        const isLow = skuTotal <= lowThresh;
         if (!isExpired && !isNearExpiry && !isLow) return null;
         const severity = isExpired ? 0 : isNearExpiry ? 1 : 2;
         return {
           id: b.id,
           name: prod?.name || b.productId,
           batchNo: b.batchNo,
-          stockQty: b.stockQty,
+          stockQty: skuTotal,
           days,
           isExpired,
           isNearExpiry,
@@ -924,7 +956,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               {mask(formatMoney(inventoryVal.retailValue, settings.currencySymbol))}
             </h4>
             <p className="text-[11px] text-slate-400 font-medium mt-1.5">
-              {tr4('Cost', 'لاگت', 'لګښت', 'التكلفة')}: <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">{mask(formatMoney(inventoryVal.costValue, settings.currencySymbol))}</span>
+              {tr4('Cost (TP/Net)', 'لاگت (TP)', 'لګښت', 'التكلفة')}: <span className="font-bold text-slate-700 dark:text-slate-300 font-mono">{mask(formatMoney(inventoryVal.costValue, settings.currencySymbol))}</span>
+              <span className="ms-1 text-[9px] text-slate-500">(Rounded vs MRP)</span>
             </p>
           </div>
         </div>
@@ -1722,7 +1755,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   {tr4('Partners & Branches Hub', 'برانچز و فرنچائز نیٹ ورک', 'د څانګو او شریکانو مرکز', 'مركز الشركاء والفروع')}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-black uppercase font-mono">
-                  {db.getAgencies().length} {tr4('Active Branches', 'فعال برانچز', 'فعالې څانګې', 'فروع نشطة')}
+                  {db.getAgencies().length || 1} {tr4('Active Branches', 'فعال برانچز', 'فعالې څانګې', 'فروع نشطة')}
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
@@ -2010,7 +2043,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                     </span>
                   </td>
                   <td className="py-2.5 text-end font-mono font-bold text-slate-900 dark:text-white">
-                    {mask(formatMoney(s.totalAmount, settings.currencySymbol))}
+                    {s.status === 'returned' || (s.totalAmount || 0) === 0 ? (
+                      <div>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 text-[9px] font-black uppercase me-1.5">Returned</span>
+                        <span className="text-slate-400 line-through">
+                          {mask(formatMoney((s.totalAmount || 0) + (s.returnedAmount || 0), settings.currencySymbol))}
+                        </span>
+                      </div>
+                    ) : (
+                      mask(formatMoney(s.totalAmount, settings.currencySymbol))
+                    )}
                   </td>
                   <td className="py-2.5 text-center text-slate-400 font-mono text-[11px]">
                     {new Date(s.soldAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

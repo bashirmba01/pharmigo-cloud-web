@@ -5850,7 +5850,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                       type="button"
                       onClick={() => {
                         const stats = db.getCounterSalesStats(selectedCounterForSubmit.id || selectedCounterForSubmit.name, currentAgency.id);
-                        const opening = selectedCounterForSubmit.openingCash || 5000;
+                        const opening = Number(selectedCounterForSubmit.openingCash ?? 0);
                         const net = Math.max(0, opening + stats.cashCollected - stats.totalSubmitted);
                         setSubmitAmount(String(net));
                       }}

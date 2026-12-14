@@ -59,11 +59,6 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const isCounterStation = Boolean(
     isCounterMode ||
     user.portalType === 'cashier' ||
-    (activeCounterNo && activeCounterNo !== 'Main Cashier Desk' && (
-      activeCounterNo.toLowerCase().includes('counter') || 
-      activeCounterNo.toLowerCase().includes('dispens') || 
-      activeCounterNo.toLowerCase().includes('sales')
-    )) ||
     (
       user.portalType !== 'admin' &&
       user.portalType !== 'partner' &&
@@ -72,19 +67,28 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   );
 
   const availableCounters = useMemo(() => {
-    const list = db.getBranchCounters(effectiveAgencyId);
-    const defaults = isCounterMode
-      ? ['Counter 1 (Sales)', 'Counter 2 (Dispenser)']
-      : ['Main Cashier Desk', 'Counter 1 (Sales)', 'Counter 2 (Dispenser)'];
-    if (list.length > 0) {
-      const names = list.map(c => c.name);
-      defaults.forEach(d => {
-        if (!names.includes(d)) names.push(d);
-      });
-      return names;
+    const rawNames = [
+      ...db.getCounters(),
+      ...db.getBranchCounters(effectiveAgencyId).map(c => c.name),
+    ];
+    const deduped: string[] = [];
+    const seenKeys = new Set<string>();
+    const seenNums = new Set<string>();
+    for (const raw of rawNames) {
+      const clean = (raw || '').trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (seenKeys.has(lower)) continue;
+      const m = lower.match(/^counter\s*(\d+)\b/);
+      if (m) {
+        if (seenNums.has(m[1])) continue;
+        seenNums.add(m[1]);
+      }
+      seenKeys.add(lower);
+      deduped.push(clean);
     }
-    return defaults;
-  }, [effectiveAgencyId, refreshKey, isCounterMode]);
+    return deduped.length > 0 ? deduped : ['Counter 1 (Main Cashier)', 'Counter 2 (Retail Front)'];
+  }, [effectiveAgencyId, refreshKey]);
 
   // Pending Token Bills Queue State
   const [showPendingQueueModal, setShowPendingQueueModal] = useState(false);
@@ -713,6 +717,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
+    const wholesaleKhataAllowed = settings.enableWholesaleKhata !== false;
+    if (paymentMode === 'credit' && !wholesaleKhataAllowed) {
+      sound.playErrorAlert();
+      setPosError('Khata / Credit billing is disabled in Store Settings.');
+      return;
+    }
     // Block Credit / Udhar on anonymous Walk-In Customer & enforce customer creditLimit
     if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
       sound.playErrorAlert();
@@ -825,6 +835,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
 
+    if (paymentMode === 'credit' && settings.enableWholesaleKhata === false) {
+      sound.playErrorAlert();
+      setPosError('Khata / Credit billing is disabled in Store Settings.');
+      return;
+    }
+
     // Block Credit / Udhar on anonymous Walk-In Customer & enforce customer creditLimit
     if (paymentMode === 'credit' && (!customer?.id || customer.id === 'c1' || customer.name.toLowerCase().includes('walk-in'))) {
       sound.playErrorAlert();
@@ -913,6 +929,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const handleCompleteTokenSale = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPendingBill) return;
+    if (billPaymentMode === 'credit' && settings.enableWholesaleKhata === false) {
+      sound.playErrorAlert();
+      setPosError('Khata / Credit billing is disabled in Store Settings.');
+      return;
+    }
 
     const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
     let finalDiscount = selectedPendingBill.discountAmount || 0;
@@ -2157,12 +2178,17 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   ].map(m => {
                     const Icon = m.icon;
                     const isSelected = paymentMode === m.id;
+                    const creditBlocked = m.id === 'credit' && (settings.enableWholesaleKhata === false || !customer?.id || customer.id === 'c1');
                     return (
                       <button
                         key={m.id}
-                        disabled={m.id === 'credit' && (!customer?.id || customer.id === 'c1')}
-                        title={m.id === 'credit' && (!customer?.id || customer.id === 'c1') ? 'Select a registered customer for Credit / Udhar' : m.label}
+                        disabled={creditBlocked}
+                        title={m.id === 'credit' && settings.enableWholesaleKhata === false ? 'Credit / Khata disabled in Store Settings' : m.id === 'credit' && (!customer?.id || customer.id === 'c1') ? 'Select a registered customer for Credit / Udhar' : m.label}
                         onClick={() => {
+                          if (m.id === 'credit' && settings.enableWholesaleKhata === false) {
+                            setPosError('Credit (Khata) billing is disabled in Store Settings.');
+                            return;
+                          }
                           if (m.id === 'credit' && (!customer?.id || customer.id === 'c1')) {
                             setPosError('Please select a registered customer before billing on Credit (Khata).');
                             return;
@@ -2490,7 +2516,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <label className="block text-slate-400 mb-1 font-semibold">{t('doctor_name')} *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Dr. Tariq Tareen (FCPS)"
+                  placeholder="e.g. Tariq Tareen (FCPS)"
                   value={doctorName}
                   onChange={e => setDoctorName(e.target.value)}
                   className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
@@ -3077,16 +3103,16 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         {[
                           { id: 'cash' as PaymentMode, label: tLabel('💵 Cash', '💵 نقد') },
                           { id: 'card' as PaymentMode, label: tLabel('💳 Card', '💳 کارڈ') },
-                          { id: 'split' as PaymentMode, label: tLabel('🔀 Jazz / Split', '🔀 مشترکہ') },
+                          { id: 'split' as PaymentMode, label: tLabel('🔀 JazzCash / Split', '🔀 جیز کیش / مشترکہ') },
                           { id: 'credit' as PaymentMode, label: tLabel('📒 Credit / Khata', '📒 ادھار کھاتہ') }
                         ].map(m => {
-                          const creditDisabled = m.id === 'credit' && (!selectedPendingBill.customerId || selectedPendingBill.customerId === 'c1');
+                          const creditDisabled = m.id === 'credit' && (settings.enableWholesaleKhata === false || !selectedPendingBill.customerId || selectedPendingBill.customerId === 'c1');
                           return (
                             <button
                               key={m.id}
                               type="button"
                               disabled={creditDisabled}
-                              title={creditDisabled ? 'Credit only for registered customers' : m.label}
+                              title={m.id === 'credit' && settings.enableWholesaleKhata === false ? 'Credit / Khata disabled in Store Settings' : creditDisabled ? 'Credit only for registered customers' : m.label}
                               onClick={() => setBillPaymentMode(m.id)}
                               className={`py-2 px-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                 billPaymentMode === m.id

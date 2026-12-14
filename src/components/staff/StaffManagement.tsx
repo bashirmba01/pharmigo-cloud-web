@@ -453,18 +453,23 @@ export const StaffManagement: React.FC = () => {
   };
 
   const handleSaveAttendance = () => {
-    const records: AttendanceRecord[] = dailyAttendanceStaff.map(emp => ({
+    const markedStaff = dailyAttendanceStaff.filter(emp => !!attendance[emp.id]);
+    if (markedStaff.length === 0) {
+      showToast('⚠️ Please mark Present, Late, Leave, or Absent for at least one staff member before saving.');
+      return;
+    }
+    const records: AttendanceRecord[] = markedStaff.map(emp => ({
       id: `att_${emp.id}_${selectedDate}`,
       employeeId: emp.id,
       employeeName: emp.name,
       date: selectedDate,
-      status: attendance[emp.id] || 'present'
+      status: attendance[emp.id]
     }));
 
     db.saveAttendance(records);
     setRefreshKey(k => k + 1);
     sound.playSuccessChime();
-    showToast('Daily attendance saved successfully! / مرکزی برانچ کی روزانہ حاضری محفوظ کر لی گئی');
+    showToast(`Daily attendance saved for ${records.length} staff members! / روزانہ حاضری محفوظ کر لی گئی`);
   };
 
   // Monthly Attendance History & Statistics Map
@@ -1485,6 +1490,57 @@ export const StaffManagement: React.FC = () => {
             </div>
           </div>
 
+          {/* Per-Staff & Per-Counter Shift Breakdown (Central HQ & All Branches, Settled Only #59) */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h4 className="font-black text-sm text-slate-900 dark:text-white">
+                  Per-Staff &amp; Counter Shift Sales Breakdown (Net Settled Bills Only)
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Excludes unpaid pending token bills and returned/cancelled invoices.
+                </p>
+              </div>
+              <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                {displayedStats.length} Staff • {totalOrdersCount} Settled Orders
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-start">
+                <thead>
+                  <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
+                    <th className="pb-2.5 text-start font-bold">Staff Member</th>
+                    <th className="pb-2.5 text-start font-bold">Role &amp; Assigned Counter</th>
+                    <th className="pb-2.5 text-center font-bold">Settled Bills</th>
+                    <th className="pb-2.5 text-end font-bold">Cash Collected</th>
+                    <th className="pb-2.5 text-end font-bold">Digital / Card</th>
+                    <th className="pb-2.5 text-end font-bold">Total Net Sales</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                  {displayedStats.map(st => (
+                    <tr key={st.employee.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                      <td className="py-2.5 font-bold text-slate-900 dark:text-white">{st.employee.name}</td>
+                      <td className="py-2.5 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                        {st.employee.role} • {st.employee.counterNo || 'Counter 1'}
+                      </td>
+                      <td className="py-2.5 text-center font-mono font-bold text-slate-900 dark:text-white">{st.ordersCount}</td>
+                      <td className="py-2.5 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                        {formatMoney(st.cashCollected, settings.currencySymbol)}
+                      </td>
+                      <td className="py-2.5 text-end font-mono text-cyan-600 dark:text-cyan-400 font-bold">
+                        {formatMoney(st.digitalCollected, settings.currencySymbol)}
+                      </td>
+                      <td className="py-2.5 text-end font-mono font-black text-slate-900 dark:text-white">
+                        {formatMoney(st.totalSalesRs, settings.currencySymbol)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           {/* Partner & Branch Shift Matrix Cards (Primary Hierarchical Unit) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {displayedAgencies.map(agency => {
@@ -1504,10 +1560,10 @@ export const StaffManagement: React.FC = () => {
                   agencyId: agency.id,
                   agencyName: agency.name,
                   assignedStaffName: branchEmps.find(e => e.counterNo === cName)?.name || agency.partnerName,
-                  openingCash: 5000,
+                  openingCash: 0,
                   totalCollected: 0,
                   totalSubmitted: 0,
-                  closingCash: 5000,
+                  closingCash: 0,
                   status: 'active'
                 }));
               }
@@ -1515,7 +1571,7 @@ export const StaffManagement: React.FC = () => {
               const countersWithStats = branchCounters.map(c => {
                 const cStat = db.getCounterSalesStats(c.name, agency.id);
                 const assignedStaff = branchEmps.find(e => e.counterNo === c.name || e.id === c.assignedStaffId) || branchEmps[0];
-                const netTill = Math.max(0, (c.openingCash || 5000) + cStat.cashCollected - (c.totalSubmitted || 0));
+                const netTill = Math.max(0, Number(c.openingCash ?? 0) + cStat.cashCollected - (c.totalSubmitted || 0));
                 return {
                   counter: c,
                   stat: cStat,
@@ -1894,10 +1950,13 @@ export const StaffManagement: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Counts */}
-                <div className="flex items-center gap-2 text-xs font-mono">
+                {/* Counts (#76 Unmarked by default until explicitly marked) */}
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-500/10 text-slate-600 dark:text-slate-300 font-bold border border-slate-500/20">
+                    Unmarked: {dailyAttendanceStaff.filter(e => !attendance[e.id]).length}
+                  </span>
                   <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold border border-emerald-500/20">
-                    Present: {dailyAttendanceStaff.filter(e => (attendance[e.id] || 'present') === 'present').length}
+                    Present: {dailyAttendanceStaff.filter(e => attendance[e.id] === 'present').length}
                   </span>
                   <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/20">
                     Late: {dailyAttendanceStaff.filter(e => attendance[e.id] === 'late').length}
@@ -1914,7 +1973,7 @@ export const StaffManagement: React.FC = () => {
               {/* Cards Grid: Daily attendance for own branch staff */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {dailyAttendanceStaff.map(emp => {
-                  const currentStatus = attendance[emp.id] || 'present';
+                  const currentStatus = attendance[emp.id] || '';
                   const isMainHQ = emp.agencyId === 'central' || !emp.agencyId;
                   const branchAgency = agencies.find(a => a.id === emp.agencyId);
 
@@ -2030,7 +2089,7 @@ export const StaffManagement: React.FC = () => {
                     {reportAttendanceStaff.reduce((sum, emp) => sum + (monthlyAttendanceMap[emp.id]?.present || 0), 0)}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    Month: {attendanceMonth}
+                    Month:{' '}{attendanceMonth}
                   </div>
                 </div>
 

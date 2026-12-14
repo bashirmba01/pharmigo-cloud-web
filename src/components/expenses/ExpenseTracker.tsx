@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Expense } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { Receipt, Plus, Calendar, Tag, X, Building2, Trash2, Search, CheckCircle2 } from 'lucide-react';
+import { Receipt, Plus, Calendar, Tag, X, Building2, Trash2, Search, CheckCircle2, Pencil } from 'lucide-react';
 
 export const ExpenseTracker: React.FC = () => {
   const { t } = useLanguage();
@@ -23,6 +23,7 @@ export const ExpenseTracker: React.FC = () => {
 
   const [expenses, setExpenses] = useState<Expense[]>(() => db.getExpenses());
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingExp, setEditingExp] = useState<Expense | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [expSearch, setExpSearch] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string>('');
@@ -34,8 +35,13 @@ export const ExpenseTracker: React.FC = () => {
     note: ''
   });
 
-  // Filtered expenses by effective branch + category + search
-  const filteredExpenses = useMemo(() => {
+  // Separate operating expenses from supplier/handover settlements (#50/51/53)
+  const isSettlementEntry = (cat: string) => {
+    const c = (cat || '').toLowerCase();
+    return c.includes('handover') || c.includes('distributor payment') || c.includes('supplier payment');
+  };
+
+  const scopedExpenses = useMemo(() => {
     let list = (isSuperAdmin && effectiveBranch === 'all')
       ? expenses
       : expenses.filter(e => {
@@ -46,9 +52,6 @@ export const ExpenseTracker: React.FC = () => {
           }
           return eAg === eff;
         });
-    if (categoryFilter !== 'all') {
-      list = list.filter(e => e.category === categoryFilter);
-    }
     if (expSearch.trim()) {
       const q = expSearch.toLowerCase().trim();
       list = list.filter(e =>
@@ -58,9 +61,24 @@ export const ExpenseTracker: React.FC = () => {
       );
     }
     return list;
-  }, [expenses, effectiveBranch, isSuperAdmin, categoryFilter, expSearch]);
+  }, [expenses, effectiveBranch, isSuperAdmin, expSearch]);
+
+  const filteredExpenses = useMemo(() => {
+    const operating = scopedExpenses.filter(e => !isSettlementEntry(e.category));
+    if (categoryFilter === 'all') return operating;
+    return operating.filter(e => e.category === categoryFilter);
+  }, [scopedExpenses, categoryFilter]);
+
+  const settlementEntries = useMemo(() => scopedExpenses.filter(e => isSettlementEntry(e.category)), [scopedExpenses]);
 
   const totalSpent = filteredExpenses.reduce((s, e) => s + e.amount, 0);
+
+  const formatReadableDate = (raw?: string) => {
+    if (!raw) return '—';
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return raw.split('T')[0];
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
 
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +110,16 @@ export const ExpenseTracker: React.FC = () => {
       spentOn: new Date().toISOString().split('T')[0],
       note: ''
     });
+  };
+
+  const handleSaveEditExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExp || (Number(editingExp.amount) || 0) <= 0) return;
+    db.saveExpense({ ...editingExp, amount: Number(editingExp.amount) });
+    setExpenses(db.getExpenses());
+    setEditingExp(null);
+    setToastMsg(`Expense "${editingExp.category}" updated.`);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const handleDeleteExpense = (exp: Expense) => {
@@ -241,7 +269,7 @@ export const ExpenseTracker: React.FC = () => {
             ) : (
               filteredExpenses.map(e => (
                 <tr key={e.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                  <td className="py-3 font-mono text-slate-600 dark:text-slate-400">{(e.spentOn || '').split('T')[0]}</td>
+                  <td className="py-3 font-mono text-slate-600 dark:text-slate-400">{formatReadableDate(e.spentOn)}</td>
                   <td className="py-3 font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Tag className="w-3.5 h-3.5 text-rose-500" />
                     <span>{e.category}</span>
@@ -259,14 +287,24 @@ export const ExpenseTracker: React.FC = () => {
                     {formatMoney(e.amount, settings.currencySymbol)}
                   </td>
                   <td className="py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteExpense(e)}
-                      title="Delete Expense Entry"
-                      className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center justify-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingExp({ ...e, spentOn: (e.spentOn || '').split('T')[0] })}
+                        title="Edit Expense Entry"
+                        className="p-1.5 rounded-lg hover:bg-amber-500/15 text-slate-400 hover:text-amber-500 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(e)}
+                        title="Delete Expense Entry"
+                        className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -274,6 +312,37 @@ export const ExpenseTracker: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      {/* Separate Supplier & Handover Settlements Section (#50/51) */}
+      {settlementEntries.length > 0 && (
+        <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+            <div>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">Supplier Payments & Cash Handovers (Not Operating Expenses)</h3>
+              <p className="text-[11px] text-slate-500">Excluded from Operating Expense KPIs to match Financial P&amp;L Reports.</p>
+            </div>
+            <span className="font-mono font-bold text-xs px-3 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+              {formatMoney(settlementEntries.reduce((s, e) => s + e.amount, 0), settings.currencySymbol)}
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800/50 text-xs">
+            {settlementEntries.map(se => (
+              <div key={se.id} className="py-2 flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white">{se.category}</span>
+                  <span className="text-slate-400 mx-2">•</span>
+                  <span className="text-slate-600 dark:text-slate-400">{se.note}</span>
+                  <span className="text-slate-400 mx-2">•</span>
+                  <span className="font-mono text-[11px] text-slate-400">{formatReadableDate(se.spentOn)}</span>
+                </div>
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                  {formatMoney(se.amount, settings.currencySymbol)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Add Expense Modal */}
       {showAddModal && (
@@ -344,6 +413,76 @@ export const ExpenseTracker: React.FC = () => {
                 className="w-full py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs transition-all shadow-lg shadow-rose-500/20 mt-2"
               >
                 Record Expense
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Expense Modal (#51) */}
+      {editingExp && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">Edit Expense Entry</h3>
+              <button onClick={() => setEditingExp(null)} className="text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditExpense} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Expense Category *</label>
+                <select
+                  value={editingExp.category}
+                  onChange={e => setEditingExp({ ...editingExp, category: e.target.value })}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
+                >
+                  <option>Shop Rent</option>
+                  <option>Electricity & Utilities</option>
+                  <option>Staff Tea & Refreshment</option>
+                  <option>Generator Fuel</option>
+                  <option>Packaging & Polythene Bags</option>
+                  <option>Maintenance & Repairs</option>
+                  <option>Software & Stationery</option>
+                  <option>Other Miscellaneous</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Amount (Rs.) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={editingExp.amount}
+                    onChange={e => setEditingExp({ ...editingExp, amount: parseFloat(e.target.value) || 0 })}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-mono text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Date</label>
+                  <input
+                    type="date"
+                    value={editingExp.spentOn}
+                    onChange={e => setEditingExp({ ...editingExp, spentOn: e.target.value })}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Particulars / Note</label>
+                <input
+                  type="text"
+                  value={editingExp.note}
+                  onChange={e => setEditingExp({ ...editingExp, note: e.target.value })}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-lg mt-2 cursor-pointer"
+              >
+                Save Changes
               </button>
             </form>
           </div>

@@ -60,7 +60,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [doctorPhone, setDoctorPhone] = useState<string>('');
   const [patientCnic, setPatientCnic] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [billingMode, setBillingModeState] = useState<'agency' | 'retail'>('agency');
+  const [billingMode, setBillingModeState] = useState<'agency' | 'retail'>('retail');
   const [manualDiscountRs, setManualDiscountRs] = useState<number>(0);
   const [heldCarts, setHeldCarts] = useState<HoldCart[]>(() => db.getHeldCarts());
   const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
