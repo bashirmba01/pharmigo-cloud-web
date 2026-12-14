@@ -47,7 +47,8 @@ const STORAGE_KEYS = {
   STOCK_INDENTS: 'pharmigo_stock_indents',
   CATEGORIES: 'pharmigo_categories',
   DEBIT_NOTES: 'pharmigo_debit_notes',
-  WANT_BOOK: 'pharmigo_want_book'
+  WANT_BOOK: 'pharmigo_want_book',
+  SUPPLIER_PAYMENTS: 'pharmigo_supplier_payments_log'
 };
 
 class PharmacyDbService {
@@ -68,7 +69,7 @@ class PharmacyDbService {
     'pharmigo_partner_deposits', 'pharmigo_salary_payments', 'pharmigo_agency_notifications',
     'pharmigo_booker_settlements', 'pharmigo_stock_indents', 'pharmigo_categories',
     'pharmigo_debit_notes', 'pharmigo_want_book', 'pharmigo_products', 'pharmigo_batches',
-    'pharmigo_agencies', 'pharmigo_branch_counters'
+    'pharmigo_agencies', 'pharmigo_branch_counters', 'pharmigo_supplier_payments_log'
   ]);
 
   constructor() {
@@ -504,6 +505,10 @@ class PharmacyDbService {
   }
 
   // --- PRODUCTS ---
+  private r2(n: any): number {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
   getProducts(): Product[] {
     if (this.productsCache !== null) {
       return this.productsCache;
@@ -512,12 +517,18 @@ class PharmacyDbService {
   }
 
   saveProduct(product: Product): void {
+    const cleanProd: Product = {
+      ...product,
+      tp: this.r2(product.tp),
+      mrp: this.r2(product.mrp),
+      salePrice: this.r2(product.salePrice)
+    };
     const list = [...this.getProducts()];
-    const idx = list.findIndex(p => p.id === product.id);
+    const idx = list.findIndex(p => p.id === cleanProd.id);
     if (idx >= 0) {
-      list[idx] = product;
+      list[idx] = cleanProd;
     } else {
-      list.unshift(product);
+      list.unshift(cleanProd);
     }
     this.productsCache = list;
     idb.set(STORAGE_KEYS.PRODUCTS, list).catch(() => {});
@@ -629,7 +640,7 @@ class PharmacyDbService {
   /** Auto-load the full Pharmigo + Pharmigrow master medicine catalog with 0 stock when empty or un-synced */
   private async ensureMasterCatalogSeeded(): Promise<void> {
     if (typeof window === 'undefined') return;
-    const CATALOG_SYNC_VERSION = '2026_12_13_clean_catalog_v2';
+    const CATALOG_SYNC_VERSION = '2026_12_14_clean_catalog_v3';
     const currentProducts = this.getProducts();
     const alreadySynced = localStorage.getItem('pharmigo_catalog_sync_version') === CATALOG_SYNC_VERSION;
     if (currentProducts.length > 0 && alreadySynced) return;
@@ -644,10 +655,15 @@ class PharmacyDbService {
     }
     const masterByName = new Map<string, Product>();
     for (const mp of masterList) {
-      masterByName.set((mp.name || '').trim().toLowerCase(), mp);
+      masterByName.set((mp.name || '').trim().toLowerCase(), {
+        ...mp,
+        tp: this.r2(mp.tp),
+        mrp: this.r2(mp.mrp),
+        salePrice: this.r2(mp.salePrice)
+      });
     }
 
-    // One-time cleanup: drop 0-stock Pharmigo-* duplicates & garbled combinatorial SKUs, and normalize Panadol prices
+    // One-time cleanup: drop 0-stock Pharmigo-* duplicates & garbled combinatorial SKUs, and normalize Panadol/float prices
     const isGarbled = (n: string) =>
       /^Pharmigo-/i.test(n) ||
       /\b(Plus Plus|Forte Forte|Eye Ointment Skin Ointment|Eye Ointment Plus Ointment|Skin Ointment Eye Ointment|Eye Ointment Eye Ointment|Betnesol Betnesol-N)\b/i.test(n) ||
@@ -655,25 +671,52 @@ class PharmacyDbService {
 
     const cleanedExisting: Product[] = [];
     const seenCleanNames = new Set<string>();
+    let productsChanged = false;
+    const panadolUpdatesById = new Map<string, Product>();
     for (const p of currentProducts) {
       const stock = stockMap.get(p.id) || 0;
       const rawName = (p.name || '').trim();
-      if (stock <= 0 && isGarbled(rawName)) continue;
+      if (stock <= 0 && isGarbled(rawName)) { productsChanged = true; continue; }
       const key = rawName.toLowerCase();
-      if (stock <= 0 && seenCleanNames.has(key)) continue;
+      if (stock <= 0 && seenCleanNames.has(key)) { productsChanged = true; continue; }
       seenCleanNames.add(key);
       const matched = masterByName.get(key);
       if (matched && /^panadol (500|650|1000)mg \(tablets\)$/i.test(rawName)) {
-        cleanedExisting.push({ ...p, tp: matched.tp, mrp: matched.mrp, salePrice: matched.salePrice });
+        const nextP = { ...p, tp: this.r2(matched.tp), mrp: this.r2(matched.mrp), salePrice: this.r2(matched.salePrice) };
+        if (nextP.tp !== p.tp || nextP.mrp !== p.mrp || nextP.salePrice !== p.salePrice) productsChanged = true;
+        panadolUpdatesById.set(p.id, nextP);
+        cleanedExisting.push(nextP);
       } else {
-        cleanedExisting.push(p);
+        const roundedP = { ...p, tp: this.r2(p.tp), mrp: this.r2(p.mrp), salePrice: this.r2(p.salePrice) };
+        if (roundedP.tp !== p.tp || roundedP.mrp !== p.mrp || roundedP.salePrice !== p.salePrice) productsChanged = true;
+        cleanedExisting.push(roundedP);
       }
     }
 
-    if (cleanedExisting.length !== currentProducts.length) {
+    if (productsChanged || cleanedExisting.length !== currentProducts.length) {
       this.productsCache = cleanedExisting;
       this.setItem(STORAGE_KEYS.PRODUCTS, cleanedExisting);
       idb.set(STORAGE_KEYS.PRODUCTS, cleanedExisting).catch(() => {});
+    }
+
+    // Sync stale flat-55 Panadol batches and round batch prices (#23, #32)
+    let batchesChanged = false;
+    const cleanedBatches = batches.map(b => {
+      const upd = panadolUpdatesById.get(b.productId);
+      const nextMrp = (upd && Math.round(b.mrp) === 55) ? upd.mrp : this.r2(b.mrp);
+      const nextSale = (upd && Math.round(b.salePrice) === 55) ? upd.salePrice : this.r2(b.salePrice);
+      const nextTp = (upd && Math.round(b.mrp) === 55) ? upd.tp : this.r2(b.tp);
+      const nextRate = b.purchaseRate !== undefined ? this.r2(b.purchaseRate) : undefined;
+      if (nextMrp !== b.mrp || nextSale !== b.salePrice || nextTp !== b.tp || nextRate !== b.purchaseRate) {
+        batchesChanged = true;
+        return { ...b, mrp: nextMrp, salePrice: nextSale, tp: nextTp, ...(nextRate !== undefined ? { purchaseRate: nextRate } : {}) };
+      }
+      return b;
+    });
+    if (batchesChanged) {
+      this.batchesCache = cleanedBatches;
+      this.setItem(STORAGE_KEYS.BATCHES, cleanedBatches);
+      idb.set(STORAGE_KEYS.BATCHES, cleanedBatches).catch(() => {});
     }
 
     const existingIds = new Set(cleanedExisting.map(p => String(p.id)));
@@ -748,6 +791,10 @@ class PharmacyDbService {
 
       return {
         ...b,
+        tp: this.r2(b.tp),
+        mrp: this.r2(b.mrp),
+        salePrice: this.r2(b.salePrice),
+        ...(b.purchaseRate !== undefined ? { purchaseRate: this.r2(b.purchaseRate) } : {}),
         daysUntilExpiry: days,
         expiryStatus
       };
@@ -833,12 +880,19 @@ class PharmacyDbService {
   }
 
   saveBatch(batch: MedicineBatch): void {
+    const cleanBatch: MedicineBatch = {
+      ...batch,
+      tp: this.r2(batch.tp),
+      mrp: this.r2(batch.mrp),
+      salePrice: this.r2(batch.salePrice),
+      ...(batch.purchaseRate !== undefined ? { purchaseRate: this.r2(batch.purchaseRate) } : {})
+    };
     const list = this.getBatches();
-    const idx = list.findIndex(b => b.id === batch.id);
+    const idx = list.findIndex(b => b.id === cleanBatch.id);
     if (idx >= 0) {
-      list[idx] = batch;
+      list[idx] = cleanBatch;
     } else {
-      list.unshift(batch);
+      list.unshift(cleanBatch);
     }
     this.batchesCache = list;
     this.setItem(STORAGE_KEYS.BATCHES, list);
@@ -1704,6 +1758,30 @@ class PharmacyDbService {
         collectedByBookerName
       });
 
+      // FIFO-settle matching credit invoices so SalesHistory, Reports, and Slips match Khata 0
+      const allSales = this.getItem<SaleInvoice[]>(STORAGE_KEYS.SALES, []);
+      let rem = amount;
+      let salesModified = false;
+      const settledSales = allSales.map(s => {
+        if (rem <= 0 || s.customerId !== customerId || s.paymentMode !== 'credit' || s.status === 'returned' || s.status === 'cancelled') return s;
+        const curDue = Math.max(0, s.balanceDue !== undefined ? s.balanceDue : ((s.totalAmount || 0) - (s.paidAmount || 0)));
+        if (curDue <= 0) return s;
+        const applyAmt = Math.min(rem, curDue);
+        rem -= applyAmt;
+        salesModified = true;
+        const nextPaid = this.r2((s.paidAmount || 0) + applyAmt);
+        const nextDue = Math.max(0, this.r2(curDue - applyAmt));
+        return {
+          ...s,
+          paidAmount: nextPaid,
+          balanceDue: nextDue,
+          paymentStatus: nextDue <= 0 ? 'paid' : 'partial'
+        };
+      });
+      if (salesModified) {
+        this.setItem(STORAGE_KEYS.SALES, settledSales);
+      }
+
       // If collected by an employee/booker, update their pending cash in hand
       if (collectedByBookerId) {
         const employees = this.getEmployees();
@@ -1734,7 +1812,21 @@ class PharmacyDbService {
 
   // --- SUPPLIERS ---
   getSuppliers(): Supplier[] {
-    return this.getItem<Supplier[]>(STORAGE_KEYS.SUPPLIERS, INITIAL_SUPPLIERS);
+    const list = this.getItem<Supplier[]>(STORAGE_KEYS.SUPPLIERS, INITIAL_SUPPLIERS);
+    return list.map(s => {
+      const cleanPhone = /^(081-284000\d|081-2820000|0300-?00000\d\d)$/i.test((s.phone || '').trim()) ? '' : s.phone;
+      const cleanNtn = /^(5298899|11223344|3277876123456)/.test((s.ntn || '').trim()) ? '' : s.ntn;
+      return (cleanPhone !== s.phone || cleanNtn !== s.ntn) ? { ...s, phone: cleanPhone, ntn: cleanNtn } : s;
+    });
+  }
+
+  getSupplierPayments(): Array<{ id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }> {
+    return this.getItem<Array<{ id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }>>(STORAGE_KEYS.SUPPLIER_PAYMENTS, []);
+  }
+
+  addSupplierPayment(entry: { id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }): void {
+    const list = this.getSupplierPayments();
+    this.setItem(STORAGE_KEYS.SUPPLIER_PAYMENTS, [entry, ...list]);
   }
 
   saveSupplier(supplier: Supplier): void {
@@ -2151,8 +2243,26 @@ class PharmacyDbService {
     if (!merged.brandName) {
       merged.brandName = INITIAL_SETTINGS.brandName || 'PHARMIGO';
     }
-    if (!merged.businessSubtitle) {
-      merged.businessSubtitle = INITIAL_SETTINGS.businessSubtitle || 'by HS Enterprises';
+    if (!merged.businessSubtitle || merged.businessSubtitle === 'by HS Enterprises') {
+      merged.businessSubtitle = INITIAL_SETTINGS.businessSubtitle || 'Pharmigo Cloud ERP';
+    }
+    if (merged.address === 'Airport Road Quetta') merged.address = '';
+    if (merged.phone === '081-2820000') merged.phone = '';
+    if (merged.ntn === '5298899') merged.ntn = '';
+    if (merged.strn === '3277876123456') merged.strn = '';
+    if (merged.drugLicenseNo === 'BLN-QTA-R/W-2024/9912') merged.drugLicenseNo = '';
+    if (merged.a4Memo) {
+      if (merged.a4Memo.subTitle === 'HS ENTERPRISES - Wholesale & Distribution Division') merged.a4Memo.subTitle = 'Wholesale & Distribution Division';
+      if (merged.a4Memo.bankDetails?.bankName === 'Meezan Bank Ltd (Islamic Banking)') merged.a4Memo.bankDetails.bankName = '';
+      if (merged.a4Memo.bankDetails?.accountTitle === 'Pharmigo Healthcare Enterprises') merged.a4Memo.bankDetails.accountTitle = '';
+      if (merged.a4Memo.bankDetails?.accountNo === '0102-0105849-01') merged.a4Memo.bankDetails.accountNo = '';
+      if (merged.a4Memo.bankDetails?.iban === 'PK45MEZN0001020105849001') merged.a4Memo.bankDetails.iban = '';
+    }
+    if (merged.voucherConfig) {
+      if (merged.voucherConfig.organizationName === 'PHARMIGO HEALTHCARE & PHARMACEUTICALS') merged.voucherConfig.organizationName = 'PHARMIGO CLOUD ERP';
+      if (merged.voucherConfig.address === 'Airport Road Quetta / Commercial Hub Pakistan') merged.voucherConfig.address = '';
+      if (merged.voucherConfig.phone === '081-2820000 / 0300-1234567') merged.voucherConfig.phone = '';
+      if (merged.voucherConfig.ntn === 'NTN: 5298899-7') merged.voucherConfig.ntn = '';
     }
     if (!merged.tagline) {
       merged.tagline = INITIAL_SETTINGS.tagline || 'Smart Pharmacy Management Simplified.';
@@ -2417,7 +2527,7 @@ class PharmacyDbService {
       if (targetDigit) {
         const sDigit = extractCounterNumber(no) || extractCounterNumber(id);
         if (sDigit && sDigit === targetDigit) return true;
-        if (targetDigit === '1' && !no && !id) return true;
+        if (targetDigit === '1' && !no && !id && counters.length <= 1) return true;
         return false;
       }
 
@@ -2503,7 +2613,7 @@ class PharmacyDbService {
     const totalTillCashCollected = cashCollected + cashierCollectedFromTokens;
 
     return {
-      salesCount: matchingSales.length,
+      salesCount: dedupMatchingSales.filter(s => s.status !== 'cancelled' && s.status !== 'returned' && (s.totalAmount || 0) > 0).length,
       completedSalesCount,
       pendingSalesCount,
       pendingSalesRs,

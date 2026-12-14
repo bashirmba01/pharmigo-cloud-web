@@ -255,7 +255,11 @@ export const SubscriptionLicensingSettings: React.FC = () => {
               </p>
             </div>
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">Last Payment Verified</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+                {health.isTrial
+                  ? tr4('Trial Plan Status', 'ٹرائل پلان حیثیت')
+                  : tr4('Last Payment Verified', 'آخری ادائیگی کی تصدیق')}
+              </span>
               <p className="text-xs font-black text-slate-900 dark:text-white font-mono mt-1">
                 {health.isTrial
                   ? tr4('Free Trial Active (No payment yet)', 'مفت ٹرائل فعال (ادائیگی باقی)')

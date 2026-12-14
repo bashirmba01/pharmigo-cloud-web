@@ -110,9 +110,9 @@ export const PurchaseInvoices: React.FC = () => {
         return updated;
       }
 
-      const itemMrp = product.mrp || product.salePrice || 100;
+      const itemMrp = Math.round((product.mrp || product.salePrice || 100) * 100) / 100;
       const itemTpPercent = 15;
-      const itemTp = product.tp || Math.round(itemMrp * (1 - itemTpPercent / 100) * 100) / 100;
+      const itemTp = Math.round((product.tp || Math.round(itemMrp * (1 - itemTpPercent / 100) * 100) / 100) * 100) / 100;
 
       const newItem: PurchaseDraftItem = {
         tempId: `draft_${product.id}_${Date.now()}_${Math.random()}`,

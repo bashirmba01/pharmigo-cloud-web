@@ -157,8 +157,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: `"${product.name}" (Batch ${batch.batchNo}) کا دستیاب اسٹاک صرف ${batch.stockQty} پیکس ہے!` };
     }
 
-    const retailUnitPrice = calculateUnitPrice(product.salePrice, product.packSize, unit);
-    const wholesaleBasePrice = product.tp || Math.round(product.salePrice * 0.85 * 100) / 100;
+    const retailUnitPrice = Math.round(calculateUnitPrice(product.salePrice, product.packSize, unit) * 100) / 100;
+    const wholesaleBasePrice = Math.round((batch?.tp || product.tp || Math.round(product.salePrice * 0.85 * 100) / 100) * 100) / 100;
     const useTpRate = billingMode === 'agency'
       ? settings.posTableConfig?.wholesaleShowTpColumn !== false
       : settings.posTableConfig?.showTpColumn === true;
@@ -339,7 +339,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const useTpRate = billingMode === 'agency'
           ? settings.posTableConfig?.wholesaleShowTpColumn !== false
           : settings.posTableConfig?.showTpColumn === true;
-        const tpPrice = product?.tp || item.tp || Math.round((product?.salePrice || item.mrp || item.unitPrice) * 0.85 * 100) / 100;
+        const tpPrice = Math.round((item.tp || product?.tp || Math.round((product?.salePrice || item.mrp || item.unitPrice) * 0.85 * 100) / 100) * 100) / 100;
         const newPrice = (unit === 'pack' && useTpRate) ? tpPrice : retailPrice;
         const disc = item.discountPercent || 0;
         return {
@@ -412,8 +412,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setItems(prev => prev.map(item => {
       if (item.unitType !== 'pack') return item;
       const product = products.find(p => p.id === item.productId);
-      const retailPack = product?.salePrice || item.mrp || item.unitPrice;
-      const tpPack = product?.tp || item.tp || Math.round(retailPack * 0.85 * 100) / 100;
+      const retailPack = Math.round((product?.salePrice || item.mrp || item.unitPrice) * 100) / 100;
+      const tpPack = Math.round((item.tp || product?.tp || Math.round(retailPack * 0.85 * 100) / 100) * 100) / 100;
       const nextPrice = useTpRate ? tpPack : retailPack;
       const disc = item.discountPercent || 0;
       return {

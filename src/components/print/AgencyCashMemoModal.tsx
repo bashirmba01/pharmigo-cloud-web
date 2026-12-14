@@ -326,7 +326,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                     </div>
                     <div className="flex">
                       <span className="w-32 font-bold text-slate-900">Address</span>
-                      <span className="text-slate-800">: {invoice.customerAddress || 'Quetta, Balochistan'}</span>
+                      <span className="text-slate-800">: {invoice.customerAddress || settings.address || 'Walk-in'}</span>
                     </div>
                   </div>
 
@@ -520,9 +520,9 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
               {/* Header: Store Identity & POS No */}
               <div className="text-center space-y-0.5 pb-2">
                 <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                  {invoice.orderType === 'retail'
-                    ? (cfg.slipTitle && cfg.slipTitle !== 'Purchase Slip' ? cfg.slipTitle : 'RETAIL CASH MEMO')
-                    : (cfg.slipTitle || 'INVOICE / RECEIPT')}
+                  {(!invoice.orderType || invoice.orderType === 'retail')
+                    ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
+                    : 'WHOLESALE / AGENCY CASH MEMO'}
                 </div>
                 <div className="text-base font-black tracking-tight text-slate-950">
                   {cfg.pharmacyName || settings.businessName}
@@ -667,10 +667,18 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 {invoice.paymentMode === 'credit' && (
                   <div className="flex justify-between text-[10px] font-black text-amber-900 pt-0.5">
                     <span>Payment Mode:</span>
-                    <span>{invoice.status === 'pending_payment' ? 'Pending Token' : 'Paid (Khata / Credit)'}</span>
+                    <span>
+                      {invoice.status === 'pending_payment'
+                        ? 'Pending Token'
+                        : balanceDue <= 0
+                        ? 'Khata Settled'
+                        : (invoice.paidAmount || 0) > 0
+                        ? 'Khata (Partial Paid)'
+                        : 'Khata Credit (On Account)'}
+                    </span>
                   </div>
                 )}
-                {(balanceDue > 0 || invoice.paymentMode === 'credit') && invoice.status !== 'pending_payment' && (
+                {balanceDue > 0 && invoice.status !== 'pending_payment' && (
                   <div className="flex justify-between text-[10px] font-black text-rose-800 pt-0.5">
                     <span>Khata Balance Due:</span>
                     <span className="font-mono">{balanceDue.toFixed(2)}</span>

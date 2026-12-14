@@ -21,8 +21,14 @@ export const SupplierDirectory: React.FC = () => {
   const [payAmount, setPayAmount] = useState('');
   const [payNote, setPayNote] = useState('');
 
+  const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const [supplierPayments, setSupplierPayments] = useState<Array<{ id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }>>(() => db.getSupplierPayments());
+
   useEffect(() => {
-    const syncSupps = () => setSuppliers(db.getSuppliers());
+    const syncSupps = () => {
+      setSuppliers(db.getSuppliers());
+      setSupplierPayments(db.getSupplierPayments());
+    };
     window.addEventListener('pharmigo_database_updated', syncSupps);
     window.addEventListener('pharmigo_remote_sync', syncSupps);
     return () => {
@@ -31,33 +37,23 @@ export const SupplierDirectory: React.FC = () => {
     };
   }, []);
 
-  const [supplierPayments, setSupplierPayments] = useState<Array<{ id: string; supplierId: string; supplierName: string; amount: number; date: string; note: string }>>(() => {
-    try {
-      const raw = localStorage.getItem('pharmigo_supplier_payments_log');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-
   const handlePaySupplierSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payingSupplier) return;
-    const amt = parseFloat(payAmount) || 0;
+    const amt = r2(parseFloat(payAmount) || 0);
     if (amt <= 0) return;
-    const updatedPayable = Math.max(0, Math.round((payingSupplier.currentPayable - amt) * 100) / 100);
+    const updatedPayable = Math.max(0, r2(payingSupplier.currentPayable - amt));
     db.updateSupplier({ ...payingSupplier, currentPayable: updatedPayable });
     const entry = {
       id: `spay_${Date.now()}`,
       supplierId: payingSupplier.id,
       supplierName: payingSupplier.name,
-      amount: Math.round(amt * 100) / 100,
-      date: new Date().toISOString().split('T')[0],
+      amount: amt,
+      date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }),
       note: payNote.trim() || 'Distributor Balance Payment',
     };
-    const nextLog = [entry, ...supplierPayments];
-    setSupplierPayments(nextLog);
-    try { localStorage.setItem('pharmigo_supplier_payments_log', JSON.stringify(nextLog)); } catch {}
+    db.addSupplierPayment(entry);
+    setSupplierPayments(db.getSupplierPayments());
     sound.playSuccessChime();
     setPayingSupplier(null);
     setPayAmount('');
@@ -291,7 +287,7 @@ export const SupplierDirectory: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. GSK Distributors Quetta"
+                  placeholder="e.g. Allied Pharma Distributors"
                   value={newSupplier.name}
                   onChange={e => setNewSupplier({ ...newSupplier, name: e.target.value })}
                   className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"

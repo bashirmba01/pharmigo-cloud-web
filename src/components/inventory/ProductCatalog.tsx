@@ -388,6 +388,11 @@ export const ProductCatalog: React.FC = () => {
                 className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
               >
                 <option value="all">All Branches (تمام برانچز کا اسٹاک)</option>
+                {!agencies.some(ag => ag.id === 'central' || ag.id === 'ag1') && (
+                  <option value="central" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                    HQ: {settings.businessName || 'Main Branch / Central HQ'}
+                  </option>
+                )}
                 {agencies.map(ag => (
                   <option key={ag.id} value={ag.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
                     {ag.code}: {ag.name} ({ag.city})

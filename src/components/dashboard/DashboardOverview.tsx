@@ -342,6 +342,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         ? allCustomers.filter(c => !c.agencyId || c.agencyId === selectedBranch || (selectedBranch === 'central' && c.agencyId === 'ag1')).map(c => c.id)
         : allCustomers.map(c => c.id)
     );
+    let recoveredKhata = 0;
     for (const l of allLedgerEntries) {
       if (l.type !== 'payment_received') continue;
       if (custSet.size > 0 && !custSet.has(l.customerId)) continue;
@@ -350,9 +351,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       } else if (new Date(l.date) < cutoff) {
         continue;
       }
-      cash += Math.max(0, Number(l.credit) || 0);
+      const amt = Math.max(0, Number(l.credit) || 0);
+      cash += amt;
+      recoveredKhata += amt;
     }
 
+    credit = Math.max(0, credit - recoveredKhata);
     return { cashTotal: cash, digitalTotal: digital, creditTotal: credit };
   }, [filteredSales, allLedgerEntries, allCustomers, selectedBranch, timeframe, todayDateStr]);
 

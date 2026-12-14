@@ -106,14 +106,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
     return db.getSales(effectiveBranch);
   }, [effectiveBranch, isSuperAdmin, isPartnerPortal, refreshKey]);
 
-  // Available counters extracted dynamically from sales + branch counters
+  // Available counters normalized & deduplicated (#27)
   const availableCounters = useMemo(() => {
-    const set = new Set<string>();
-    rawSales.forEach(s => {
-      if (s.counterNo) set.add(s.counterNo);
+    const byKey = new Map<string, string>();
+    const normalizeKey = (raw: string) => {
+      const m = raw.match(/counter\s*(\d+)/i);
+      return m ? `counter_${m[1]}` : raw.trim().toLowerCase();
+    };
+    db.getBranchCounters(effectiveBranch).forEach(c => {
+      if (c.name) byKey.set(normalizeKey(c.name), c.name.trim());
     });
-    db.getBranchCounters(effectiveBranch).forEach(c => set.add(c.name));
-    return Array.from(set).sort();
+    rawSales.forEach(s => {
+      if (s.counterNo) {
+        const k = normalizeKey(s.counterNo);
+        if (!byKey.has(k)) byKey.set(k, s.counterNo.trim());
+      }
+    });
+    return Array.from(byKey.values()).sort();
   }, [rawSales, effectiveBranch]);
 
   // Available employees / cashiers / salesmen extracted from sales + employees
@@ -133,9 +142,18 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
   const filteredSales = useMemo(() => {
     let list = rawSales;
 
-    // 1. Counter Filter
+    // 1. Counter Filter (supports canonical match e.g. "Counter 1" & "Counter 1 (Main Cashier & POS)")
     if (selectedCounter !== 'all') {
-      list = list.filter(s => s.counterNo === selectedCounter);
+      const selMatch = selectedCounter.match(/counter\s*(\d+)/i);
+      list = list.filter(s => {
+        if (!s.counterNo) return false;
+        if (s.counterNo === selectedCounter) return true;
+        if (selMatch) {
+          const sMatch = s.counterNo.match(/counter\s*(\d+)/i);
+          return sMatch?.[1] === selMatch[1];
+        }
+        return false;
+      });
     }
 
     // 2. Employee Filter
@@ -148,28 +166,34 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       );
     }
 
-    // 3. Date Range Filter
+    // 3. Date Range Filter (using PKT local calendar date #74)
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
     const yesterdayDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const yesterdayStr = yesterdayDate.toISOString().split('T')[0];
+    const yesterdayStr = yesterdayDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).getTime();
     const thisMonthPrefix = todayStr.substring(0, 7);
 
+    const toPktDate = (iso?: string) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? iso.split('T')[0] : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    };
+
     if (datePreset === 'today') {
-      list = list.filter(s => s.soldAt && s.soldAt.startsWith(todayStr));
+      list = list.filter(s => toPktDate(s.soldAt) === todayStr);
     } else if (datePreset === 'yesterday') {
-      list = list.filter(s => s.soldAt && s.soldAt.startsWith(yesterdayStr));
+      list = list.filter(s => toPktDate(s.soldAt) === yesterdayStr);
     } else if (datePreset === '7days') {
       list = list.filter(s => new Date(s.soldAt).getTime() >= sevenDaysAgo);
     } else if (datePreset === 'month') {
-      list = list.filter(s => s.soldAt && s.soldAt.startsWith(thisMonthPrefix));
+      list = list.filter(s => toPktDate(s.soldAt).startsWith(thisMonthPrefix));
     } else if (datePreset === 'custom') {
       if (startDate) {
-        list = list.filter(s => s.soldAt && s.soldAt.split('T')[0] >= startDate);
+        list = list.filter(s => toPktDate(s.soldAt) >= startDate);
       }
       if (endDate) {
-        list = list.filter(s => s.soldAt && s.soldAt.split('T')[0] <= endDate);
+        list = list.filter(s => toPktDate(s.soldAt) <= endDate);
       }
     }
 
@@ -348,9 +372,25 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         totalCash += Math.max(0, s.splitDetails?.cashAmount || 0);
         totalDigital += Math.max(0, s.splitDetails?.digitalAmount || 0);
       } else if (s.paymentMode === 'credit') {
-        totalCredit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
+        const cust = s.customerId ? db.getCustomers().find(c => c.id === s.customerId) : undefined;
+        if (cust && cust.currentDue <= 0) {
+          totalCash += Math.max(0, s.totalAmount || 0);
+        } else {
+          totalCredit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
+        }
       }
     });
+
+    // Ensure totalCredit reflects net unpaid Khata rather than inflated settled bills
+    const allCustMap = new Map(db.getCustomers().map(c => [c.id, Math.max(0, c.currentDue || 0)]));
+    if (selectedCounter === 'all' && selectedEmployee === 'all' && datePreset === 'all') {
+      const custSeenIds = new Set(filteredSales.filter(s => s.paymentMode === 'credit' && s.customerId).map(s => s.customerId!));
+      if (custSeenIds.size > 0) {
+        let actualUnpaid = 0;
+        custSeenIds.forEach(cid => { actualUnpaid += (allCustMap.get(cid) ?? 0); });
+        totalCredit = Math.min(totalCredit, actualUnpaid);
+      }
+    }
 
     return {
       totalRevenue,
@@ -587,7 +627,12 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
             >
               <option value="all">📍 All Counters / تمام کاؤنٹرز ({rawSales.length})</option>
               {availableCounters.map(cnt => {
-                const count = rawSales.filter(s => s.counterNo === cnt).length;
+                const cntMatch = cnt.match(/counter\s*(\d+)/i);
+                const count = rawSales.filter(s => {
+                  if (!s.counterNo) return false;
+                  if (s.counterNo === cnt) return true;
+                  return cntMatch ? (s.counterNo.match(/counter\s*(\d+)/i)?.[1] === cntMatch[1]) : false;
+                }).length;
                 return (
                   <option key={cnt} value={cnt}>
                     📍 {cnt} ({count} sales)

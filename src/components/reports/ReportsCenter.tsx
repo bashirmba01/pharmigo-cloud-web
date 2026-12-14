@@ -106,15 +106,20 @@ export const ReportsCenter: React.FC = () => {
     if (salesCounterFilter !== 'all') {
       list = list.filter(s => s.counterNo === salesCounterFilter);
     }
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    const toPktDate = (iso?: string) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? iso.split('T')[0] : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    };
     if (salesTimeframe === 'today') {
-      list = list.filter(s => s.soldAt && s.soldAt.startsWith(todayStr));
+      list = list.filter(s => toPktDate(s.soldAt) === todayStr);
     } else if (salesTimeframe === '7days') {
       const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).getTime();
       list = list.filter(s => new Date(s.soldAt).getTime() >= cutoff);
     } else if (salesTimeframe === 'month') {
       const monthPrefix = todayStr.substring(0, 7);
-      list = list.filter(s => s.soldAt && s.soldAt.startsWith(monthPrefix));
+      list = list.filter(s => toPktDate(s.soldAt).startsWith(monthPrefix));
     }
     if (salesSearch.trim()) {
       const q = salesSearch.toLowerCase().trim();
@@ -159,12 +164,28 @@ export const ReportsCenter: React.FC = () => {
         cash += Math.max(0, s.splitDetails?.cashAmount || 0);
         digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
       } else if (s.paymentMode === 'credit') {
-        credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
+        const cust = s.customerId ? allCustomers.find(c => c.id === s.customerId) : undefined;
+        if (cust && cust.currentDue <= 0) {
+          cash += Math.max(0, s.totalAmount || 0);
+        } else {
+          credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
+        }
       }
     });
 
+    if (salesCounterFilter === 'all' && salesTimeframe === 'all') {
+      const custCreditIds = new Set(filteredAuditSales.filter(s => s.paymentMode === 'credit' && s.customerId).map(s => s.customerId!));
+      if (custCreditIds.size > 0) {
+        let actualUnpaid = 0;
+        custCreditIds.forEach(cid => {
+          actualUnpaid += Math.max(0, allCustomers.find(c => c.id === cid)?.currentDue || 0);
+        });
+        credit = Math.min(credit, actualUnpaid);
+      }
+    }
+
     return { revenue, cash, digital, credit, discounts, pendingCount, pendingAmt, settledCount };
-  }, [filteredAuditSales]);
+  }, [filteredAuditSales, allCustomers, salesCounterFilter, salesTimeframe]);
 
   // Tab 2: Inventory & Stock Filters
   const [invSearch, setInvSearch] = useState<string>('');

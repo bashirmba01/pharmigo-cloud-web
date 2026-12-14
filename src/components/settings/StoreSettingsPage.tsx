@@ -2065,7 +2065,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.address}
                       onChange={e => updateThermalConfig({ address: e.target.value })}
-                      placeholder="Airport Road Quetta"
+                      placeholder="Enter store address (e.g. Main Market)"
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-medium"
                     />
                   </div>
@@ -2078,7 +2078,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.phone}
                       onChange={e => updateThermalConfig({ phone: e.target.value })}
-                      placeholder="081-2820000"
+                      placeholder="e.g. 0300-1234567"
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                     />
                   </div>
@@ -2106,7 +2106,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.ntn}
                       onChange={e => updateThermalConfig({ ntn: e.target.value })}
-                      placeholder="5298899"
+                      placeholder="e.g. 1234567"
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                     />
                   </div>
@@ -2119,7 +2119,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.strn || ''}
                       onChange={e => updateThermalConfig({ strn: e.target.value })}
-                      placeholder="3277876123456"
+                      placeholder="e.g. 1234567890123"
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                     />
                   </div>
@@ -2867,7 +2867,7 @@ export const StoreSettingsPage: React.FC = () => {
                         type="text"
                         value={a4Config.bankDetails.bankName}
                         onChange={e => updateA4Config({ bankDetails: { ...a4Config.bankDetails, bankName: e.target.value } })}
-                        placeholder="Meezan Bank Ltd"
+                        placeholder="e.g. Allied / HBL / Meezan"
                         className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
                       />
                     </div>
@@ -2878,7 +2878,7 @@ export const StoreSettingsPage: React.FC = () => {
                         type="text"
                         value={a4Config.bankDetails.accountTitle}
                         onChange={e => updateA4Config({ bankDetails: { ...a4Config.bankDetails, accountTitle: e.target.value } })}
-                        placeholder="Pharmigo Healthcare Enterprises"
+                        placeholder="e.g. My Pharmacy Enterprises"
                         className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
                       />
                     </div>
@@ -2889,7 +2889,7 @@ export const StoreSettingsPage: React.FC = () => {
                         type="text"
                         value={a4Config.bankDetails.accountNo}
                         onChange={e => updateA4Config({ bankDetails: { ...a4Config.bankDetails, accountNo: e.target.value } })}
-                        placeholder="0102-0105849-01"
+                        placeholder="e.g. 0102-XXXXXXX-01"
                         className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                       />
                     </div>
@@ -2900,7 +2900,7 @@ export const StoreSettingsPage: React.FC = () => {
                         type="text"
                         value={a4Config.bankDetails.iban}
                         onChange={e => updateA4Config({ bankDetails: { ...a4Config.bankDetails, iban: e.target.value } })}
-                        placeholder="PK45MEZN0001020105849001"
+                        placeholder="e.g. PKXXMEZN..."
                         className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono"
                       />
                     </div>
@@ -3041,7 +3041,7 @@ export const StoreSettingsPage: React.FC = () => {
                         {a4Config.subTitle || settings.businessSubtitle || 'Wholesale & Distribution Division'}
                       </div>
                       <div className="text-[9px] text-slate-600">
-                        {settings.address || 'Airport Road Quetta'} | Ph: {settings.phone || '081-2820000'}
+                        {[settings.address, settings.phone ? `Ph: ${settings.phone}` : ''].filter(Boolean).join(' | ') || 'Configure Store Address & Helpline in Store Profile'}
                       </div>
                       <div className="text-[9px] font-bold text-slate-800 flex items-center justify-center gap-1.5 flex-wrap">
                         {settings.ntn && <span>NTN: {settings.ntn}</span>}
@@ -3126,12 +3126,12 @@ export const StoreSettingsPage: React.FC = () => {
                     )}
 
                     {/* Bank Details */}
-                    {a4Config.showBankDetails && (
+                    {a4Config.showBankDetails && (a4Config.bankDetails.bankName || a4Config.bankDetails.accountNo || a4Config.bankDetails.iban) && (
                       <div className="p-1.5 rounded bg-slate-50 border border-slate-300 text-[8.5px] grid grid-cols-2 gap-1">
-                        <div><strong>Bank:</strong> {a4Config.bankDetails.bankName}</div>
-                        <div><strong>Title:</strong> {a4Config.bankDetails.accountTitle}</div>
-                        <div><strong>A/C:</strong> <span className="font-mono">{a4Config.bankDetails.accountNo}</span></div>
-                        <div><strong>IBAN:</strong> <span className="font-mono">{a4Config.bankDetails.iban}</span></div>
+                        {a4Config.bankDetails.bankName && <div><strong>Bank:</strong> {a4Config.bankDetails.bankName}</div>}
+                        {a4Config.bankDetails.accountTitle && <div><strong>Title:</strong> {a4Config.bankDetails.accountTitle}</div>}
+                        {a4Config.bankDetails.accountNo && <div><strong>A/C:</strong> <span className="font-mono">{a4Config.bankDetails.accountNo}</span></div>}
+                        {a4Config.bankDetails.iban && <div><strong>IBAN:</strong> <span className="font-mono">{a4Config.bankDetails.iban}</span></div>}
                       </div>
                     )}
 
@@ -3298,7 +3298,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={voucherConfig.phone}
                       onChange={e => updateVoucherConfig({ phone: e.target.value })}
-                      placeholder="081-2820000"
+                      placeholder="e.g. 0300-1234567"
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-xs"
                     />
                   </div>
@@ -3475,9 +3475,11 @@ export const StoreSettingsPage: React.FC = () => {
                       {voucherConfig.organizationSubtitle}
                     </p>
                   )}
-                  <p className="text-[9.5px] text-slate-500">
-                    {voucherConfig.address} • Ph: {voucherConfig.phone} {voucherConfig.ntn && `• ${voucherConfig.ntn}`}
-                  </p>
+                  {(voucherConfig.address || voucherConfig.phone || voucherConfig.ntn) && (
+                    <p className="text-[9.5px] text-slate-500">
+                      {[voucherConfig.address, voucherConfig.phone ? `Ph: ${voucherConfig.phone}` : '', voucherConfig.ntn].filter(Boolean).join(' • ')}
+                    </p>
+                  )}
 
                   <div className="mt-2 py-1 px-3 bg-slate-950 text-white rounded-lg inline-block">
                     <span className="text-[11px] font-black tracking-wider uppercase">

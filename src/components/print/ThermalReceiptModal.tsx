@@ -85,7 +85,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             {/* Header: Store Identity & POS No */}
             <div className="text-center space-y-0.5 pb-2">
               <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                {invoice.orderType === 'retail'
+                {(!invoice.orderType || invoice.orderType === 'retail')
                   ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
                   : 'WHOLESALE / AGENCY CASH MEMO'}
               </div>
@@ -230,20 +230,20 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                   <span>Payment Mode:</span>
                   <span>
                     {(invoice.balanceDue ?? netTotalWithTax) <= 0
-                      ? 'Credit / Khata (Settled)'
+                      ? 'Khata Settled'
                       : (invoice.paidAmount || 0) > 0
-                      ? 'Credit / Khata (Partial Paid)'
-                      : 'Credit / Khata (Unpaid)'}
+                      ? 'Khata (Partial Paid)'
+                      : 'Khata Credit (On Account)'}
                   </span>
                 </div>
               )}
-              {invoice.paymentMode === 'credit' && (
+              {invoice.paymentMode === 'credit' && (invoice.paidAmount || 0) > 0 && (
                 <div className="flex justify-between text-[9.5px] text-slate-700 pt-0.5">
-                  <span>Paid Now:</span>
+                  <span>Advance Paid:</span>
                   <span className="font-mono font-bold">{(invoice.paidAmount || 0).toFixed(2)}</span>
                 </div>
               )}
-              {((invoice.balanceDue ?? 0) > 0 || (invoice.paymentMode === 'credit' && (invoice.balanceDue ?? netTotalWithTax) > 0)) && (
+              {(invoice.balanceDue ?? (invoice.paymentMode === 'credit' ? Math.max(0, netTotalWithTax - (invoice.paidAmount || 0)) : 0)) > 0 && (
                 <div className="flex justify-between text-[10px] font-black text-rose-800 pt-0.5">
                   <span>Khata Balance Due:</span>
                   <span className="font-mono">{(invoice.balanceDue ?? Math.max(0, netTotalWithTax - (invoice.paidAmount || 0))).toFixed(2)}</span>

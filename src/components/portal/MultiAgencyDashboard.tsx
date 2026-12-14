@@ -63,16 +63,17 @@ export const MultiAgencyDashboard: React.FC = () => {
   const [agencyCode, setAgencyCode] = useState('');
   const [phone, setPhone] = useState('');
   const [partnerCnic, setPartnerCnic] = useState('');
-  const [city, setCity] = useState('Quetta');
+  const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [partnerRoleType, setPartnerRoleType] = useState<PartnerRoleType>('operating_branch');
-  const [initialInvestment, setInitialInvestment] = useState<string>('2000000');
+  const [initialInvestment, setInitialInvestment] = useState<string>('');
   const [profitShareModel, setProfitShareModel] = useState<ProfitShareModel>('equity_percent');
   const [equityPercent, setEquityPercent] = useState<string>('25');
   const [marginPercent, setMarginPercent] = useState<string>('16');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [countersInput, setCountersInput] = useState('Counter 1, Counter 2');
+  const [showPartnerPassword, setShowPartnerPassword] = useState(false);
+  const [countersInput, setCountersInput] = useState('Counter 1');
   const [agencyColor, setAgencyColor] = useState<string>('emerald');
   const [notes, setNotes] = useState('');
 
@@ -237,7 +238,10 @@ export const MultiAgencyDashboard: React.FC = () => {
         const opening = Number(c.openingCash ?? 0);
         return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
       }, 0);
-      const totalVaultCash = Math.max(0, totalSettledToBranch - totalRemittedToHQ);
+      const hqKhataCashRecovered = db.getAllLedgerEntries()
+        .filter(l => l.type === 'payment_received' && !l.collectedByBookerId)
+        .reduce((sum, l) => sum + Math.max(0, Number(l.credit) || 0), 0);
+      const totalVaultCash = Math.max(0, totalSettledToBranch - totalRemittedToHQ) + hqKhataCashRecovered;
       const totalPendingDrawerCash = totalCashInBookerHands + allCounterNetTillCash;
 
       return {
@@ -290,8 +294,12 @@ export const MultiAgencyDashboard: React.FC = () => {
           const opening = Number(c.openingCash ?? 0);
           return sum + Math.max(0, opening + cStats.cashCollected - (c.totalSubmitted || cStats.totalSubmitted));
         }, 0);
+      const branchCustIds = new Set(allCustomers.filter(c => (c.agencyId || 'central') === selectedAgencyId || (selectedAgencyId === 'central' && (!c.agencyId || c.agencyId === 'ag1'))).map(c => c.id));
+      const branchKhataCashRecovered = db.getAllLedgerEntries()
+        .filter(l => l.type === 'payment_received' && !l.collectedByBookerId && branchCustIds.has(l.customerId))
+        .reduce((sum, l) => sum + Math.max(0, Number(l.credit) || 0), 0);
       const totalRemittedToHQ = agMatrix ? agMatrix.partnerRemittedToHQ : (branchStats.totalRemittedToHQ || 0);
-      const totalVaultCash = branchStats.managerVaultCash || 0;
+      const totalVaultCash = (branchStats.managerVaultCash || 0) + branchKhataCashRecovered;
       const totalPendingDrawerCash = (agMatrix ? agMatrix.totalCashInBookerHands : 0) + branchCountersNetTill;
 
       return {
@@ -3370,14 +3378,25 @@ export const MultiAgencyDashboard: React.FC = () => {
                   </div>
                   <div>
                     <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">Password (پاس ورڈ) *</label>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder="Enter secure password"
-                      className="w-full py-2 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showPartnerPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        placeholder="Enter secure password"
+                        className="w-full py-2 px-3 pe-9 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPartnerPassword(v => !v)}
+                        className="absolute inset-y-0 end-2.5 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                        title={showPartnerPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPartnerPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div>

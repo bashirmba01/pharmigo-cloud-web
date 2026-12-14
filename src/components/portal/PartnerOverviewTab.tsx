@@ -121,20 +121,42 @@ export const PartnerOverviewTab: React.FC<PartnerOverviewTabProps> = ({
     let credit = 0;
 
     for (const s of filteredSales) {
+      if (s.status === 'returned' || s.totalAmount === 0) continue;
+      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
       if (s.paymentMode === 'cash') {
-        cash += s.paidAmount;
+        cash += effectivePaid;
       } else if (s.paymentMode === 'split' && s.splitDetails) {
-        cash += s.splitDetails.cashAmount;
-        digital += s.splitDetails.digitalAmount;
-      } else if (s.paymentMode === 'card') {
-        digital += s.paidAmount;
+        cash += Math.max(0, s.splitDetails.cashAmount || 0);
+        digital += Math.max(0, s.splitDetails.digitalAmount || 0);
+      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
+        digital += effectivePaid;
       } else if (s.paymentMode === 'credit') {
-        credit += (s.totalAmount - s.paidAmount);
-        cash += s.paidAmount;
+        credit += Math.max(0, s.totalAmount - (s.paidAmount || 0));
+        cash += Math.max(0, (s.paidAmount || 0) - (s.returnedAmount || 0));
       }
     }
-    return { cashTotal: cash, digitalTotal: digital, creditTotal: credit };
-  }, [filteredSales]);
+
+    const custIds = new Set(branchCustomers.filter(c => c.agencyId === currentAgency.id).map(c => c.id));
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - (timeframe === '7days' ? 7 : 30));
+    const todayPkt = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    let recovered = 0;
+    for (const l of db.getAllLedgerEntries()) {
+      if (l.type !== 'payment_received') continue;
+      if (custIds.size > 0 && !custIds.has(l.customerId)) continue;
+      const dStr = String(l.date || '');
+      if (timeframe === 'today') {
+        if (!dStr.startsWith(todayPkt)) continue;
+      } else if (new Date(l.date) < cutoff) {
+        continue;
+      }
+      const amt = Math.max(0, Number(l.credit) || 0);
+      cash += amt;
+      recovered += amt;
+    }
+
+    return { cashTotal: cash, digitalTotal: digital, creditTotal: Math.max(0, credit - recovered) };
+  }, [filteredSales, branchCustomers, currentAgency.id, timeframe]);
 
   const totalExpenseAmt = useMemo(() => {
     return branchExpenses.reduce((sum, e) => sum + e.amount, 0);
