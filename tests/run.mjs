@@ -15,3 +15,4 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [out], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/pos-tile-contrast.test.mjs'], { stdio: 'inherit' });

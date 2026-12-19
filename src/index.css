@@ -1038,13 +1038,40 @@ html:not(.dark) .login-glass {
   color: #0f172a;
 }
 
-/* POS medicine names: never white-on-white in light mode. The
+/* POS Quick-Sale tile text: explicit contrast-safe token pairs,
+   independent of the light remap layer and its exclusions.
+   Light: deep slate on white tile. Dark: near-white on slate tile.
+   Blocked (expired) name: deep rose on rose-50 / pale rose on dark. */
+.pos-tile-name {
+  color: #0f172a !important;
+}
+.dark .pos-tile-name {
+  color: #f8fafc !important;
+}
+.pos-tile-name-blocked {
+  color: #881337 !important;
+}
+.dark .pos-tile-name-blocked {
+  color: #fecdd3 !important;
+}
+button:hover .pos-tile-name:not(.pos-tile-name-blocked) {
+  color: #047857 !important;
+}
+.dark button:hover .pos-tile-name:not(.pos-tile-name-blocked) {
+  color: #34d399 !important;
+}
+.pos-tile-sub {
+  color: #475569 !important;
+}
+.dark .pos-tile-sub {
+  color: #94a3b8 !important;
+}
+
+/* POS search names: never white-on-white in light mode. The
    highlighted search row (text-white on emerald) is excluded. */
-html:not(.dark) .pos-tile-name:not(.text-white),
 html:not(.dark) .pos-search-name:not(.text-white) {
   color: #0f172a !important;
 }
-html:not(.dark) button:hover .pos-tile-name:not(.text-white),
 html:not(.dark) button:hover .pos-search-name:not(.text-white) {
   color: #047857 !important;
 }
