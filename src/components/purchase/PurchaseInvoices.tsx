@@ -574,7 +574,7 @@ export const PurchaseInvoices: React.FC = () => {
           </div>
 
           {/* Product Selection Bar: Catalog Picker Button + Instant Search */}
-          <div className="bg-gradient-to-r from-slate-900 to-slate-950 p-5 rounded-3xl border border-slate-800 text-white shadow-xl space-y-3">
+          <div className="preserve-dark bg-gradient-to-r from-slate-900 to-slate-950 p-5 rounded-3xl border border-slate-800 text-white shadow-xl space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-black text-white flex items-center gap-2">
@@ -1116,7 +1116,7 @@ export const PurchaseInvoices: React.FC = () => {
       {/* ========================================================================= */}
       {showCatalogModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-hidden">
-          <div className="w-full max-w-5xl h-[90vh] rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col text-white overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-5xl h-[90vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col text-slate-900 dark:text-white overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/80">
               <div className="flex items-center gap-3">

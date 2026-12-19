@@ -333,7 +333,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {brandStyles.brandName}
                   </span>
                   <span 
-                    className="text-[10px] block font-semibold leading-none mt-0.5"
+                    className={`text-[10px] block font-semibold leading-none mt-0.5 ${brandStyles.accentTextClass}`}
                     style={brandStyles.accentTextInlineStyle}
                   >
                     {brandStyles.subtitle || 'Navigation Menu'}

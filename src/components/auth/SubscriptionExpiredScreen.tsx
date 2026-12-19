@@ -99,7 +99,7 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 select-none overflow-y-auto">
+    <div className="preserve-dark fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 select-none overflow-y-auto">
       {/* Background ambient glow */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-rose-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />

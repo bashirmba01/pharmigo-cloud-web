@@ -147,7 +147,7 @@ const AppContent: React.FC = () => {
 
   if (isInitialSyncing) {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-4 text-white select-none">
+      <div className="preserve-dark fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-4 text-white select-none">
         <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-4 shadow-xl shadow-emerald-500/15 animate-pulse text-2xl font-black">
           ✚
         </div>

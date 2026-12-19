@@ -3634,8 +3634,8 @@ export const StoreSettingsPage: React.FC = () => {
                     <div className="text-right hidden md:block">
                       <span className="text-[10px] font-mono text-slate-400 block">Theme Palette:</span>
                       <span 
-                        className="text-xs font-extrabold uppercase"
-                        style={{ color: previewStyles.primaryColor }}
+                        className={`text-xs font-extrabold uppercase ${previewStyles.accentTextClass}`}
+                        style={previewStyles.accentTextInlineStyle}
                       >
                         {settings.brandTheme === 'custom' ? 'Custom Gradient' : (BRAND_COLOR_PRESETS[settings.brandTheme as keyof typeof BRAND_COLOR_PRESETS]?.name || 'Emerald Teal')}
                       </span>

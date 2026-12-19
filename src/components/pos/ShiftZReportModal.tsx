@@ -87,7 +87,7 @@ export const ShiftZReportModal: React.FC<ShiftZReportModalProps> = ({
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
       <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[95vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-slate-800 to-slate-700 text-white">
+        <div className="flex items-center justify-between px-5 py-4 preserve-dark bg-gradient-to-r from-slate-800 to-slate-700 text-white">
           <div className="flex items-center gap-2.5">
             <FileText className="w-5 h-5 text-amber-400" />
             <div>

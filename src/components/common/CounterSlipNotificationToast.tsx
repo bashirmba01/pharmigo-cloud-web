@@ -131,7 +131,7 @@ export const CounterSlipNotificationToast: React.FC<CounterSlipToastProps> = ({
 
   return (
     <aside aria-label="Real-time Counter Bill Notification" className="fixed top-4 right-4 sm:top-5 sm:right-6 z-50 max-w-md w-[calc(100vw-2rem)] sm:w-96 animate-slide-down-bounce">
-      <div className="rounded-2xl bg-slate-950/95 backdrop-blur-xl border-2 border-amber-400 shadow-[0_20px_60px_-15px_rgba(245,158,11,0.45)] text-white p-4 overflow-hidden relative group">
+      <div className="preserve-dark rounded-2xl bg-slate-950/95 backdrop-blur-xl border-2 border-amber-400 shadow-[0_20px_60px_-15px_rgba(245,158,11,0.45)] text-white p-4 overflow-hidden relative group">
         {/* Animated Glow Top Accent Bar */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-emerald-400 to-amber-500 animate-gradient-shift" />
 
