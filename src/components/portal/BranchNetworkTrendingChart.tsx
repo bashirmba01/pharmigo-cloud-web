@@ -777,11 +777,11 @@ export const BranchNetworkTrendingChart: React.FC<BranchNetworkTrendingChartProp
           <div 
             className="absolute top-2 pointer-events-none transition-all duration-150 z-30"
             style={{
-              left: `${Math.max(16, Math.min(84, (activeHoverX / width) * 100))}%`,
+              left: `${Math.max(30, Math.min(70, (activeHoverX / width) * 100))}%`,
               transform: 'translateX(-50%)'
             }}
           >
-            <div className="preserve-dark bg-slate-950/95 text-white backdrop-blur-2xl px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/80 min-w-[220px] text-xs">
+            <div className="preserve-dark bg-slate-950/95 text-white backdrop-blur-2xl px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/80 min-w-[200px] max-w-[calc(100vw-3rem)] text-xs">
               <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2 font-black text-slate-300">
                 <span className="flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-emerald-400" />
