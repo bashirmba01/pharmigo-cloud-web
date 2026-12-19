@@ -235,7 +235,7 @@ export const ReturnsManager: React.FC = () => {
                 No customer medicine returns recorded yet.
               </div>
             ) : (
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
                 <thead>
                   <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
                     <th className="pb-3 text-start font-bold">Return #</th>
@@ -348,7 +348,7 @@ export const ReturnsManager: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
                 <thead>
                   <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
                     <th className="pb-3 text-start font-bold">Debit Note #</th>
@@ -476,8 +476,8 @@ export const ReturnsManager: React.FC = () => {
                   <span className="text-[11px] text-slate-400">Total Eligible Batches: {nearExpiryBatches.length}</span>
                 </div>
 
-                <div className="max-h-72 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950/40">
-                  <table className="w-full text-xs text-left">
+                <div className="max-h-72 overflow-y-auto table-scroll rounded-2xl border border-slate-800 bg-slate-950/40">
+                  <table className="w-full min-w-[680px] sticky-first-col text-xs text-left">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/60 text-[11px]">
                         <th className="p-2.5 text-center">Select</th>
@@ -692,7 +692,7 @@ export const ReturnsManager: React.FC = () => {
             </div>
 
             {/* Table */}
-            <table className="w-full text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <div className="table-scroll rounded-xl border border-slate-200"><table className="w-full min-w-[560px] text-xs">
               <thead className="bg-slate-100 text-slate-700 border-b border-slate-200">
                 <tr>
                   <th className="p-2 text-left">Medicine</th>
@@ -725,7 +725,7 @@ export const ReturnsManager: React.FC = () => {
                   </td>
                 </tr>
               </tfoot>
-            </table>
+            </table></div>
 
             {/* Signature Block */}
             <div className="grid grid-cols-2 gap-8 pt-6 text-xs text-center border-t border-slate-200">
