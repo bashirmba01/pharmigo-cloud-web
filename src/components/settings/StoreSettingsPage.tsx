@@ -3,7 +3,8 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { StoreSettings, ThermalSlipConfig, A4MemoConfig, PaymentMode, PosTableConfig, VoucherConfig } from '../../types/pharmacy.ts';
-import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, DEFAULT_POS_TABLE_CONFIG, DEFAULT_VOUCHER_CONFIG } from '../../services/seedData.ts';
+import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, DEFAULT_POS_TABLE_CONFIG, DEFAULT_VOUCHER_CONFIG, realDrugLicense } from '../../services/seedData.ts';
+import { ConfirmModal } from '../common/ModalShell.tsx';
 import { formatMoney } from '../../utils/money.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
 import { 
@@ -299,7 +300,7 @@ export const StoreSettingsPage: React.FC = () => {
       organizationSubtitle: 'Retail & Multi-Branch Pharmacy Network',
       paperFormat: 'a4',
       showUrduDeclaration: true,
-      urduDeclarationText: 'مذکورہ بالا تنخواہ و مراعات کی رقم میں نے کیش / بینک کے ذریعے مکمل وصول پائی اور اب کوئی بقایا یا دعویٰ نہیں۔',
+      urduDeclarationText: 'میں تصدیق کرتا/کرتی ہوں کہ مذکورہ بالا تنخواہ و مراعات کی رقم میں نے نقد / بینک ٹرانسفر کے ذریعے مکمل طور پر وصول پائی ہے، اس سلپ کے تحت اب میرا کوئی بقایا، دعویٰ یا مطالبہ باقی نہیں رہا، اور یہ وصولی میری مکمل رضامندی سے درج کی گئی ہے۔',
       preparedByTitle: 'Prepared By (اکاؤنٹس / کیشیئر)',
       checkedByTitle: 'Checked By (آڈیٹر / فارماسسٹ)',
       approvedByTitle: 'Approved By (مینجر / پارٹنر)',
@@ -316,7 +317,7 @@ export const StoreSettingsPage: React.FC = () => {
       organizationSubtitle: 'Wholesale & Inventory Procurement Division',
       paperFormat: 'a4',
       showUrduDeclaration: true,
-      urduDeclarationText: 'سپلائی شدہ ادویات کے بل کے عوض یہ رقم وصول پائی، تمام کھاتہ کلیئر ہے۔',
+      urduDeclarationText: 'میں تصدیق کرتا/کرتی ہوں کہ سپلائی شدہ ادویات کے بل کے عوض مذکورہ بالا رقم میں نے مکمل طور پر وصول پائی ہے، اس بل کے تحت تمام کھاتہ کلیئر ہے اور اب کوئی بقایا یا مطالبہ باقی نہیں رہا۔',
       preparedByTitle: 'Purchase Officer (پرچیز آفیسر)',
       checkedByTitle: 'Auditor / Accountant (اکاؤنٹنٹ)',
       approvedByTitle: 'Managing Partner (پارٹنر دستخط)',
@@ -333,7 +334,7 @@ export const StoreSettingsPage: React.FC = () => {
       organizationSubtitle: 'Pharmacy Operational Expenses',
       paperFormat: '80mm_thermal',
       showUrduDeclaration: true,
-      urduDeclarationText: 'مذکورہ اخراجات کی ادائیگی کیش کی صورت میں موصول ہوئی۔',
+      urduDeclarationText: 'میں تصدیق کرتا/کرتی ہوں کہ مذکورہ اخراجات کی ادائیگی مجھے نقد / بینک ٹرانسفر کے ذریعے مکمل طور پر موصول ہوئی ہے اور اس واؤچر کے تحت اب کوئی بقایا یا مطالبہ باقی نہیں رہا۔',
       preparedByTitle: 'Cashier (کاؤنٹر کیشیئر)',
       checkedByTitle: 'Floor Supervisor',
       approvedByTitle: 'Shift Manager',
@@ -442,27 +443,48 @@ export const StoreSettingsPage: React.FC = () => {
     });
   };
 
+  const [counterError, setCounterError] = useState<string | null>(null);
+  // Round 15 (D3): in-app confirm replaces window.confirm.
+  const [deleteCounterTarget, setDeleteCounterTarget] = useState<string | null>(null);
+
   const handleAddCounter = () => {
     const clean = newCounterName.trim();
-    if (!clean) return;
+    // Round 15 (D15): empty/invalid input gets a visible message.
+    if (!clean) {
+      setCounterError('Counter ka naam likhen — khali naam add nahi ho sakta.');
+      return;
+    }
+    if (clean.length < 2) {
+      setCounterError('Counter ka naam kam az kam 2 characters ka ho.');
+      return;
+    }
     const ok = db.addCounter(clean);
     if (ok) {
       setSettings(db.getSettings());
       setNewCounterName('');
+      setCounterError(null);
       setCounterMessage(`Added counter: "${clean}"`);
       setTimeout(() => setCounterMessage(null), 3000);
     } else {
-      alert('Counter already exists or invalid name');
+      setCounterError(`Counter "${clean}" pehle se mojood hai ya naam durust nahi.`);
     }
   };
 
   const handleDeleteCounter = (cName: string) => {
-    if (window.confirm(`Are you sure you want to remove counter "${cName}"? / کیا آپ واقعی اس کاؤنٹر کو ڈیلیٹ کرنا چاہتے ہیں؟`)) {
-      db.deleteCounter(cName);
-      setSettings(db.getSettings());
-      setCounterMessage(`Removed counter: "${cName}"`);
+    setDeleteCounterTarget(cName);
+  };
+
+  const confirmDeleteCounter = () => {
+    if (!deleteCounterTarget) return;
+    const ok = db.deleteCounter(deleteCounterTarget);
+    setSettings(db.getSettings());
+    if (ok) {
+      setCounterMessage(`Removed counter: "${deleteCounterTarget}"`);
       setTimeout(() => setCounterMessage(null), 3000);
+    } else {
+      setCounterError('Aakhri counter delete nahi ho sakta — kam az kam ek counter lazmi hai.');
     }
+    setDeleteCounterTarget(null);
   };
 
   const handleSaveEditCounter = (oldName: string) => {
@@ -545,7 +567,7 @@ export const StoreSettingsPage: React.FC = () => {
             </span>
             <button
               type="button"
-              onClick={() => setSettings(prev => ({ ...prev, defaultPrintFormat: 'thermal' }))}
+              onClick={() => setSettings(prev => { const next = { ...prev, defaultPrintFormat: 'thermal' as const }; db.saveSettings(next, selectedBranch); return next; })}
               className={`px-2.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1 text-[11px] ${
                 (settings.defaultPrintFormat || 'thermal') === 'thermal'
                   ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
@@ -557,7 +579,7 @@ export const StoreSettingsPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setSettings(prev => ({ ...prev, defaultPrintFormat: 'a4' }))}
+              onClick={() => setSettings(prev => { const next = { ...prev, defaultPrintFormat: 'a4' as const }; db.saveSettings(next, selectedBranch); return next; })}
               className={`px-2.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1 text-[11px] ${
                 settings.defaultPrintFormat === 'a4'
                   ? 'bg-indigo-600 text-white font-black shadow-sm'
@@ -770,7 +792,20 @@ export const StoreSettingsPage: React.FC = () => {
                   <button
                     key={tabItem.id}
                     type="button"
-                    onClick={() => setActiveTab(tabItem.id)}
+                    onClick={() => {
+                      setActiveTab(tabItem.id);
+                      // Round 15 (D8): the Print toggle follows the active
+                      // designer module — opening A4 makes A4 the default
+                      // print format (persisted immediately), and vice versa.
+                      if (tabItem.id === 'a4_memo_designer' || tabItem.id === 'thermal_designer') {
+                        const fmt = tabItem.id === 'a4_memo_designer' ? 'a4' : 'thermal';
+                        setSettings(prev => {
+                          const next = { ...prev, defaultPrintFormat: fmt as 'a4' | 'thermal' };
+                          db.saveSettings(next, selectedBranch);
+                          return next;
+                        });
+                      }
+                    }}
                     className={`group flex flex-col items-start text-start gap-1.5 p-2.5 rounded-2xl border transition-all cursor-pointer ${
                       isActive
                         ? activeStyles
@@ -1484,7 +1519,7 @@ export const StoreSettingsPage: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[560px] text-xs text-start">
                     <thead className="text-slate-400 border-b border-slate-800 text-[11px]">
                       <tr>
                         <th className="pb-2 text-start font-bold ps-2">Product Description</th>
@@ -2017,7 +2052,7 @@ export const StoreSettingsPage: React.FC = () => {
                             paidAmount: '1,500',
                             balanceDue: '0',
                             balanceSection: '',
-                            drugLicense: settings.drugLicenseNo || 'BLN-QTA-2024',
+                            drugLicense: realDrugLicense(settings.drugLicenseNo) || 'DSL (not set)',
                             paymentMode: 'CASH'
                           }
                         )}
@@ -2552,14 +2587,16 @@ export const StoreSettingsPage: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Table Header */}
+                  {/* Table Header — Round 15 (D7+D13): Expiry column wired to
+                      the toggle; Total gets a wider, non-clipping span. */}
                   <div className="py-1 border-b border-slate-900 text-[9px] font-bold grid grid-cols-12 gap-1 text-center">
-                    <span className="col-span-5 text-start">Product</span>
+                    <span className="col-span-4 text-start">Product</span>
                     <span className="col-span-2 text-end">Price</span>
                     <span className="col-span-1 text-center">Qty</span>
+                    {thermalConfig.showExpiryDate && <span className="col-span-2 text-center">Exp</span>}
                     {thermalConfig.showDiscountCol && <span className="col-span-1 text-center">Disc</span>}
                     {thermalConfig.showSalesTaxCol && <span className="col-span-1 text-center">S.Tax</span>}
-                    <span className={`text-end ${thermalConfig.showDiscountCol && thermalConfig.showSalesTaxCol ? 'col-span-2' : 'col-span-4'}`}>
+                    <span className={`text-end whitespace-nowrap ${(thermalConfig.showDiscountCol ? 1 : 0) + (thermalConfig.showSalesTaxCol ? 1 : 0) + (thermalConfig.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (thermalConfig.showDiscountCol || thermalConfig.showSalesTaxCol || thermalConfig.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
                       Total
                     </span>
                   </div>
@@ -2572,14 +2609,15 @@ export const StoreSettingsPage: React.FC = () => {
                           {item.name}
                         </div>
                         <div className="grid grid-cols-12 gap-1 text-[9px] text-slate-800">
-                          <span className="col-span-5 text-[8.5px] text-slate-600 truncate">
+                          <span className="col-span-4 text-[8.5px] text-slate-600 break-words">
                             {thermalConfig.showBatchNo && `[${item.batch}]`} {thermalConfig.showRackLocation && `• ${item.rack}`}
                           </span>
                           <span className="col-span-2 text-end font-mono">{item.price.toFixed(2)}</span>
                           <span className="col-span-1 text-center font-bold">{item.qty}</span>
+                          {thermalConfig.showExpiryDate && <span className="col-span-2 text-center font-mono">{item.exp}</span>}
                           {thermalConfig.showDiscountCol && <span className="col-span-1 text-center font-mono">{item.disc.toFixed(2)}</span>}
                           {thermalConfig.showSalesTaxCol && <span className="col-span-1 text-center font-mono">{item.stax.toFixed(2)}</span>}
-                          <span className={`text-end font-bold font-mono ${thermalConfig.showDiscountCol && thermalConfig.showSalesTaxCol ? 'col-span-2' : 'col-span-4'}`}>
+                          <span className={`text-end font-bold font-mono whitespace-nowrap ${(thermalConfig.showDiscountCol ? 1 : 0) + (thermalConfig.showSalesTaxCol ? 1 : 0) + (thermalConfig.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (thermalConfig.showDiscountCol || thermalConfig.showSalesTaxCol || thermalConfig.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
                             {item.total.toFixed(2)}
                           </span>
                         </div>
@@ -3568,8 +3606,8 @@ export const StoreSettingsPage: React.FC = () => {
 
                 {/* Urdu Declaration */}
                 {voucherConfig.showUrduDeclaration && (
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-300 text-end font-urdu text-[11px] leading-relaxed text-slate-800">
-                    <p>{voucherConfig.urduDeclarationText}</p>
+                  <div dir="rtl" className="p-2 rounded-lg bg-slate-50 border border-slate-300 text-end font-urdu text-[11px] leading-relaxed text-slate-800">
+                    <p className="whitespace-pre-wrap break-words">{voucherConfig.urduDeclarationText}</p>
                   </div>
                 )}
 
@@ -4143,10 +4181,10 @@ export const StoreSettingsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">Drug Sale License No *</label>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">Drug Sale License No (optional — license milne par likhen)</label>
                 <input
                   type="text"
-                  required
+                  placeholder="DSL-XXXX-XXXX"
                   value={settings.drugLicenseNo}
                   onChange={e => setSettings({ ...settings, drugLicenseNo: e.target.value })}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-emerald-500"
@@ -4755,7 +4793,7 @@ export const StoreSettingsPage: React.FC = () => {
                         </div>
                       ) : (
                         <>
-                          <div className="text-xs font-black text-slate-900 dark:text-white truncate">{cntr}</div>
+                          <div className="text-xs font-black text-slate-900 dark:text-white break-words">{cntr}</div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Terminal Station #{idx + 1}</div>
                         </>
                       )}
@@ -4815,6 +4853,20 @@ export const StoreSettingsPage: React.FC = () => {
                   <span>{counterMessage}</span>
                 </p>
               )}
+              {counterError && (
+                <p className="text-[11px] text-rose-500 mt-2 font-bold flex items-center gap-1">
+                  <span>{counterError}</span>
+                </p>
+              )}
+              <ConfirmModal
+                open={!!deleteCounterTarget}
+                title="Counter Delete Karen?"
+                message={deleteCounterTarget ? <>Kya aap waqai counter <strong>"{deleteCounterTarget}"</strong> remove karna chahte hain? Is counter par assign staff ko doosra counter select karna hoga.</> : ''}
+                confirmLabel="Delete Counter"
+                cancelLabel="Cancel"
+                onConfirm={confirmDeleteCounter}
+                onCancel={() => setDeleteCounterTarget(null)}
+              />
             </div>
           </div>
         </div>
@@ -4939,6 +4991,21 @@ export const StoreSettingsPage: React.FC = () => {
 
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
+                  Expiry Alert Threshold (دن — kitne din pehle alert)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={settings.expiryAlertDays ?? 90}
+                  onChange={e => setSettings({ ...settings, expiryAlertDays: Math.max(1, Math.min(365, parseInt(e.target.value) || 90)) })}
+                  className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Dashboard Expiry Alerts aur watchlist isi window se ginay jate hain.</p>
+              </div>
+
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
                   Default Payment Mode at POS Terminal
                 </label>
                 <select
@@ -5041,17 +5108,28 @@ export const StoreSettingsPage: React.FC = () => {
                 <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
                   Tax / VAT Rate (%) — {settings.taxEnabled ? 'ENABLED' : 'OFF'}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
+                  <label className="flex items-center gap-1.5 shrink-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.taxEnabled || false}
+                      onChange={e => setSettings({ ...settings, taxEnabled: e.target.checked })}
+                      className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                    />
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Tax ON</span>
+                  </label>
                   <input
                     type="number"
                     step="0.1"
                     min="0"
                     max="100"
+                    disabled={!settings.taxEnabled}
                     value={settings.taxRate ?? 0}
-                    onChange={e => setSettings({ ...settings, taxRate: parseFloat(e.target.value) || 0, taxEnabled: (parseFloat(e.target.value) || 0) > 0 })}
-                    className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
+                    onChange={e => setSettings({ ...settings, taxRate: parseFloat(e.target.value) || 0 })}
+                    className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold disabled:opacity-40 disabled:cursor-not-allowed"
                   />
                 </div>
+                {!settings.taxEnabled && <p className="text-[10px] text-slate-400 mt-1">Tax OFF hai — rate tab hi likh sakte hain jab Tax ON ho.</p>}
               </div>
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
