@@ -173,16 +173,23 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       };
     }
 
-    const completed = db.completePendingSale(selectedPendingBill.id, {
-      paymentMode: billPaymentMode,
-      paidAmount: paid,
-      changeAmount: change,
-      discountAmount: finalDiscount,
-      totalAmount: finalTotal,
-      cashierId: user?.id,
-      cashierName: user?.fullName,
-      splitDetails
-    });
+    let completed: SaleInvoice | null = null;
+    try {
+      completed = db.completePendingSale(selectedPendingBill.id, {
+        paymentMode: billPaymentMode,
+        paidAmount: paid,
+        changeAmount: change,
+        discountAmount: finalDiscount,
+        totalAmount: finalTotal,
+        cashierId: user?.id,
+        cashierName: user?.fullName,
+        splitDetails
+      });
+    } catch (err: any) {
+      // Round 11: settlement re-validates batch expiry.
+      alert(err?.message || 'Sale blocked: expired medicine cannot be sold.');
+      return;
+    }
 
     sound.playSuccessChime();
     if (completed) {
@@ -759,7 +766,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           <Sales7DayChart sales={settledSales} settings={settings} privacyMode={privacyMode} />
         </div>
         <ExpiryTimeline batches={allBatches} settings={settings} privacyMode={privacyMode} />
-        <KhataAgeing entries={allLedgerEntries} settings={settings} privacyMode={privacyMode} />
+        <KhataAgeing entries={allLedgerEntries} customers={allCustomers} settings={settings} privacyMode={privacyMode} />
         <div className="lg:col-span-2 2xl:col-span-4">
           <TopMedicinesBars
             items={topProducts.map(p => ({ name: p.product.name, unitsSold: p.unitsSold, revenue: p.revenue }))}
@@ -1137,7 +1144,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   onClick={() => setChartVisual('capsules')}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
                     chartVisual === 'capsules'
-                      ? 'bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                      ? 'bg-emerald-600 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -1148,7 +1155,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   onClick={() => setChartVisual('spline')}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
                     chartVisual === 'spline'
-                      ? 'bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                      ? 'bg-emerald-600 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -2260,7 +2267,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-0.5">Discount ({settings.currencySymbol || 'Rs.'}):</label>
+                        <label className="text-[10px] text-slate-400 block mb-0.5">Discount ({settings.currencySymbol || 'Rs'}):</label>
                         <input
                           type="number"
                           value={billCustomDiscountRs || ''}
@@ -2354,7 +2361,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                           </p>
                         </div>
                         <div className="relative">
-                          <span className="absolute start-3 top-2.5 font-mono font-bold text-slate-400 text-xs">{settings.currencySymbol || 'Rs.'}</span>
+                          <span className="absolute start-3 top-2.5 font-mono font-bold text-slate-400 text-xs">{settings.currencySymbol || 'Rs'}</span>
                           <input
                             type="number"
                             value={customerTenderedNote}
@@ -2391,7 +2398,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                             }}
                             className="flex-1 py-1.5 px-2 rounded-xl bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono font-bold text-xs border border-slate-200 dark:border-slate-800 cursor-pointer"
                           >
-                            {settings.currencySymbol || 'Rs.'} {amt}
+                            {settings.currencySymbol || 'Rs'} {amt}
                           </button>
                         ))}
                       </div>
