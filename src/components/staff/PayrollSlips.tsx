@@ -358,8 +358,8 @@ export const PayrollSlips: React.FC = () => {
 
               {/* Urdu Declaration */}
               {voucherConfig.showUrduDeclaration && (
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-300 text-end font-urdu text-[11px] leading-relaxed text-slate-800">
-                  <p>{voucherConfig.urduDeclarationText}</p>
+                <div dir="rtl" className="p-2 rounded-lg bg-slate-50 border border-slate-300 text-end font-urdu text-[11px] leading-relaxed text-slate-800">
+                  <p className="whitespace-pre-wrap break-words">{voucherConfig.urduDeclarationText}</p>
                 </div>
               )}
 
@@ -431,7 +431,7 @@ export const PayrollSlips: React.FC = () => {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Bonus ({settings.currencySymbol})</label>
                   <input
