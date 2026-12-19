@@ -333,7 +333,7 @@ export interface ThermalSlipConfig {
   fbrServicesFee: number;               // Standard FBR Fee: e.g. 1
   enableFbrQrCode: boolean;             // Toggle FBR verification QR code
   fbrQrPayloadType: 'url' | 'fiscal_string'; // FBR verification URL or raw string
-  fbrNoticeText: string;                // "Verify this invoice through FBR TaxAsaan MobileApp or SMS at 9966 and win exciting prizes in draw"
+  fbrNoticeText: string;                // "Verify this invoice through FBR TaxAsaan Mobile App or SMS at 9966 and win exciting prizes in draw"
   
   // Table Columns Visibility
   showBatchNo: boolean;                 // Show/hide Batch number
