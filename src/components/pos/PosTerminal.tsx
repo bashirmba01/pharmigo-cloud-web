@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { clampDiscountPercent, moneyInputValue, roundMoney } from '../../utils/currency.ts';
 import { analyzeBatchExpiry, isBatchSellable, isBatchExpired, sortBatchesFEFO, type BlockedCartLine } from '../../utils/fefo.ts';
 import { sound } from '../../services/soundService.ts';
 import { lanSync } from '../../services/lanSync.ts';
@@ -482,6 +483,43 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   };
 
   const prevSearchQueryRef = useRef<string>('');
+  // Round 15 (D5): shared name-match predicate. Multi-token queries
+  // ("expired test", "panadol 500") match when EVERY token hits a word
+  // in name/salt/company or the SKU — so suggestions appear while
+  // typing a name, not only for exact prefixes.
+  const matchesNameQuery = (p: Product, q: string): boolean => {
+    const name = p.name.toLowerCase();
+    const salt = (p.salt || '').toLowerCase();
+    const company = (p.company || '').toLowerCase();
+    const sku = (p.sku || '').toLowerCase();
+    const words = [...name.split(/[\s\-+/()]+/), ...salt.split(/[\s\-+/()]+/), ...company.split(/[\s\-+/()]+/)].filter(Boolean);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return false;
+    if (q.length <= 2 && tokens.length === 1) {
+      return name.startsWith(q) || salt.startsWith(q) || sku.startsWith(q) || words.some(w => w.startsWith(q));
+    }
+    return tokens.every(tok =>
+      words.some(w => w.startsWith(tok)) ||
+      name.includes(tok) ||
+      salt.includes(tok) ||
+      company.includes(tok) ||
+      sku.startsWith(tok)
+    );
+  };
+
+  const findNameMatches = (rawQuery: string): Product[] => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return [];
+    const filtered = allProducts.filter(p => matchesNameQuery(p, q));
+    filtered.sort((a, b) => {
+      const scoreA = rankProduct(a, q);
+      const scoreB = rankProduct(b, q);
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      return a.name.localeCompare(b.name);
+    });
+    return filtered.slice(0, 15);
+  };
+
   // Handle Search Filtering with Strict Prefix Filtering
   useEffect(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -495,35 +533,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     const queryChanged = prevSearchQueryRef.current !== q;
     prevSearchQueryRef.current = q;
 
-    // For short queries (1 or 2 letters, like 'p' or 'pa'):
-    // ONLY include medicines where medicine name (or words in name) starts with query,
-    // or generic/salt starts with query.
-    const filtered = allProducts.filter(p => {
-      const name = p.name.toLowerCase();
-      const salt = (p.salt || '').toLowerCase();
-      const sku = (p.sku || '').toLowerCase();
-      const nameWords = name.split(/[\s\-+/()]+/);
-      const saltWords = salt.split(/[\s\-+/()]+/);
-
-      if (q.length <= 2) {
-        return (
-          name.startsWith(q) ||
-          salt.startsWith(q) ||
-          sku.startsWith(q)
-        );
-      }
-
-      // For 3+ characters: allow name match, salt match, or sku match
-      return (
-        name.startsWith(q) ||
-        nameWords.some(w => w.startsWith(q)) ||
-        name.includes(q) ||
-        salt.startsWith(q) ||
-        saltWords.some(w => w.startsWith(q)) ||
-        salt.includes(q) ||
-        sku.startsWith(q)
-      );
-    });
+    const filtered = allProducts.filter(p => matchesNameQuery(p, q));
 
     filtered.sort((a, b) => {
       const scoreA = rankProduct(a, q);
@@ -554,7 +564,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   }, [highlightedIndex, searchResults]);
 
   // Direct Barcode Scan / Fast Add to Billing
-  const handleBarcodeScan = (scannedCode: string): boolean => {
+  const handleBarcodeScan = (scannedCode: string, opts?: { silent?: boolean }): boolean => {
     const rawCode = scannedCode.trim();
     if (!rawCode) return false;
     const code = rawCode.toLowerCase();
@@ -617,8 +627,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       }
       return true;
     } else {
-      sound.playErrorAlert();
-      setPosError(tLabel(`No medicine found matching barcode/code "${rawCode}"`, `اس بارکوڈ کی دوا موجود نہیں ہے "${rawCode}"`));
+      // Round 15 (D5): a typed medicine NAME is not a barcode. Only
+      // code-like input (digits / SKU-shaped, no spaces) gets the
+      // barcode error; name-like input falls back to name search in
+      // the caller instead of a misleading "no medicine found".
+      const codeLike = !/\s/.test(rawCode) && /\d/.test(rawCode);
+      if (!opts?.silent && codeLike) {
+        sound.playErrorAlert();
+        setPosError(tLabel(`No medicine found matching barcode/code "${rawCode}"`, `اس بارکوڈ کی دوا موجود نہیں ہے "${rawCode}"`));
+      }
       return false;
     }
   };
@@ -717,14 +734,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     setRevealAllCost(prev => !prev);
   };
 
-  // Auto-fill Paid Amount:
+  // Auto-fill Paid Amount: (Round 15 D1 — always 2dp, no float tails)
   useEffect(() => {
     if (paymentMode === 'cash' || paymentMode === 'card') {
-      if (totalAmount > 0) {
-        setPaidAmountInput(totalAmount.toString());
-      } else {
-        setPaidAmountInput('');
-      }
+      setPaidAmountInput(moneyInputValue(totalAmount));
     } else if (paymentMode === 'credit') {
       setPaidAmountInput('0');
     }
@@ -861,6 +874,18 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setPosError('Please add items to cart before checkout.');
       return;
     }
+    // Round 15 (D1): hard-block checkout if any discount exceeds the
+    // admin cap, regardless of how it got into state (defense in depth).
+    const discountCap = activePosConfig.maxDiscountAllowedPercent;
+    const overCapItem = items.find(i => (i.discountPercent || 0) > discountCap);
+    if (discountPercent > discountCap || overCapItem) {
+      sound.playErrorAlert();
+      setPosError(tLabel(
+        `Admin Policy: discount above ${discountCap}% is not allowed. Reduce the discount to continue.`,
+        `ایڈمن پالیسی: ${discountCap}% سے زیادہ رعایت کی اجازت نہیں۔ رعایت کم کریں۔`
+      ));
+      return;
+    }
     if (!expiryGatePassed()) return;
 
     // Narcotic Check
@@ -983,15 +1008,25 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     }
 
     const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
+    // Round 15 (D1): custom token-bill discounts obey the same absolute cap.
+    const capRs = roundMoney((baseAmount * activePosConfig.maxDiscountAllowedPercent) / 100);
     let finalDiscount = selectedPendingBill.discountAmount || 0;
     if (billCustomDiscountRs > 0) {
       finalDiscount = billCustomDiscountRs;
     } else if (billCustomDiscountPercent > 0) {
-      finalDiscount = Math.round((baseAmount * billCustomDiscountPercent) / 100);
+      finalDiscount = roundMoney((baseAmount * clampDiscountPercent(billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent).percent) / 100);
     }
-    const finalTotal = Math.max(0, baseAmount - finalDiscount);
-    const paid = parseFloat(billPaidAmount) || finalTotal;
-    const change = Math.max(0, paid - finalTotal);
+    if (finalDiscount > capRs) {
+      sound.playErrorAlert();
+      setPosError(tLabel(
+        `Admin Policy: discount above ${activePosConfig.maxDiscountAllowedPercent}% (Rs ${capRs}) is not allowed.`,
+        `ایڈمن پالیسی: ${activePosConfig.maxDiscountAllowedPercent}% سے زیادہ رعایت کی اجازت نہیں۔`
+      ));
+      return;
+    }
+    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+    const paid = roundMoney(parseFloat(billPaidAmount) || finalTotal);
+    const change = roundMoney(Math.max(0, paid - finalTotal));
 
     let completed: SaleInvoice | null = null;
     try {
@@ -1037,9 +1072,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   };
 
   return (
-    <div className="p-2.5 lg:p-4 flex flex-col lg:flex-row gap-3.5 min-h-[calc(100vh-4.5rem)] lg:h-[calc(100vh-4.5rem)] overflow-y-auto lg:overflow-hidden">
+    <div className="p-2.5 lg:p-4 flex flex-col lg:flex-row gap-3.5 lg:min-h-[calc(100vh-4.5rem)] lg:h-[calc(100vh-4.5rem)] lg:overflow-hidden">
       {/* Left Column: Fast Search & Cart Items List */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800/80 p-4 backdrop-blur-xl shadow-sm">
+      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800/80 p-3 sm:p-4 backdrop-blur-xl shadow-sm">
         
         {/* Cashier & Counter Official Status Dossier Bar */}
         <div className="mb-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
@@ -1077,7 +1112,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           </div>
 
           {!isCounterStation ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Want Book (Out of stock demands) Button */}
               <button
                 type="button"
@@ -1149,7 +1184,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowWantBookModal(true)}
@@ -1224,12 +1259,33 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         handleSelectProduct(prod);
                         return;
                       }
-                      const handled = handleBarcodeScan(searchQuery.trim());
+                      const handled = handleBarcodeScan(searchQuery.trim(), { silent: true });
                       if (handled) {
                         e.preventDefault();
                         e.stopPropagation();
                         return;
                       }
+                      // Round 15 (D5): Enter on a typed name falls back to
+                      // name search — show suggestions instead of treating
+                      // the name as a barcode.
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const nameMatches = findNameMatches(searchQuery.trim());
+                      if (nameMatches.length > 0) {
+                        setSearchResults(nameMatches);
+                        setHighlightedIndex(0);
+                        setPosError(tLabel(
+                          `Name se ${nameMatches.length} dawai mili — neeche se select karen (↑/↓ + Enter).`,
+                          `نام سے ${nameMatches.length} ادویات ملیں — نیچے سے منتخب کریں۔`
+                        ));
+                      } else {
+                        sound.playErrorAlert();
+                        setPosError(tLabel(
+                          `No medicine found for "${searchQuery.trim()}" — name, salt ya barcode check karen.`,
+                          `"${searchQuery.trim()}" کی کوئی دوا نہیں ملی — نام، سالٹ یا بارکوڈ چیک کریں۔`
+                        ));
+                      }
+                      return;
                     } else {
                       // Empty Search Bar + Enter: Trigger Receive Cash or Send to Cashier!
                       if (items.length > 0) {
@@ -1257,7 +1313,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               {/* Search Dropdown Results with Prefix Priority & Arrow/PageUp/PageDown Highlight */}
               {searchResults.length > 0 && (
-                <div className="absolute start-0 end-0 top-full mt-1.5 min-w-[340px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
+                <div className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
                   {searchResults.map((prod, idx) => {
                     const isHighlighted = idx === highlightedIndex;
                     // Sellable stock only (FEFO list excludes expired);
@@ -1350,6 +1406,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   })}
                 </div>
               )}
+              {searchQuery.trim() && searchResults.length === 0 && (
+                <div className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 px-4 py-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {tLabel('Koi dawai nahi mili — naam, salt ya barcode dobara check karen.', 'کوئی دوا نہیں ملی — نام، سالٹ یا بارکوڈ دوبارہ چیک کریں۔')}
+                </div>
+              )}
             </div>
 
             {/* Customer Picker Dropdown */}
@@ -1396,7 +1457,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     setBusinessMode('agency');
                     setBillingMode('agency');
                     if (posConfig.autoFillPaidAmountWholesale && totalAmount > 0) {
-                      setPaidAmountInput(totalAmount.toString());
+                      setPaidAmountInput(moneyInputValue(totalAmount));
                     } else {
                       setPaidAmountInput('');
                     }
@@ -1416,7 +1477,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     setBusinessMode('retail');
                     setBillingMode('retail');
                     if (posConfig.autoFillPaidAmountRetail !== false && totalAmount > 0) {
-                      setPaidAmountInput(totalAmount.toString());
+                      setPaidAmountInput(moneyInputValue(totalAmount));
                     } else {
                       setPaidAmountInput('');
                     }
@@ -1476,15 +1537,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </div>
 
                 {/* Delivery Address */}
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                  <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-full sm:w-auto">
+                  <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Address:</span>
                   <input
                     type="text"
                     value={customerAddress}
                     onChange={e => setCustomerAddress(e.target.value)}
                     placeholder="e.g. double road quetta"
-                    className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none w-36"
+                    className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none flex-1 min-w-[140px] sm:w-36 sm:flex-none"
                   />
                 </div>
               </div>
@@ -1492,7 +1553,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
             {/* Quick Doctor / Prescriber input in Retail mode */}
             {businessMode === 'retail' && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-full sm:w-auto">
                 <Stethoscope className="w-3.5 h-3.5 text-cyan-500 flex-shrink-0" />
                 <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{tLabel('Doctor (Optional):', 'ڈاکٹر (اختیاری):')}</span>
                 <input
@@ -1529,7 +1590,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
 
         {/* Cart Items Table */}
-        <div className="flex-1 overflow-x-auto overflow-y-auto mt-2 custom-scrollbar">
+        <div className="flex-1 table-scroll overflow-y-auto mt-2 custom-scrollbar min-h-[220px] lg:min-h-0">
           {items.length === 0 ? (
             <div className="h-full flex flex-col p-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
@@ -1642,7 +1703,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </div>
             </div>
           ) : (
-            <table className="w-full text-[11px] text-start">
+            <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
               <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] sticky top-0 bg-white/95 dark:bg-slate-900/90 backdrop-blur z-10">
                 <tr>
                   <th className="pb-2 text-start font-bold ps-2">{t('item_col_product')}</th>
@@ -1901,14 +1962,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                               value={currentDisc}
                               onFocus={e => e.currentTarget.select()}
                               onChange={e => {
-                                let val = parseFloat(e.target.value) || 0;
+                                const val = parseFloat(e.target.value) || 0;
                                 const maxAllowed = activePosConfig.maxDiscountAllowedPercent;
-                                if (val > maxAllowed && user.role !== 'admin' && user.portalType !== 'admin') {
+                                // Round 15 (D1): cap is absolute for every role (admin included).
+                                const { percent, exceeded } = clampDiscountPercent(val, maxAllowed);
+                                if (exceeded) {
                                   sound.playErrorAlert();
                                   setPosError(tLabel(`Admin Policy: Maximum item discount allowed is ${maxAllowed}%!`, `ایڈمن کی مقرر کردہ زیادہ سے زیادہ رعایت ${maxAllowed}% ہے`));
-                                  val = maxAllowed;
                                 }
-                                updateCartItem(item.batchId, { discountPercent: val });
+                                updateCartItem(item.batchId, { discountPercent: percent });
                               }}
                               onKeyDown={e => {
                                 const maxAllowed = activePosConfig.maxDiscountAllowedPercent;
@@ -2208,14 +2270,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       step="0.5"
                       value={discountPercent || ''}
                       onChange={e => {
-                        let val = parseFloat(e.target.value) || 0;
+                        const val = parseFloat(e.target.value) || 0;
                         const maxLimit = activePosConfig.maxDiscountAllowedPercent;
-                        if (val > maxLimit && user.role !== 'admin' && user.portalType !== 'admin') {
+                        // Round 15 (D1): cap is absolute for every role (admin included).
+                        const { percent, exceeded } = clampDiscountPercent(val, maxLimit);
+                        if (exceeded) {
                           sound.playErrorAlert();
                           setPosError(tLabel(`Admin Policy: Maximum allowed invoice discount is ${maxLimit}%!`, `ایڈمن کی اجازت سے زیادہ رعایت نہیں دی جا سکتی (${maxLimit}%)`));
-                          val = maxLimit;
                         }
-                        setDiscountPercent(Math.max(0, Math.min(100, val)));
+                        setDiscountPercent(percent);
                       }}
                       className="w-16 py-1 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-end font-mono font-bold text-slate-900 dark:text-white text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
                     />
@@ -2332,7 +2395,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           handleCheckout();
                         }
                       }}
-                      placeholder={businessMode === 'retail' ? totalAmount.toString() : '0.00'}
+                      placeholder={businessMode === 'retail' ? moneyInputValue(totalAmount) || '0.00' : '0.00'}
                       className="w-32 py-1.5 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-end font-mono text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
@@ -2400,7 +2463,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               <button
                 type="button"
                 onClick={handleSendToCashier}
-                disabled={items.length === 0}
+                disabled={items.length === 0 || discountPercent > activePosConfig.maxDiscountAllowedPercent}
                 className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:from-slate-200 disabled:to-slate-200 dark:disabled:from-slate-800 dark:disabled:to-slate-800 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-xl shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 hover:scale-[1.01] cursor-pointer"
               >
                 <Ticket className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5] shrink-0" />
@@ -2411,8 +2474,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <button
                   type="button"
                   onClick={handleCheckout}
-                  disabled={items.length === 0}
-                  className={`py-2.5 px-2.5 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer border whitespace-nowrap ${
+                  disabled={items.length === 0 || discountPercent > activePosConfig.maxDiscountAllowedPercent}
+                  className={`py-2.5 px-2.5 min-h-[44px] rounded-xl disabled:opacity-60 disabled:cursor-not-allowed font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer border text-center leading-tight ${
                     paymentMode === 'credit'
                       ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 border-amber-500/50'
                       : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
@@ -2449,7 +2512,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               <button
                 type="button"
                 onClick={handleCheckout}
-                disabled={items.length === 0}
+                disabled={items.length === 0 || discountPercent > activePosConfig.maxDiscountAllowedPercent}
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-sm tracking-wide shadow-xl shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 hover:scale-[1.01] cursor-pointer"
               >
                 <Check className="w-5 h-5 stroke-[2.5]" />
@@ -2481,7 +2544,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <button
                   type="button"
                   onClick={handleSendToCashier}
-                  disabled={items.length === 0}
+                  disabled={items.length === 0 || discountPercent > activePosConfig.maxDiscountAllowedPercent}
                   className="py-2.5 px-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed text-amber-700 dark:text-amber-300 font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-amber-500/30"
                   title="Generate Token Slip and send bill to cashier queue"
                 >
@@ -2494,12 +2557,57 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
       </div>
 
+      {/* Mobile sticky checkout bar: total + complete-sale stay reachable
+          while scrolling the stacked cart on phones. Sits above the fixed
+          bottom nav (z-30) and below modals/toasts (z-50). */}
+      {items.length > 0 && (
+        <div className="pos-checkout-bar lg:hidden sticky bottom-[4.75rem] md:bottom-3 z-20 mt-1 rounded-2xl bg-white/97 dark:bg-slate-900/97 backdrop-blur-xl border border-emerald-500/40 shadow-2xl shadow-emerald-900/20 px-3 pt-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="min-w-0 shrink-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
+                {tLabel('Total', 'کل رقم')} • {totalItemsCount} {tLabel('items', 'اشیاء')}
+              </div>
+              <div className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight truncate">
+                {formatMoney(totalAmount, settings)}
+              </div>
+            </div>
+            {isCounterStation ? (
+              <button
+                type="button"
+                onClick={handleSendToCashier}
+                className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                <Ticket className="w-4 h-4 stroke-[2.5] shrink-0" />
+                <span className="truncate">{tLabel('Send to Cashier', 'کیشئر کو بھیجیں')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCheckout}
+                className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+              >
+                <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
+                <span className="truncate">
+                  {paymentMode === 'credit'
+                    ? tLabel('Complete Credit Sale', 'ادھار بل مکمل کریں')
+                    : paymentMode === 'card'
+                    ? tLabel('Complete Card Sale', 'کارڈ بل مکمل کریں')
+                    : paymentMode === 'split'
+                    ? tLabel('Complete Split Sale', 'مشترکہ بل مکمل کریں')
+                    : tLabel('Complete Cash Sale', 'نقد بل مکمل کریں')}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* --- MODALS --- */}
 
       {/* 1. Multiple Batches Selection Modal (FEFO Guidance) */}
       {showBatchModal && selectedProductForBatch && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <MedicineImage product={selectedProductForBatch} size="md" />
@@ -2579,7 +2687,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 1b. Expired checkout block dialog (Round 11) */}
       {showExpiredBlockModal && (
         <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-500/60 p-6 shadow-2xl space-y-4" role="alertdialog" aria-modal="true">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-500/60 p-4 sm:p-6 shadow-2xl space-y-4" role="alertdialog" aria-modal="true">
             <div className="flex items-start gap-3">
               <span className="text-3xl" aria-hidden="true">⛔</span>
               <div>
@@ -2626,7 +2734,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 2. Held Carts Modal */}
       {showHeldModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white text-base">{t('held_carts_modal_title')}</h3>
               <button onClick={() => setShowHeldModal(false)} className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
@@ -2674,7 +2782,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 3. Narcotic Prescription Details Modal */}
       {showNarcoticModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-500/40 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-500/40 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <ShieldAlert className="w-6 h-6 text-indigo-400" />
               <div>
@@ -2737,7 +2845,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 4. Split Payment Modal */}
       {showSplitPaymentModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-sm max-h-[92dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <h3 className="font-bold text-white text-base">{tLabel('Split Payment', 'مشترکہ ادائیگی')}</h3>
             <p className="text-xs text-slate-400">Total Net: <span className="font-bold text-emerald-400 font-mono">{formatMoney(totalAmount, settings.currencySymbol)}</span></p>
 
@@ -2748,9 +2856,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="number"
                   value={splitCash || ''}
                   onChange={e => {
-                    const cash = parseFloat(e.target.value) || 0;
+                    const cash = roundMoney(parseFloat(e.target.value) || 0);
                     setSplitCash(cash);
-                    setSplitDigital(Math.max(0, totalAmount - cash));
+                    setSplitDigital(roundMoney(Math.max(0, totalAmount - cash)));
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
                 />
@@ -2762,9 +2870,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="number"
                   value={splitDigital || ''}
                   onChange={e => {
-                    const dig = parseFloat(e.target.value) || 0;
+                    const dig = roundMoney(parseFloat(e.target.value) || 0);
                     setSplitDigital(dig);
-                    setSplitCash(Math.max(0, totalAmount - dig));
+                    setSplitCash(roundMoney(Math.max(0, totalAmount - dig)));
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
                 />
@@ -2822,7 +2930,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 6. POS Cash Handover / Submission Modal */}
       {showCashSubmitModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-4 sm:p-6 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-sm">
@@ -2934,7 +3042,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 6. Token Bill Slip Modal (Dispenser -> Cashier Queue Routing) */}
       {showTokenModal && generatedTokenInvoice && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-5 text-center">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl space-y-5 text-center">
             <div className="w-16 h-16 rounded-3xl bg-amber-500/20 text-amber-500 flex items-center justify-center mx-auto border border-amber-500/40">
               <Ticket className="w-8 h-8" />
             </div>
@@ -3250,15 +3358,16 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               {/* Calculations Block */}
               {(() => {
                 const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
+                const capRs = roundMoney((baseAmount * activePosConfig.maxDiscountAllowedPercent) / 100);
                 let finalDiscount = selectedPendingBill.discountAmount || 0;
                 if (billCustomDiscountRs > 0) {
-                  finalDiscount = billCustomDiscountRs;
+                  finalDiscount = Math.min(billCustomDiscountRs, capRs);
                 } else if (billCustomDiscountPercent > 0) {
-                  finalDiscount = Math.round((baseAmount * billCustomDiscountPercent) / 100);
+                  finalDiscount = roundMoney((baseAmount * clampDiscountPercent(billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent).percent) / 100);
                 }
-                const finalTotal = Math.max(0, baseAmount - finalDiscount);
-                const paid = parseFloat(billPaidAmount) || 0;
-                const change = Math.max(0, paid - finalTotal);
+                const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+                const paid = roundMoney(parseFloat(billPaidAmount) || 0);
+                const change = roundMoney(Math.max(0, paid - finalTotal));
 
                 return (
                   <>
@@ -3276,7 +3385,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             type="number"
                             placeholder={`${settings.currencySymbol || 'Rs'} 0`}
                             value={billCustomDiscountRs || ''}
-                            onChange={e => setBillCustomDiscountRs(parseFloat(e.target.value) || 0)}
+                            onChange={e => setBillCustomDiscountRs(roundMoney(parseFloat(e.target.value) || 0))}
                             className="w-20 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-end font-mono text-xs font-bold focus:outline-none focus:border-emerald-500 text-slate-900 dark:text-white"
                           />
                           <span className="text-emerald-600 font-bold font-mono">
@@ -3339,7 +3448,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           type="number"
                           value={billPaidAmount}
                           onChange={e => setBillPaidAmount(e.target.value)}
-                          placeholder={finalTotal.toString()}
+                          placeholder={moneyInputValue(finalTotal) || '0.00'}
                           className="w-36 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
@@ -3348,7 +3457,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setBillPaidAmount(finalTotal.toString())}
+                          onClick={() => setBillPaidAmount(moneyInputValue(finalTotal))}
                           className="flex-1 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[10px]"
                         >
                           Exact ({formatMoney(finalTotal, settings)})
