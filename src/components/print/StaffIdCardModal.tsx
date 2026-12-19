@@ -427,7 +427,7 @@ export const StaffIdCardModal: React.FC<StaffIdCardModalProps> = ({
                   {/* === VERTICAL FRONT FACE === */}
                   {(activeSide === 'both' || activeSide === 'front') && (
                     <div 
-                      className="w-[280px] h-[498px] bg-slate-950 text-white rounded-3xl shadow-2xl overflow-hidden border border-slate-700/80 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
+                      className="preserve-dark w-[280px] h-[498px] bg-slate-950 text-white rounded-3xl shadow-2xl overflow-hidden border border-slate-700/80 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
                       style={{ width: '54mm', height: '96mm', minWidth: '54mm', minHeight: '96mm' }}
                     >
                       {/* Lanyard Hole Punch Cutout Graphic */}
@@ -465,7 +465,7 @@ export const StaffIdCardModal: React.FC<StaffIdCardModalProps> = ({
                             {activeEmp?.photo ? (
                               <img src={activeEmp.photo} alt={empName} className="w-full h-full object-cover" />
                             ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900 text-slate-400">
+                              <div className="w-full h-full flex flex-col items-center justify-center preserve-dark bg-gradient-to-b from-slate-800 to-slate-900 text-slate-400">
                                 <User className="w-10 h-10 opacity-70 text-indigo-400" />
                                 <span className="text-[7px] font-bold mt-1 tracking-widest">OFFICIAL PHOTO</span>
                               </div>
@@ -556,7 +556,7 @@ export const StaffIdCardModal: React.FC<StaffIdCardModalProps> = ({
                   {/* === VERTICAL BACK FACE === */}
                   {(activeSide === 'both' || activeSide === 'back') && (
                     <div 
-                      className="w-[280px] h-[498px] bg-slate-950 text-white rounded-3xl shadow-2xl overflow-hidden border border-slate-700/80 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
+                      className="preserve-dark w-[280px] h-[498px] bg-slate-950 text-white rounded-3xl shadow-2xl overflow-hidden border border-slate-700/80 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
                       style={{ width: '54mm', height: '96mm', minWidth: '54mm', minHeight: '96mm' }}
                     >
                       {/* Lanyard Cutout */}
@@ -628,7 +628,7 @@ export const StaffIdCardModal: React.FC<StaffIdCardModalProps> = ({
                   {/* === LANDSCAPE FRONT FACE === */}
                   {(activeSide === 'both' || activeSide === 'front') && (
                     <div 
-                      className="w-[336px] h-[212px] bg-slate-950 text-white rounded-2xl shadow-xl overflow-hidden border border-slate-700 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
+                      className="preserve-dark w-[336px] h-[212px] bg-slate-950 text-white rounded-2xl shadow-xl overflow-hidden border border-slate-700 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
                       style={{ width: '85.6mm', height: '54mm', minWidth: '85.6mm', minHeight: '54mm' }}
                     >
                       {/* Top Color Banner */}
@@ -739,7 +739,7 @@ export const StaffIdCardModal: React.FC<StaffIdCardModalProps> = ({
                   {/* === LANDSCAPE BACK FACE === */}
                   {(activeSide === 'both' || activeSide === 'back') && (
                     <div 
-                      className="w-[336px] h-[212px] bg-slate-950 text-white rounded-2xl shadow-xl overflow-hidden border border-slate-700 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
+                      className="preserve-dark w-[336px] h-[212px] bg-slate-950 text-white rounded-2xl shadow-xl overflow-hidden border border-slate-700 flex flex-col justify-between relative select-none print:shadow-none print:border print:m-2"
                       style={{ width: '85.6mm', height: '54mm', minWidth: '85.6mm', minHeight: '54mm' }}
                     >
                       {/* Top Strip */}
