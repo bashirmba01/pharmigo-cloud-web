@@ -2781,9 +2781,9 @@ export const StaffManagement: React.FC = () => {
 
       {/* MODAL 4: Add New Staff / Create Account */}
       {addStaffModal && (
-        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150 my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="shrink-0 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-6 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                   <UserPlus className="w-5 h-5" />
@@ -2805,7 +2805,8 @@ export const StaffManagement: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateStaff} className="space-y-4 max-h-[80vh] overflow-y-auto custom-scrollbar pe-1 text-xs">
+            <form onSubmit={handleCreateStaff} className="flex flex-col flex-1 min-h-0 text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 py-4 space-y-4">
               {/* Photo & Preview Card */}
               <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="relative group">
@@ -3117,7 +3118,8 @@ export const StaffManagement: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              </div>
+              <div className="shrink-0 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setAddStaffModal(false)}
@@ -3141,9 +3143,9 @@ export const StaffManagement: React.FC = () => {
       {/* MODAL 4B: EDIT STAFF & UPDATE CREDENTIALS                                 */}
       {/* ========================================================================= */}
       {editStaffModal.open && editStaffModal.emp && (
-        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150 my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
+        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="shrink-0 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-6 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                   <Edit3 className="w-5 h-5" />
@@ -3166,7 +3168,8 @@ export const StaffManagement: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleUpdateStaff} className="space-y-4 max-h-[80vh] overflow-y-auto custom-scrollbar pe-1 text-xs">
+            <form onSubmit={handleUpdateStaff} className="flex flex-col flex-1 min-h-0 text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 py-4 space-y-4">
               {/* Photo & Preview Card */}
               <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="relative group">
@@ -3333,7 +3336,7 @@ export const StaffManagement: React.FC = () => {
                 {/* Salary */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Agreed Salary / طے شدہ تنخواہ ({settings.currencySymbol || 'Rs.'})
+                    Agreed Salary / طے شدہ تنخواہ ({settings.currencySymbol || 'Rs'})
                   </label>
                   <input
                     type="number"
@@ -3376,7 +3379,7 @@ export const StaffManagement: React.FC = () => {
                 {/* Sales Target */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Monthly Target / ماہانہ ہدف ({settings.currencySymbol || 'Rs.'})
+                    Monthly Target / ماہانہ ہدف ({settings.currencySymbol || 'Rs'})
                   </label>
                   <input
                     type="number"
@@ -3462,7 +3465,8 @@ export const StaffManagement: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              </div>
+              <div className="shrink-0 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setEditStaffModal({ open: false, emp: null })}
@@ -3889,7 +3893,7 @@ export const StaffManagement: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Bonus / الاؤنس ({settings.currencySymbol || 'Rs.'})
+                    Bonus / الاؤنس ({settings.currencySymbol || 'Rs'})
                   </label>
                   <input
                     type="number"
@@ -3901,7 +3905,7 @@ export const StaffManagement: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Deductions / کٹوتی ({settings.currencySymbol || 'Rs.'})
+                    Deductions / کٹوتی ({settings.currencySymbol || 'Rs'})
                   </label>
                   <input
                     type="number"
