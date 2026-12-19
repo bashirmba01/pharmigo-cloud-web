@@ -896,7 +896,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                 </p>
               </div>
             ) : (
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
                   <tr>
                     <th className="py-3 px-4 text-start">Date (تاریخ)</th>
@@ -1019,7 +1019,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
               </p>
             </div>
           ) : (
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
                 <tr>
                   <th className="py-3 px-4 text-start">Invoice / Token</th>
