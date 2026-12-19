@@ -457,14 +457,20 @@ export const MultiAgencyDashboard: React.FC = () => {
       };
     }
 
-    db.completePendingSale(adminSelectedBill.id, {
-      paymentMode: adminPaymentMode,
-      paidAmount: paid,
-      changeAmount: change,
-      cashierId: user?.id,
-      cashierName: user?.fullName,
-      splitDetails
-    });
+    try {
+      db.completePendingSale(adminSelectedBill.id, {
+        paymentMode: adminPaymentMode,
+        paidAmount: paid,
+        changeAmount: change,
+        cashierId: user?.id,
+        cashierName: user?.fullName,
+        splitDetails
+      });
+    } catch (err: any) {
+      // Round 11: settlement re-validates batch expiry.
+      alert(err?.message || 'Sale blocked: expired medicine cannot be sold.');
+      return;
+    }
 
     sound.playSuccessChime?.();
     setAdminSelectedBill(null);
@@ -639,12 +645,12 @@ export const MultiAgencyDashboard: React.FC = () => {
 
             {/* Language Switcher */}
             <button
-              onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
+              onClick={() => setLanguage(language === 'en' ? 'ru' : language === 'ru' ? 'ur' : 'en')}
               className="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-slate-700"
-              title="Switch System Language (اردو / English)"
+              title="Switch System Language (English / Roman Urdu / اردو)"
             >
               <Globe className="w-4 h-4 text-indigo-500" />
-              <span className="font-bold font-mono uppercase">{language === 'en' ? 'اردو' : 'English'}</span>
+              <span className="font-bold font-mono">{language === 'en' ? 'Roman Urdu' : language === 'ru' ? 'اردو' : 'English'}</span>
             </button>
 
             {/* Filter Pill Bar */}
@@ -1985,8 +1991,9 @@ export const MultiAgencyDashboard: React.FC = () => {
                   setDispatchingIndent(null);
                   setViewingChallanIndent(updated);
                   setRefreshKey(prev => prev + 1);
-                } catch (err) {
+                } catch (err: any) {
                   console.error('Dispatch failed:', err);
+                  alert(err?.message || 'Dispatch failed.');
                 }
               }}
               className="space-y-4 text-xs"
