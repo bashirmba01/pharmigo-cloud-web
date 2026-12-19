@@ -19,7 +19,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   onClose
 }) => {
   const { isPureEnglish, language } = useLanguage();
-  const isPureEnglishMode = isPureEnglish || (language === 'en' && settings.currencyCode !== 'PKR') || (Boolean(settings.currencyCode) && !['PKR', 'Rs', 'Rs.'].includes(settings.currencyCode!));
+  const isPureEnglishMode = isPureEnglish || (language === 'en' && settings.currencyCode !== 'PKR') || (Boolean(settings.currencyCode) && !['PKR', 'Rs', 'Rs'].includes(settings.currencyCode!));
   const receiptRef = useRef<HTMLDivElement>(null);
   const cfg: ThermalSlipConfig = settings.thermalSlip || DEFAULT_THERMAL_SLIP_CONFIG;
 
