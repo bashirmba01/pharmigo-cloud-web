@@ -74,7 +74,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onNavigate }) 
         {/* Mobile Hamburger Menu Toggle */}
         <button
           onClick={onOpenMobileMenu}
-          className="md:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 cursor-pointer shadow-sm shrink-0"
+          aria-label={tr4("Open Navigation Menu", "مینو کھولیں", "مینو خلاص کړئ", "فتح القائمة")}
+          className="md:hidden p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 cursor-pointer shadow-sm shrink-0"
           title={tr4("Open Navigation Menu", "مینو کھولیں", "مینو خلاص کړئ", "فتح القائمة")}
         >
           <Menu className="w-5 h-5" />
@@ -386,7 +387,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onNavigate }) 
           </button>
 
           {showRoleDropdown && (
-            <div className="absolute end-0 mt-2 w-80 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+            <>
+            <div className="fixed inset-0 z-40" onClick={() => setShowRoleDropdown(false)} />
+            <div className="absolute end-0 mt-2 w-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3.5 z-50 animate-in fade-in zoom-in-95 duration-100">
               {/* Terminal Counter Quick Switch */}
               <div className="pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
                 <div className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1 flex items-center justify-between">
@@ -487,6 +490,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onNavigate }) 
                 </button>
               </div>
             </div>
+            </>
           )}
         </div>
       </div>
