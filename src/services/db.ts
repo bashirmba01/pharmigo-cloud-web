@@ -20,6 +20,7 @@ import {
 import { idb } from './indexedDbService.ts';
 import { apiUrl, getTenantDomain, authHeaders } from '../utils/apiConfig.ts';
 import { hashPassword, isHashedPassword, generateTempPassword } from '../utils/passwordHash.ts';
+import { parseExpiryDate, isBatchSellable, findExpiredCartLines, expiredBlockedMessage } from '../utils/fefo.ts';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'pharmigo_products',
@@ -304,14 +305,29 @@ class PharmacyDbService {
   handleRemoteSale(sale: SaleInvoice): void {
     const sales = this.getSales();
     const existingIdx = sales.findIndex(s => s.id === sale.id || (sale.tokenNo && s.tokenNo === sale.tokenNo));
+    // Round 11: a sale synced from another terminal must not move expired
+    // stock. Expired lines are refused: the sale is recorded as cancelled
+    // for audit and no stock is deducted.
+    const batchesById = new Map(this.getBatches().map(b => [b.id, b]));
+    const blocked = findExpiredCartLines(sale.items || [], batchesById);
+    if (blocked.length > 0) {
+      sale = { ...sale, status: 'cancelled' };
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('pharmigo_expired_sale_blocked', {
+          detail: { invoiceNo: sale.invoiceNo, blocked }
+        }));
+      }
+    }
     if (existingIdx >= 0) {
       sales[existingIdx] = sale;
     } else {
       sales.unshift(sale);
-      sale.items.forEach(item => {
-        const totalQty = item.quantity + (item.bonusQty || 0);
-        this.deductStock(item.batchId, totalQty);
-      });
+      if (blocked.length === 0) {
+        sale.items.forEach(item => {
+          const totalQty = item.quantity + (item.bonusQty || 0);
+          this.deductStock(item.batchId, totalQty);
+        });
+      }
     }
     this.setItem(STORAGE_KEYS.SALES, sales);
   }
@@ -782,11 +798,14 @@ class PharmacyDbService {
     const batches = this.getItem<MedicineBatch[]>(STORAGE_KEYS.BATCHES, []);
     const today = new Date();
 
-    // Enrich with calculated expiry days and status
+    // Enrich with calculated expiry days and status (Round 11: robust
+    // parsing — non-ISO or missing expiry counts as expired, never safe)
+    const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const enriched = batches.map(b => {
-      const expDate = new Date(b.expiryDate);
-      const diffTime = expDate.getTime() - today.getTime();
-      const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      const expDate = parseExpiryDate(b.expiryDate);
+      const days = expDate
+        ? Math.round((expDate.getTime() - todayOnly.getTime()) / (1000 * 60 * 60 * 24))
+        : 0;
       
       let expiryStatus: 'expired' | 'critical' | 'warning' | 'safe' = 'safe';
       if (days <= 0) expiryStatus = 'expired';
@@ -808,16 +827,35 @@ class PharmacyDbService {
     return enriched;
   }
 
-  // Get Batches for product sorted by FEFO (First Expire First Out), prioritizing branch stock
+  // Get SELLABLE batches for a product in FEFO order (earliest expiry
+  // first), prioritizing branch stock. Round 11: expired or
+  // expiry-unverifiable batches are excluded entirely — FEFO must never
+  // hand an expired batch to a sale path. (Display surfaces that need to
+  // show expired batches as BLOCKED use getBatches() directly.)
   getFefoBatchesForProduct(productId: string, agencyId?: string): MedicineBatch[] {
-    const list = this.getBatches().filter(b => b.productId === productId && b.stockQty > 0);
+    const list = this.getBatches().filter(b => b.productId === productId && isBatchSellable(b));
+    const byExpiry = (a: MedicineBatch, b: MedicineBatch) =>
+      (parseExpiryDate(a.expiryDate)?.getTime() ?? Infinity) - (parseExpiryDate(b.expiryDate)?.getTime() ?? Infinity);
     if (agencyId && agencyId !== 'all') {
       const branchBatches = list.filter(b => b.agencyId === agencyId);
       if (branchBatches.length > 0) {
-        return branchBatches.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+        return branchBatches.sort(byExpiry);
       }
     }
-    return list.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+    return list.sort(byExpiry);
+  }
+
+  // Round 11 checkout guard shared by createSale / completePendingSale /
+  // remote-sale handling: throws when any line's batch is expired (or its
+  // expiry cannot be verified) at sale time.
+  assertSaleLinesSellable(items: CartItem[] | undefined): void {
+    const batchesById = new Map(this.getBatches().map(b => [b.id, b]));
+    const blocked = findExpiredCartLines(items || [], batchesById);
+    if (blocked.length > 0) {
+      const first = blocked[0];
+      const extra = blocked.length > 1 ? ` (+${blocked.length - 1} mazeed items bhi blocked hain)` : '';
+      throw new Error(expiredBlockedMessage(first.productName, first.batchNo, first.expiryDate) + extra);
+    }
   }
 
   // Transfer Stock from Central Warehouse or between Branches
@@ -834,6 +872,11 @@ class PharmacyDbService {
     }
     if (sourceBatch.stockQty < quantity) {
       return { success: false, message: `Insufficient stock in source batch. Available: ${sourceBatch.stockQty}` };
+    }
+    // Round 11: expired stock is not transferred to a selling branch;
+    // it goes through supplier return / disposal instead.
+    if (!isBatchSellable(sourceBatch)) {
+      return { success: false, message: expiredBlockedMessage(sourceBatch.productName, sourceBatch.batchNo, sourceBatch.expiryDate) };
     }
 
     // Deduct from source batch
@@ -1066,16 +1109,11 @@ class PharmacyDbService {
   }
 
   createSale(sale: SaleInvoice): SaleInvoice {
-    // Round 7 HARD BLOCK: an expired batch can never be sold. Rechecked at
-    // checkout because a batch can expire while it sits in the cart.
-    const todayStr = new Date().toISOString().split('T')[0];
-    for (const item of sale.items || []) {
-      const batch = item.batchId ? this.getBatchById(item.batchId) : undefined;
-      const exp = batch?.expiryDate || (item as any).expiryDate;
-      if (exp && exp < todayStr) {
-        throw new Error(`Expired medicine blocked: "${item.productName}" (Batch ${item.batchNo || batch?.batchNo || ''}, expiry ${exp}) cannot be sold. / ایکسپائر شدہ دوائی فروخت نہیں ہو سکتی۔`);
-      }
-    }
+    // HARD BLOCK (Round 7, hardened Round 11): an expired batch can never
+    // be sold. Rechecked at checkout against live batch records because a
+    // batch can expire while it sits in the cart, and because string
+    // date comparison let non-ISO/empty expiries slip through.
+    this.assertSaleLinesSellable(sale.items);
     if (!sale.status) {
       sale.status = 'completed';
     }
@@ -1178,7 +1216,7 @@ class PharmacyDbService {
         agencyId: sale.agencyId || 'ag1',
         agencyName: sale.agencyName || 'GSK Agency & Distribution',
         title: `⚡ Slip Created: ${sale.counterNo || 'Counter 1'}`,
-        message: `${sale.counterNo || 'Counter 1'} generated Token ${sale.tokenNo || ''} for ${sale.customerName || 'Walk-in Customer'} (${this.getSettings(sale.agencyId)?.currencySymbol || 'Rs.'} ${sale.totalAmount})`,
+        message: `${sale.counterNo || 'Counter 1'} generated Token ${sale.tokenNo || ''} for ${sale.customerName || 'Walk-in Customer'} (${this.getSettings(sale.agencyId)?.currencySymbol || 'Rs'} ${sale.totalAmount})`,
         type: 'counter_bill_generated',
         amount: sale.totalAmount,
         tokenNo: sale.tokenNo,
@@ -1250,6 +1288,9 @@ class PharmacyDbService {
     if (idx === -1) return null;
 
     const sale = { ...sales[idx] };
+    // Round 11: a token created before a batch expired must not settle
+    // into a completed sale afterwards — re-validate every line now.
+    this.assertSaleLinesSellable(sale.items);
     const wasPending = sale.status === 'pending_payment';
     sale.status = 'completed';
     sale.paymentStatus = paymentDetails.paymentMode === 'credit' ? 'unpaid' : 'paid';
@@ -1429,7 +1470,7 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.SALES, sales);
     this.notifyBroadcast('sale_invoice_updated', { invoiceId: sale.id, updatedSale: sale });
 
-    const sym = this.getSettings(sale.agencyId)?.currencySymbol || 'Rs.';
+    const sym = this.getSettings(sale.agencyId)?.currencySymbol || 'Rs';
     return {
       success: true,
       message: `Discount successfully updated to ${sym} ${newDiscountAmount}. Total revised to ${sym} ${newTotal}. (Difference: ${sym} ${refundDiff})`,
@@ -1619,7 +1660,7 @@ class PharmacyDbService {
       window.dispatchEvent(new CustomEvent('pharmigo_remote_sync', { detail: { type: 'sale_invoice_updated', invoiceId: sale.id, updatedSale: sale } }));
     }
 
-    const sym = this.getSettings(sale.agencyId)?.currencySymbol || 'Rs.';
+    const sym = this.getSettings(sale.agencyId)?.currencySymbol || 'Rs';
     return {
       success: true,
       message: `Return #${returnNo} processed. Refund: ${sym} ${totalRefund} (${returnData.refundMethod === 'cash' ? 'Cash' : 'Ledger Credit'}). Salable stock restored to inventory.`,
@@ -2105,7 +2146,11 @@ class PharmacyDbService {
     list.unshift(ret);
     this.setItem(STORAGE_KEYS.RETURNS, list);
 
-    // If items are in 'good' condition, restore exact batch & pack-equivalent qty to stock
+    // If items are in 'good' condition, restore exact batch & pack-equivalent qty to stock.
+    // Round 11: restored stock on an expired batch stays in inventory for
+    // supplier return/disposal only — every sale path re-validates expiry
+    // (assertSaleLinesSellable), so it can never be resold. Replacement /
+    // exchange sales go through createSale and are blocked the same way.
     const batches = this.getBatches();
     ret.items.forEach(it => {
       if (it.condition === 'good') {
@@ -2844,7 +2889,7 @@ class PharmacyDbService {
         receivedBy: record.receivedByPartnerName,
         timestamp: record.date || new Date().toISOString(),
         status: 'verified',
-        notes: `Field Booker Handover: ${record.bookerName} deposited ${this.getSettings(record.agencyId)?.currencySymbol || 'Rs.'} ${record.amount} into ${record.counterNo}`
+        notes: `Field Booker Handover: ${record.bookerName} deposited ${this.getSettings(record.agencyId)?.currencySymbol || 'Rs'} ${record.amount} into ${record.counterNo}`
       };
       const subs = this.getCashSubmissions();
       subs.unshift(sub);
@@ -2852,7 +2897,7 @@ class PharmacyDbService {
     }
 
     // Generate agency notification
-    const sym = this.getSettings(record.agencyId)?.currencySymbol || 'Rs.';
+    const sym = this.getSettings(record.agencyId)?.currencySymbol || 'Rs';
     const notif: AgencyNotification = {
       id: `notif_bset_${newSettlement.id}`,
       agencyId: record.agencyId,
@@ -3441,7 +3486,7 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.STOCK_INDENTS, list);
 
     // Notify Central Super Admin
-    const sym = this.getSettings(data.agencyId)?.currencySymbol || 'Rs.';
+    const sym = this.getSettings(data.agencyId)?.currencySymbol || 'Rs';
     const notif: AgencyNotification = {
       id: `notif_ind_${Date.now()}`,
       agencyId: 'central',
@@ -3488,13 +3533,19 @@ class PharmacyDbService {
       item.dispatchedQty = dispatchedQty;
       item.approvedQty = dispatchedQty;
 
-      // Find central warehouse batch for deduction
+      // Find central warehouse batch for deduction (Round 11: expired
+      // batches are never dispatched to a selling branch)
       let centralBatch: MedicineBatch | undefined;
       if (dispatchData.itemBatches?.[item.productId]?.batchId) {
         centralBatch = batches.find(b => b.id === dispatchData.itemBatches?.[item.productId]?.batchId);
+        if (centralBatch && !isBatchSellable(centralBatch)) {
+          throw new Error(expiredBlockedMessage(centralBatch.productName || item.productName || item.productId, centralBatch.batchNo, centralBatch.expiryDate));
+        }
       } else {
-        centralBatch = batches.find(b => (!b.agencyId || b.agencyId === 'central') && b.productId === item.productId && b.stockQty >= dispatchedQty)
-          || batches.find(b => (!b.agencyId || b.agencyId === 'central') && b.productId === item.productId);
+        const centralSellable = batches
+          .filter(b => (!b.agencyId || b.agencyId === 'central') && b.productId === item.productId && isBatchSellable(b))
+          .sort((a, b) => (parseExpiryDate(a.expiryDate)?.getTime() ?? Infinity) - (parseExpiryDate(b.expiryDate)?.getTime() ?? Infinity));
+        centralBatch = centralSellable.find(b => b.stockQty >= dispatchedQty) || centralSellable[0];
       }
 
       if (centralBatch) {
