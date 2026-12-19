@@ -574,14 +574,14 @@ export const PurchaseInvoices: React.FC = () => {
           </div>
 
           {/* Product Selection Bar: Catalog Picker Button + Instant Search */}
-          <div className="preserve-dark bg-gradient-to-r from-slate-900 to-slate-950 p-5 rounded-3xl border border-slate-800 text-white shadow-xl space-y-3">
+          <div className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-slate-900 dark:to-slate-950 p-5 rounded-3xl border border-emerald-200 dark:border-slate-800 text-slate-900 dark:text-white shadow-xl space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-black text-white flex items-center gap-2">
-                  <Boxes className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Boxes className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>Medicine Selection Station (کیٹلاگ سے ادویات چنیں)</span>
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Select multiple medicines in bulk from the catalog, or type below for instant quick-add.
                 </p>
               </div>
@@ -606,19 +606,19 @@ export const PurchaseInvoices: React.FC = () => {
             {/* Quick Inline Search & Add */}
             <div className="relative pt-2">
               <div className="relative">
-                <Search className="w-4 h-4 absolute inset-y-0 start-3.5 my-auto text-slate-400" />
+                <Search className="w-4 h-4 absolute inset-y-0 start-3.5 my-auto text-slate-500 dark:text-slate-400" />
                 <input
                   type="text"
                   value={quickSearch}
                   onChange={e => setQuickSearch(e.target.value)}
                   placeholder="Quick search medicine to add to invoice (e.g. Panadol, Augmentin, Brufen, Risek)..."
-                  className="w-full ps-10 pe-4 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-400 text-xs focus:outline-none focus:border-emerald-500 font-medium"
+                  className="w-full ps-10 pe-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 text-xs focus:outline-none focus:border-emerald-500 font-medium"
                 />
               </div>
 
               {/* Quick Search Dropdown Results */}
               {inlineSearchResults.length > 0 && (
-                <div className="absolute top-full inset-x-0 mt-1.5 z-30 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl divide-y divide-slate-800 overflow-hidden">
+                <div className="absolute top-full inset-x-0 mt-1.5 z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
                   {inlineSearchResults.map(prod => (
                     <div
                       key={prod.id}
@@ -626,23 +626,23 @@ export const PurchaseInvoices: React.FC = () => {
                         addProductToDraft(prod, 50);
                         setQuickSearch('');
                       }}
-                      className="p-3 hover:bg-slate-800/80 transition-colors flex items-center justify-between cursor-pointer group text-xs"
+                      className="p-3 hover:bg-emerald-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between cursor-pointer group text-xs"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-black">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-black shrink-0">
                           +
                         </span>
-                        <div>
-                          <strong className="text-white group-hover:text-emerald-400 transition-colors">
+                        <div className="min-w-0">
+                          <strong title={prod.name} className="text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                             {prod.name}
                           </strong>
-                          <span className="text-[11px] text-slate-400 ms-2 font-mono">({prod.salt})</span>
-                          <div className="text-[10px] text-slate-500">
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400 ms-2 font-mono">({prod.salt})</span>
+                          <div className="text-[10px] text-slate-600 dark:text-slate-400">
                             {prod.company} • Pack of {prod.packSize} • TP: {formatMoney(prod.tp, settings)} • MRP: {formatMoney(prod.mrp, settings)}
                           </div>
                         </div>
                       </div>
-                      <span className="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-[11px] group-hover:bg-emerald-500 group-hover:text-slate-950 transition-all">
+                      <span className="px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] group-hover:bg-emerald-600 group-hover:text-white transition-all shrink-0">
                         + Add 50 Packs
                       </span>
                     </div>
@@ -1118,19 +1118,19 @@ export const PurchaseInvoices: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-hidden">
           <div className="w-full max-w-5xl h-[90vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col text-slate-900 dark:text-white overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/80">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/80">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                   <Boxes className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                     <span>Medicine Inventory Catalog Picker</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-mono">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-mono">
                       {filteredCatalogProducts.length} Available
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     Select medicines to add to your purchase consignment. Click checkboxes or single-click + Add.
                   </p>
                 </div>
@@ -1139,14 +1139,14 @@ export const PurchaseInvoices: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowCatalogModal(false)}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="p-4 border-b border-slate-800 bg-slate-900/60 space-y-3">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 absolute inset-y-0 start-3.5 my-auto text-slate-400" />
@@ -1155,14 +1155,14 @@ export const PurchaseInvoices: React.FC = () => {
                     value={catalogSearch}
                     onChange={e => setCatalogSearch(e.target.value)}
                     placeholder="Search by brand name, salt formula, company or SKU..."
-                    className="w-full ps-10 pe-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-emerald-500 font-medium"
+                    className="w-full ps-10 pe-4 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 text-xs focus:outline-none focus:border-emerald-500 font-medium"
                     autoFocus
                   />
                   {catalogSearch && (
                     <button
                       type="button"
                       onClick={() => setCatalogSearch('')}
-                      className="absolute inset-y-0 end-3 my-auto text-slate-400 hover:text-white"
+                      className="absolute inset-y-0 end-3 my-auto text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1173,7 +1173,7 @@ export const PurchaseInvoices: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleSelectAllFiltered(filteredCatalogProducts)}
-                    className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <CheckSquare className="w-4 h-4 text-emerald-400" />
                     <span>
@@ -1196,7 +1196,7 @@ export const PurchaseInvoices: React.FC = () => {
                     className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                       catalogCategory === cat
                         ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
-                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white'
                     }`}
                   >
                     {cat}
@@ -1581,7 +1581,7 @@ export const PurchaseInvoices: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Trade Price TP ({settings.currencySymbol || 'Rs.'}) *</label>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Trade Price TP ({settings.currencySymbol || 'Rs'}) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1632,7 +1632,7 @@ export const PurchaseInvoices: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Retail Price MRP ({settings.currencySymbol || 'Rs.'}) *</label>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Retail Price MRP ({settings.currencySymbol || 'Rs'}) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1685,7 +1685,7 @@ export const PurchaseInvoices: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Net Purchase Rate (خریداری ریٹ {settings.currencySymbol || 'Rs.'}) *</label>
+                  <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Net Purchase Rate (خریداری ریٹ {settings.currencySymbol || 'Rs'}) *</label>
                   <input
                     type="number"
                     step="0.01"
