@@ -474,4 +474,17 @@ export default defineConfig({
     tailwindcss(),
     pharmigoLanSyncPlugin()
   ],
+  build: {
+    // Round 7 Phase 3: keep vendor code in its own long-lived chunk so
+    // route chunks stay small and cache well.
+    rollupOptions: {
+      output: {
+        manualChunks: (id: string) => {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/scheduler')) return 'vendor-react'
+          if (id.includes('node_modules/@supabase')) return 'vendor-supabase'
+          return undefined
+        },
+      },
+    },
+  },
 })
