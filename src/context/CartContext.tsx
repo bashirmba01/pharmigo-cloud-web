@@ -138,12 +138,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Check if expired
+    // Check if expired — HARD BLOCK (Round 7): an expired batch can
+    // never be sold. Swap to a valid batch when one exists; otherwise
+    // refuse the sale with a clear message.
     const today = new Date().toISOString().split('T')[0];
     if (batch.expiryDate < today) {
       const validBatches = db.getBatches().filter(b => b.productId === product.id && b.expiryDate >= today && b.stockQty > 0);
       if (validBatches.length > 0) {
         batch = validBatches[0];
+      } else {
+        sound.playErrorAlert();
+        return {
+          success: false,
+          error: `EXPIRED BLOCKED: "${product.name}" ka sirf expired batch (Batch ${batch.batchNo}, expiry ${batch.expiryDate}) mojood hai — expired dawa farokht nahi ho sakti. / Expired medicine cannot be sold.`
+        };
       }
     }
 

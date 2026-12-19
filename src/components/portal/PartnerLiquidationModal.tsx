@@ -154,7 +154,7 @@ export const PartnerLiquidationModal: React.FC<PartnerLiquidationModalProps> = (
             </div>
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-400">CNIC / Legal ID</div>
-              <div className="font-mono font-bold text-slate-800 dark:text-slate-200">{agency.partnerCnic || '54400-1234567-1'}</div>
+              <div className="font-mono font-bold text-slate-800 dark:text-slate-200">{agency.partnerCnic || '—'}</div>
               <div className="text-[10px] text-slate-500">City: {agency.city || 'Quetta'}</div>
             </div>
             <div>

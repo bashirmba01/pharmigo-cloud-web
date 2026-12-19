@@ -31,12 +31,20 @@
     --theme-text-secondary: #78716c;
   }
 
+  /* Round 7 Phase 3: Awais charcoal/emerald/gold dark base.
+     Reconciles UI UX Pro Max slate+stock-green with the Awais reference:
+     slate charcoal surfaces, emerald primary, gold accent. */
   [data-theme="dark"] {
-    --theme-bg: #020617;
-    --theme-card-bg: rgba(15, 23, 42, 0.94);
-    --theme-card-border: rgba(148, 163, 184, 0.2);
-    --theme-text-primary: #ffffff;
+    --theme-bg: #0b100e;
+    --theme-card-bg: rgba(17, 24, 21, 0.92);
+    --theme-card-border: rgba(212, 175, 55, 0.16);
+    --theme-text-primary: #f8fafc;
     --theme-text-secondary: #cbd5e1;
+    --awais-emerald: #059669;
+    --awais-emerald-bright: #34d399;
+    --awais-gold: #d4af37;
+    --awais-gold-soft: #f5d67b;
+    --awais-charcoal: #111815;
   }
 
   [data-theme="navy"] {
@@ -622,6 +630,114 @@ html:not(.dark) .tokari-wallet-card {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ==================================================== */
+/* ROUND 7 PHASE 3 — AWAIS DESIGN SYSTEM                */
+/* ==================================================== */
+
+/* Glass sidebar: frosted charcoal with emerald/gold ambient glow */
+.glass-sidebar {
+  background:
+    radial-gradient(420px 240px at 0% 0%, rgba(5, 150, 105, 0.16), transparent 65%),
+    radial-gradient(360px 220px at 100% 100%, rgba(212, 175, 55, 0.10), transparent 65%),
+    linear-gradient(180deg, rgba(17, 24, 21, 0.92), rgba(11, 16, 14, 0.96)) !important;
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border-inline-end: 1px solid rgba(212, 175, 55, 0.16) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03), 12px 0 32px -18px rgba(0, 0, 0, 0.65);
+}
+
+html:not(.dark) .glass-sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 249, 0.96)) !important;
+  border-inline-end: 1px solid rgba(5, 150, 105, 0.18) !important;
+  box-shadow: 12px 0 28px -20px rgba(15, 23, 42, 0.25);
+}
+
+/* Active nav item: emerald fill + gold glow indicator */
+:where(.dark, .dark *) .sidebar-tab-active,
+:where(.dark, .dark *) .neon-tab-active {
+  background: linear-gradient(135deg, #065f46 0%, #047857 55%, #059669 100%) !important;
+  border: 1px solid rgba(52, 211, 153, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.25), 0 8px 22px -6px rgba(5, 150, 105, 0.55), 0 0 18px -4px rgba(52, 211, 153, 0.45) !important;
+}
+
+.sidebar-indicator-bar,
+.neon-indicator-bar {
+  background: linear-gradient(180deg, #f5d67b, #d4af37) !important;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.8) !important;
+}
+
+/* Awais KPI cards */
+.kpi-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(212, 175, 55, 0.18);
+  background: linear-gradient(150deg, rgba(17, 24, 21, 0.95), rgba(11, 16, 14, 0.98));
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(52, 211, 153, 0.5);
+  box-shadow: 0 20px 36px -14px rgba(0, 0, 0, 0.65), 0 0 22px -8px rgba(5, 150, 105, 0.5);
+}
+
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #059669, #34d399 55%, #d4af37);
+}
+
+html:not(.dark) .kpi-card {
+  background: linear-gradient(150deg, #ffffff, #f4faf7);
+  border-color: rgba(5, 150, 105, 0.2);
+  box-shadow: 0 10px 24px -14px rgba(15, 23, 42, 0.25);
+}
+
+.kpi-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Smart login glass panel */
+.login-glass {
+  background: linear-gradient(160deg, rgba(17, 24, 21, 0.88), rgba(11, 16, 14, 0.94));
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* PIN pad keys */
+.pin-key {
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.pin-key:hover {
+  border-color: rgba(52, 211, 153, 0.6);
+}
+.pin-key:active {
+  transform: scale(0.94);
+}
+
+/* Accessibility: visible focus + reduced motion (UI UX Pro Max checklist) */
+:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 

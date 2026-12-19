@@ -6,31 +6,68 @@ import { CartProvider } from './context/CartContext.tsx';
 import { Header } from './components/layout/Header.tsx';
 import { Sidebar, NavTab } from './components/layout/Sidebar.tsx';
 import { LoginScreen } from './components/auth/LoginScreen.tsx';
+
+const ForceChangePasswordScreen: React.FC = () => {
+  const { changeOwnPassword, logout } = useAuth();
+  const [pwd, setPwd] = React.useState('');
+  const [pwd2, setPwd2] = React.useState('');
+  const [msg, setMsg] = React.useState('');
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwd.trim().length < 8) { setMsg('Password kam az kam 8 characters ka ho.'); return; }
+    if (pwd !== pwd2) { setMsg('Dono passwords ek jaisay nahi hain.'); return; }
+    const r = changeOwnPassword(pwd);
+    if (!r.success) setMsg(r.message || 'Password change nahi hua.');
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
+      <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white/5 border border-white/10 p-6 space-y-4 text-white">
+        <h2 className="text-xl font-black">Naya Password Set Karen</h2>
+        <p className="text-sm text-slate-300">Ye one-time password hai. Aage badhne ke liye apna naya password set karna lazmi hai.</p>
+        <input type="password" value={pwd} onChange={e => setPwd(e.target.value)} placeholder="Naya password (min 8)" className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
+        <input type="password" value={pwd2} onChange={e => setPwd2(e.target.value)} placeholder="Dobara naya password" className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
+        {msg && <p className="text-sm text-rose-300">{msg}</p>}
+        <button className="w-full rounded-xl bg-emerald-500 py-3 font-bold">Password Set Karen</button>
+        <button type="button" onClick={logout} className="w-full text-sm text-slate-400">Logout</button>
+      </form>
+    </div>
+  );
+};
+
 import { db } from './services/db.ts';
 import { lanSync } from './services/lanSync.ts';
 import { autoBackupService } from './services/autoBackupService.ts';
 
-// Pages
-import { DashboardOverview } from './components/dashboard/DashboardOverview.tsx';
-import { PosTerminal } from './components/pos/PosTerminal.tsx';
-import { ProductCatalog } from './components/inventory/ProductCatalog.tsx';
-import { PurchaseInvoices } from './components/purchase/PurchaseInvoices.tsx';
-import { ReturnsManager } from './components/returns/ReturnsManager.tsx';
-import { SalesHistory } from './components/reports/SalesHistory.tsx';
-import { CustomerLedger } from './components/customers/CustomerLedger.tsx';
-import { SupplierDirectory } from './components/suppliers/SupplierDirectory.tsx';
-import { PricingRulesMatrix } from './components/pricing/PricingRulesMatrix.tsx';
-import { NarcoticRegister } from './components/reports/NarcoticRegister.tsx';
-import { ExpenseTracker } from './components/expenses/ExpenseTracker.tsx';
-import { StaffManagement } from './components/staff/StaffManagement.tsx';
-import { PayrollSlips } from './components/staff/PayrollSlips.tsx';
-import { ReportsCenter } from './components/reports/ReportsCenter.tsx';
-import { StoreSettingsPage } from './components/settings/StoreSettingsPage.tsx';
-import { CounterCashierPortal } from './components/portal/CounterCashierPortal.tsx';
-import { FieldOrderBookerPortal } from './components/portal/FieldOrderBookerPortal.tsx';
-import { PartnerAgencyPortal } from './components/portal/PartnerAgencyPortal.tsx';
-import { MultiAgencyDashboard } from './components/portal/MultiAgencyDashboard.tsx';
-import { PartnerUpgradeLockScreen } from './components/portal/PartnerUpgradeLockScreen.tsx';
+// Pages — Round 7 Phase 3: lazy-loaded so the main bundle stays small
+// (was a single 2.64 MB chunk). Each route loads on first open.
+const DashboardOverview = React.lazy(() => import('./components/dashboard/DashboardOverview.tsx').then(m => ({ default: m.DashboardOverview })));
+const PosTerminal = React.lazy(() => import('./components/pos/PosTerminal.tsx').then(m => ({ default: m.PosTerminal })));
+const ProductCatalog = React.lazy(() => import('./components/inventory/ProductCatalog.tsx').then(m => ({ default: m.ProductCatalog })));
+const PurchaseInvoices = React.lazy(() => import('./components/purchase/PurchaseInvoices.tsx').then(m => ({ default: m.PurchaseInvoices })));
+const ReturnsManager = React.lazy(() => import('./components/returns/ReturnsManager.tsx').then(m => ({ default: m.ReturnsManager })));
+const SalesHistory = React.lazy(() => import('./components/reports/SalesHistory.tsx').then(m => ({ default: m.SalesHistory })));
+const CustomerLedger = React.lazy(() => import('./components/customers/CustomerLedger.tsx').then(m => ({ default: m.CustomerLedger })));
+const SupplierDirectory = React.lazy(() => import('./components/suppliers/SupplierDirectory.tsx').then(m => ({ default: m.SupplierDirectory })));
+const PricingRulesMatrix = React.lazy(() => import('./components/pricing/PricingRulesMatrix.tsx').then(m => ({ default: m.PricingRulesMatrix })));
+const NarcoticRegister = React.lazy(() => import('./components/reports/NarcoticRegister.tsx').then(m => ({ default: m.NarcoticRegister })));
+const ExpenseTracker = React.lazy(() => import('./components/expenses/ExpenseTracker.tsx').then(m => ({ default: m.ExpenseTracker })));
+const StaffManagement = React.lazy(() => import('./components/staff/StaffManagement.tsx').then(m => ({ default: m.StaffManagement })));
+const PayrollSlips = React.lazy(() => import('./components/staff/PayrollSlips.tsx').then(m => ({ default: m.PayrollSlips })));
+const ReportsCenter = React.lazy(() => import('./components/reports/ReportsCenter.tsx').then(m => ({ default: m.ReportsCenter })));
+const StoreSettingsPage = React.lazy(() => import('./components/settings/StoreSettingsPage.tsx').then(m => ({ default: m.StoreSettingsPage })));
+const CounterCashierPortal = React.lazy(() => import('./components/portal/CounterCashierPortal.tsx').then(m => ({ default: m.CounterCashierPortal })));
+const FieldOrderBookerPortal = React.lazy(() => import('./components/portal/FieldOrderBookerPortal.tsx').then(m => ({ default: m.FieldOrderBookerPortal })));
+const PartnerAgencyPortal = React.lazy(() => import('./components/portal/PartnerAgencyPortal.tsx').then(m => ({ default: m.PartnerAgencyPortal })));
+const MultiAgencyDashboard = React.lazy(() => import('./components/portal/MultiAgencyDashboard.tsx').then(m => ({ default: m.MultiAgencyDashboard })));
+
+const RouteFallback: React.FC = () => (
+  <div className="flex h-full min-h-[240px] items-center justify-center p-8">
+    <div className="flex items-center gap-3 text-sm font-bold text-slate-500 dark:text-slate-300">
+      <span className="w-5 h-5 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+      <span>Loading...</span>
+    </div>
+  </div>
+);
 import { CounterSlipNotificationToast } from './components/common/CounterSlipNotificationToast.tsx';
 import { subscriptionService, SubscriptionHealth } from './services/subscriptionService.ts';
 import { SubscriptionExpiredScreen } from './components/auth/SubscriptionExpiredScreen.tsx';
@@ -134,20 +171,25 @@ const AppContent: React.FC = () => {
     return <LoginScreen />;
   }
 
+  // Round 7: one-time passwords must be changed at first login.
+  if (user.mustChangePassword) {
+    return <ForceChangePasswordScreen />;
+  }
+
   // Strict Role-Based Portal Segregation (Madrasa style)
   // 1. Counter Cashier / Dispenser -> Dedicated POS & Shift Drawer Portal
   if (user.portalType === 'cashier') {
-    return <CounterCashierPortal />;
+    return <React.Suspense fallback={<RouteFallback />}><CounterCashierPortal /></React.Suspense>;
   }
 
   // 2. Field Order Booker -> Mobile-first Doctor & Pharmacy Order Portal
   if (user.portalType === 'booker') {
-    return <FieldOrderBookerPortal />;
+    return <React.Suspense fallback={<RouteFallback />}><FieldOrderBookerPortal /></React.Suspense>;
   }
 
   // 3. Partner Agency / Branch Franchise / Silent Investor -> Dedicated Partner Portal
   if (user.portalType === 'partner') {
-    return <PartnerAgencyPortal />;
+    return <React.Suspense fallback={<RouteFallback />}><PartnerAgencyPortal /></React.Suspense>;
   }
 
 
@@ -187,7 +229,8 @@ const AppContent: React.FC = () => {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 h-full min-h-0 overflow-y-auto custom-scrollbar bg-slate-100/70 dark:bg-slate-950/95 transition-colors pb-20 lg:pb-6">
+        <main className="flex-1 h-full min-h-0 overflow-y-auto custom-scrollbar bg-slate-100/70 dark:bg-[#0b100e] transition-colors pb-20 lg:pb-6">
+          <React.Suspense fallback={<RouteFallback />}>
           {currentTab === 'dashboard' && <DashboardOverview onNavigate={setCurrentTab} />}
           {currentTab === 'partners' && <MultiAgencyDashboard />}
           {currentTab === 'pos' && <PosTerminal />}
@@ -204,6 +247,7 @@ const AppContent: React.FC = () => {
           {currentTab === 'payroll' && <PayrollSlips />}
           {currentTab === 'reports' && <ReportsCenter />}
           {currentTab === 'settings' && <StoreSettingsPage />}
+          </React.Suspense>
         </main>
       </div>
 

@@ -40,6 +40,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     { id: 'ur', native: 'اردو', label: 'Urdu', dir: 'rtl' },
     { id: 'ps', native: 'پښتو', label: 'Pashto', dir: 'rtl' },
     { id: 'ar', native: 'عربي', label: 'العربية', dir: 'rtl' },
+    { id: 'ru', native: 'Roman Urdu', label: 'Roman Urdu', dir: 'ltr' },
   ];
 
   React.useEffect(() => {
@@ -427,7 +428,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                     <div className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                       <div className="text-[9px] text-slate-400 uppercase">CNIC #</div>
                       <div className="font-bold text-slate-800 dark:text-slate-200 truncate">
-                        {user.cnic || '54400-1234567-1'}
+                        {user.cnic || '—'}
                       </div>
                     </div>
                     <div className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { db } from '../services/db.ts';
+import { verifyPassword, hashPassword, isHashedPassword } from '../utils/passwordHash.ts';
+import { setSessionToken, getSessionToken, clearSessionToken } from '../utils/apiConfig.ts';
 
 export type UserRole = 'admin' | 'pharmacist' | 'cashier';
 export type PartnerType = 'Lead Partner' | 'Partner' | 'Staff Cashier' | 'Pharmacist' | 'Sales Rep / Booker';
@@ -23,6 +25,7 @@ export interface UserSession {
   salary?: number;
   phone?: string;
   email?: string;
+  mustChangePassword?: boolean;
 }
 
 export const getDynamicAccounts = (): UserSession[] => {
@@ -49,7 +52,8 @@ export const getDynamicAccounts = (): UserSession[] => {
           id: emp.id,
           username: emp.username || emp.id,
           fullName: emp.name,
-          password: emp.password || 'pharmigo123',
+          password: emp.password,
+          mustChangePassword: emp.mustChangePassword,
           role: (emp.username === 'admin' || emp.role === 'Super Admin' || emp.role === 'Chief Pharmacist' || emp.role === 'Manager') ? 'admin' : 'cashier',
           portalType,
           counterNo: emp.counterNo || 'Counter 1',
@@ -77,7 +81,8 @@ export const getDynamicAccounts = (): UserSession[] => {
           id: `usr_${ag.id}`,
           username: ag.username || ag.code.toLowerCase().replace('-', ''),
           fullName: ag.partnerName,
-          password: ag.password || 'pharmigo123',
+          password: ag.password,
+          mustChangePassword: ag.mustChangePassword,
           role: 'admin',
           portalType: 'partner',
           counterNo: (ag.counters && ag.counters[0]) || `${ag.code} Desk`,
@@ -91,112 +96,14 @@ export const getDynamicAccounts = (): UserSession[] => {
       }
     });
 
-    // Remove insecure hardcoded 'partner1'/'admin' fallback unless explicitly registered in Store Employees/Agencies
-
-    // Ensure dedicated Central Super Admin account has exclusive HQ rights
-    const adminExists = accounts.some(a => a.username.toLowerCase() === 'admin');
-    if (!adminExists) {
-      accounts.unshift({
-        id: 'usr_hq_admin',
-        username: 'admin',
-        fullName: 'Super Admin HQ (مرکزی ایڈمن)',
-        password: 'admin',
-        role: 'admin',
-        portalType: 'admin',
-        counterNo: 'HQ Master Desk',
-        partnerType: 'Lead Partner',
-        agencyId: 'central',
-        agencyName: 'Central HQ Administration',
-        employeeRole: 'Chief Administrator'
-      });
-    }
-
-    if (accounts.length > 0) {
-      return accounts;
-    }
+    // Round 7: NO hardcoded fallback accounts. If no employee/agency
+    // accounts exist yet, the account list is empty and nobody can sign
+    // in until the first admin is created through signup/backend setup.
+    return accounts;
   } catch (e) {
     console.error('Error fetching dynamic accounts', e);
+    return [];
   }
-
-  return [
-    {
-      id: 'e_superadmin',
-      username: 'admin',
-      fullName: 'Super Admin HQ (مرکزی ایڈمن)',
-      role: 'admin',
-      portalType: 'admin',
-      counterNo: 'HQ Master Desk',
-      partnerType: 'Lead Partner',
-      agencyId: 'central',
-      agencyName: 'Central HQ Administration'
-    },
-    {
-      id: 'e1',
-      username: 'partner1',
-      fullName: 'Dr. Asim Farooq (Partner A)',
-      role: 'admin',
-      portalType: 'partner',
-      counterNo: 'Counter 1 (Main Cashier)',
-      partnerType: 'Partner',
-      agencyId: 'ag1',
-      agencyName: 'Quetta Regional Distribution Hub AG-1'
-    },
-    {
-      id: 'e2',
-      username: 'partner2',
-      fullName: 'Farhan Tariq (Partner B)',
-      role: 'admin',
-      portalType: 'partner',
-      counterNo: 'Counter 1 (Main Cashier)',
-      partnerType: 'Partner',
-      agencyId: 'ag2',
-      agencyName: 'Karachi Commercial Pharma Agency AG-2'
-    },
-    {
-      id: 'e3',
-      username: 'bilal',
-      fullName: 'Bilal Ahmad Khan (Quetta Cashier)',
-      role: 'cashier',
-      portalType: 'cashier',
-      counterNo: 'Counter 1',
-      partnerType: 'Staff Cashier',
-      agencyId: 'ag1',
-      agencyName: 'Quetta Regional Distribution Hub AG-1'
-    },
-    {
-      id: 'e_khi_cashier',
-      username: 'khi_cashier',
-      fullName: 'Rashid Minhas (Karachi Cashier)',
-      role: 'cashier',
-      portalType: 'cashier',
-      counterNo: 'Counter 1',
-      partnerType: 'Staff Cashier',
-      agencyId: 'ag2',
-      agencyName: 'Karachi Commercial Pharma Agency AG-2'
-    },
-    {
-      id: 'e4',
-      username: 'junaid',
-      fullName: 'Muhammad Junaid (Dispenser)',
-      role: 'cashier',
-      portalType: 'cashier',
-      counterNo: 'Counter 2',
-      partnerType: 'Staff Cashier',
-      agencyId: 'ag2',
-      agencyName: 'Karachi Commercial Pharma Agency AG-2'
-    },
-    {
-      id: 'e5',
-      username: 'tariq',
-      fullName: 'Tariq Javed (Order Booker)',
-      role: 'cashier',
-      portalType: 'booker',
-      counterNo: 'Agency Booker',
-      partnerType: 'Sales Rep / Booker',
-      agencyId: 'ag1',
-      agencyName: 'Quetta Regional Distribution Hub AG-1'
-    }
-  ];
 };
 
 export const AVAILABLE_ACCOUNTS: UserSession[] = getDynamicAccounts();
@@ -205,11 +112,15 @@ interface AuthContextType {
   user: UserSession;
   isAuthenticated: boolean;
   login: (username: string, password: string, branchId?: string) => { success: boolean; error?: string };
+  loginWithPin: (username: string, pin: string, branchId?: string) => { success: boolean; error?: string };
+  setEmployeePin: (employeeId: string, pin: string) => { success: boolean; message?: string };
   loginAs: (role: UserRole) => void;
   switchAccount: (account: UserSession) => void;
   switchCounter: (counterNo: string) => void;
   refreshAccounts: () => void;
   resetAdminPassword: (newPassword: string) => { success: boolean; username: string; message?: string };
+  establishCloudSession: (token?: string) => { success: boolean };
+  changeOwnPassword: (newPassword: string) => { success: boolean; message?: string };
   logout: () => void;
   availableAccounts: UserSession[];
   isAdmin: boolean;
@@ -221,13 +132,17 @@ interface AuthContextType {
   setSelectedAgencyId: (id: string | 'all') => void;
 }
 
-const DEFAULT_ADMIN: UserSession = AVAILABLE_ACCOUNTS[0];
+const PLACEHOLDER_SESSION: UserSession = {
+  id: '', username: '', fullName: '', role: 'cashier', portalType: 'cashier',
+  counterNo: 'Counter 1', partnerType: 'Staff Cashier'
+};
+const DEFAULT_ADMIN: UserSession = AVAILABLE_ACCOUNTS[0] || PLACEHOLDER_SESSION;
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('pharmigo_auth') === 'true';
+    return localStorage.getItem('pharmigo_auth') === 'true' && !!getSessionToken();
   });
 
   const [availableAccounts, setAvailableAccounts] = useState<UserSession[]>(() => getDynamicAccounts());
@@ -267,11 +182,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   useEffect(() => {
-    localStorage.setItem('pharmigo_user', JSON.stringify(user));
+    // Round 7: the persisted session never contains a password.
+    const { password: _pw, ...safeUser } = user as UserSession & { password?: string };
+    localStorage.setItem('pharmigo_user', JSON.stringify(safeUser));
   }, [user]);
 
   useEffect(() => {
     localStorage.setItem('pharmigo_auth', String(isAuthenticated));
+    if (!isAuthenticated) clearSessionToken();
   }, [isAuthenticated]);
 
   const [selectedAgencyId, setSelectedAgencyId] = useState<string | 'all'>('central');
@@ -318,13 +236,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Invalid User ID or Email / یہ صارف نام یا ای میل سسٹم میں موجود نہیں ہے' };
     }
 
-    const customAdminPwd = localStorage.getItem('pharmigo_admin_custom_pwd');
-    const requiredPassword = (candidate.portalType === 'admin' && customAdminPwd) ? customAdminPwd : (candidate.password || 'pharmigo123');
-    const isPasswordCorrect = cleanPass === requiredPassword ||
-      (!customAdminPwd && candidate.portalType === 'admin' && (cleanPass === 'admin123' || cleanPass === 'pharmigo123' || cleanPass === 'admin' || cleanPass === (candidate.password || 'admin123')));
+    // Round 7: no default or hardcoded passwords are accepted anywhere.
+    if (!candidate.password) {
+      return { success: false, error: 'Is account ka password set nahi hai. Admin se password set karwayen. / Account password is not set. Ask admin to set it.' };
+    }
+    const isPasswordCorrect = verifyPassword(cleanPass, candidate.password);
 
     if (!isPasswordCorrect) {
       return { success: false, error: 'Incorrect Password / غلط پاس ورڈ درج کیا گیا ہے' };
+    }
+
+    // Upgrade legacy plaintext storage to hashed form on successful login.
+    if (!isHashedPassword(candidate.password)) {
+      const emps = db.getEmployees();
+      const emp = emps.find(e => e.id === candidate.id);
+      if (emp) db.saveEmployee({ ...emp, password: hashPassword(cleanPass) });
+      const ags = db.getAgencies();
+      const ag = ags.find(a => `usr_${a.id}` === candidate.id);
+      if (ag) db.saveAgency({ ...ag, password: hashPassword(cleanPass) });
     }
 
     // Branch Boundary Validation
@@ -355,23 +284,135 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    setUser(candidate);
+    if (!getSessionToken()) {
+      setSessionToken(`local_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`);
+    }
+    setUser({ ...candidate, password: undefined });
+    setIsAuthenticated(true);
+    return { success: true };
+  };
+
+  // Round 7: cloud-verified login establishes a session from the backend
+  // token ONLY. The cloud password is never saved locally.
+  const establishCloudSession = (token?: string): { success: boolean } => {
+    if (token) setSessionToken(token);
+    if (!getSessionToken()) {
+      setSessionToken(`local_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`);
+    }
+    const accounts = getDynamicAccounts();
+    const admin = accounts.find(a => a.portalType === 'admin') || accounts[0];
+    setUser(admin ? { ...admin, password: undefined } : { ...PLACEHOLDER_SESSION, id: 'cloud_admin', username: 'admin', fullName: 'Super Admin HQ', role: 'admin', portalType: 'admin', partnerType: 'Lead Partner', agencyId: 'central', agencyName: 'Central HQ Administration' });
+    setSelectedAgencyId('central');
+    setIsAuthenticated(true);
+    return { success: true };
+  };
+
+  const changeOwnPassword = (newPassword: string): { success: boolean; message?: string } => {
+    const clean = newPassword.trim();
+    if (clean.length < 8) return { success: false, message: 'Password kam az kam 8 characters ka ho.' };
+    const emps = db.getEmployees();
+    const emp = emps.find(e => e.id === user.id);
+    if (emp) {
+      db.saveEmployee({ ...emp, password: hashPassword(clean), mustChangePassword: false });
+    } else {
+      const ags = db.getAgencies();
+      const ag = ags.find(a => `usr_${a.id}` === user.id);
+      if (ag) db.saveAgency({ ...ag, password: hashPassword(clean), mustChangePassword: false });
+    }
+    setUser(prev => ({ ...prev, mustChangePassword: false }));
+    refreshAccounts();
+    return { success: true };
+  };
+
+  // Round 7 Phase 3: cashier PIN-pad login. PIN is stored only as a hash
+  // (Employee.pinHash, set by admin). 3 wrong PINs lock PIN login for
+  // that staff member for 5 minutes.
+  const PIN_LOCK_MS = 5 * 60 * 1000;
+  const pinLockKey = (uname: string) => `pharmigo_pin_lock_${uname.toLowerCase()}`;
+  const readPinLock = (uname: string): { count: number; lockedUntil: number } => {
+    try {
+      const raw = localStorage.getItem(pinLockKey(uname));
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return { count: 0, lockedUntil: 0 };
+  };
+
+  const setEmployeePin = (employeeId: string, pin: string): { success: boolean; message?: string } => {
+    const clean = pin.trim();
+    if (!/^\d{4,6}$/.test(clean)) return { success: false, message: 'PIN 4 se 6 digits ka hona chahiye.' };
+    const emps = db.getEmployees();
+    const emp = emps.find(e => e.id === employeeId);
+    if (!emp) return { success: false, message: 'Staff nahi mila.' };
+    db.saveEmployee({ ...emp, pinHash: hashPassword(clean) });
+    localStorage.removeItem(pinLockKey(emp.username || emp.id));
+    refreshAccounts();
+    return { success: true };
+  };
+
+  const loginWithPin = (u: string, pin: string, branchId?: string): { success: boolean; error?: string } => {
+    const cleanUser = u.trim().toLowerCase();
+    const cleanPin = pin.trim();
+    if (!cleanUser || !cleanPin) return { success: false, error: 'Staff chunen aur PIN likhen.' };
+
+    const lock = readPinLock(cleanUser);
+    if (lock.lockedUntil > Date.now()) {
+      const mins = Math.ceil((lock.lockedUntil - Date.now()) / 60000);
+      return { success: false, error: `PIN login band hai. ${mins} minute baad dobara koshish karen.` };
+    }
+
+    const emps = db.getEmployees();
+    const emp = emps.find(e => (e.username || '').toLowerCase() === cleanUser || e.id.toLowerCase() === cleanUser);
+    if (!emp || emp.canLogin === false) {
+      return { success: false, error: 'Ye staff login nahi kar sakta. Admin se rabta karen.' };
+    }
+    if (!emp.pinHash) {
+      return { success: false, error: 'Is staff ka PIN set nahi hai. Admin Staff page se PIN set kare.' };
+    }
+    if (!verifyPassword(cleanPin, emp.pinHash)) {
+      const next = { count: lock.count + 1, lockedUntil: 0 };
+      if (next.count >= 3) {
+        next.lockedUntil = Date.now() + PIN_LOCK_MS;
+        next.count = 0;
+        localStorage.setItem(pinLockKey(cleanUser), JSON.stringify(next));
+        return { success: false, error: '3 ghalat PIN. PIN login 5 minute ke liye band kar diya gaya hai.' };
+      }
+      localStorage.setItem(pinLockKey(cleanUser), JSON.stringify(next));
+      return { success: false, error: `Ghalat PIN. ${3 - next.count} koshish baqi hai.` };
+    }
+
+    const accounts = getDynamicAccounts();
+    const candidate = accounts.find(a => a.id === emp.id);
+    if (!candidate) return { success: false, error: 'Account nahi mila.' };
+
+    if (branchId && branchId !== 'hq') {
+      const candidateAgency = candidate.agencyId || 'central';
+      if (candidate.portalType !== 'admin' && candidateAgency !== branchId) {
+        return { success: false, error: 'Ye staff is branch ka nahi hai. Apni branch chunen.' };
+      }
+      setSelectedAgencyId(branchId);
+    } else {
+      setSelectedAgencyId(candidate.agencyId || 'central');
+    }
+
+    localStorage.removeItem(pinLockKey(cleanUser));
+    if (!getSessionToken()) {
+      setSessionToken(`local_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`);
+    }
+    setUser({ ...candidate, password: undefined });
     setIsAuthenticated(true);
     return { success: true };
   };
 
   const loginAs = (role: UserRole) => {
-    if (role === 'admin') {
-      setUser(AVAILABLE_ACCOUNTS[0]);
-    } else if (role === 'pharmacist') {
-      setUser(AVAILABLE_ACCOUNTS[4]);
-    } else {
-      setUser(AVAILABLE_ACCOUNTS[2]);
-    }
+    const list = getDynamicAccounts();
+    const pick = role === 'admin'
+      ? list.find(a => a.portalType === 'admin')
+      : list.find(a => a.portalType === 'cashier');
+    if (pick) setUser({ ...pick, password: undefined });
   };
 
   const switchAccount = (account: UserSession) => {
-    setUser(account);
+    setUser({ ...account, password: undefined });
     if (account.portalType === 'partner' && account.agencyId) {
       setSelectedAgencyId(account.agencyId);
     } else if (account.portalType === 'admin') {
@@ -396,11 +437,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (cleanPwd.length < 4) {
       return { success: false, username: 'admin', message: 'Password must be at least 4 characters.' };
     }
-    localStorage.setItem('pharmigo_admin_custom_pwd', cleanPwd);
+    localStorage.removeItem('pharmigo_admin_custom_pwd');
     const emps = db.getEmployees();
     const adminEmp = emps.find(e => e.username?.toLowerCase() === 'admin' || e.role === 'Super Admin');
     if (adminEmp) {
-      db.saveEmployee({ ...adminEmp, password: cleanPwd });
+      db.saveEmployee({ ...adminEmp, password: hashPassword(cleanPwd), mustChangePassword: false });
     }
     refreshAccounts();
     return { success: true, username: adminEmp?.username || 'admin' };
@@ -411,11 +452,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       isAuthenticated,
       login,
+      loginWithPin,
+      setEmployeePin,
       loginAs,
       switchAccount,
       switchCounter,
       refreshAccounts,
       resetAdminPassword,
+      establishCloudSession,
+      changeOwnPassword,
       logout,
       availableAccounts,
       isAdmin: user.portalType === 'admin',

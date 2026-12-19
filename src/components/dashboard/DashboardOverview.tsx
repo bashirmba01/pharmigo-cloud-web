@@ -27,7 +27,8 @@ interface DashboardOverviewProps {
 type Timeframe = 'today' | '7days' | '30days';
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate }) => {
-  const { t, tr4 } = useLanguage();
+  const { t, tr4, language } = useLanguage();
+  const isRu = language === 'ru';
   const { privacyMode } = useCart();
   const { user, isAdmin, selectedAgencyId, setSelectedAgencyId } = useAuth();
   const isSuperAdmin = isAdmin || user?.portalType === 'admin';
@@ -591,6 +592,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     }));
   }, [settledSales]);
 
+  // Round 7 Phase 3: Awais-style KPI strip (real numbers from db)
+  const awaisKpis = useMemo(() => {
+    const todayPKT = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    const sales = db.getSales();
+    const todaySales = sales.filter(s => new Date(s.soldAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) === todayPKT);
+    const aajKiSale = todaySales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
+    const expirySoon = allBatches.filter(b => (b.daysUntilExpiry ?? 999) > 0 && (b.daysUntilExpiry ?? 999) <= 90 && b.stockQty > 0).length;
+    const expired = allBatches.filter(b => (b.daysUntilExpiry ?? 999) <= 0 && b.stockQty > 0).length;
+    const lenaHai = db.getCustomers().reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
+    const denaHai = db.getSuppliers().reduce((sum, s) => sum + Math.max(0, s.currentPayable || 0), 0);
+    return { aajKiSale, todayCount: todaySales.length, expirySoon, expired, lenaHai, denaHai };
+  }, [allBatches, refreshKey]);
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 w-full max-w-[1880px] mx-auto select-none">
       {/* 1. Top Executive Welcome & Quick Action Bar */}
@@ -678,6 +692,48 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Round 7 Phase 3: Awais KPI Cards */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <button type="button" onClick={() => onNavigate('sales')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Aaj ki Sale' : tr4("Today's Sale", 'آج کی سیل', 'د نن پلور', 'مبيعات اليوم')}</span>
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.aajKiSale, settings)}</div>
+          <div className="mt-1 text-[11px] text-slate-400">{awaisKpis.todayCount} {isRu ? 'bill aaj' : tr4('bills today', 'بل آج', 'نن بلونه', 'فواتير اليوم')}</div>
+        </button>
+
+        <button type="button" onClick={() => onNavigate('reports')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Expiry Alerts' : tr4('Expiry Alerts', 'ایکسپائری الرٹس', 'د ختمېدو خبرداری', 'تنبيهات الصلاحية')}</span>
+            <AlertTriangle className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{awaisKpis.expirySoon + awaisKpis.expired}</div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            {awaisKpis.expirySoon} {isRu ? '90 din me expiry' : tr4('expiring in 90 days', '90 دن میں ایکسپائری', 'په ۹۰ ورځو کې ختمېږي', 'تنتهي خلال 90 يوماً')}
+            {awaisKpis.expired > 0 && <span className="text-rose-400 font-bold"> • {awaisKpis.expired} {isRu ? 'expired' : tr4('expired', 'ایکسپائر ہو چکی', 'ختم شوي', 'منتهية')}</span>}
+          </div>
+        </button>
+
+        <button type="button" onClick={() => onNavigate('customers')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Lena Hai (Khata)' : tr4('Receivable (Khata)', 'لینا ہے (کھاتہ)', 'ترلاسه کول (کھاتہ)', 'المستحق (الذمم)')}</span>
+            <Wallet className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.lenaHai, settings)}</div>
+          <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'grahakon se lena hai' : tr4('due from customers', 'گاہکوں سے لینا ہے', 'له پېرودونکو څخه', 'مستحق من العملاء')}</div>
+        </button>
+
+        <button type="button" onClick={() => onNavigate('suppliers')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Dena Hai (Supplier)' : tr4('Payable (Suppliers)', 'دینا ہے (سپلائر)', 'ورکول (سپلائر)', 'المستحق (الموردون)')}</span>
+            <Truck className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.denaHai, settings)}</div>
+          <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'suppliers ko dena hai' : tr4('owed to suppliers', 'سپلائرز کو دینا ہے', 'سپلائرز ته ورکول', 'مستحق للموردين')}</div>
+        </button>
       </div>
 
       {/* Branch Scope & Revenue Filter Bar */}

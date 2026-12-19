@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../../context/AuthContext.tsx';
+import { useAuth, getDynamicAccounts } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { db } from '../../services/db.ts';
@@ -22,16 +22,39 @@ interface PortalTarget {
   shortLabel: string;
 }
 
+const ROMAN_LOGIN: Record<string, string> = {
+  'SMART PHARMACY ERP': 'SMART PHARMACY ERP',
+  'Portal Sign-In': 'Portal Login',
+  'Authorized Personnel Only': 'Sirf Authorized Staff Ke Liye',
+  'User ID': 'User ID / Naam',
+  'Password': 'Password',
+  'Forgot ID / Password?': 'ID / Password Bhool Gaye?',
+  'Sign In to': 'Login Karen',
+  'Main Pharmacy Store': 'Main Medical Store',
+  'Single Store Admin': 'Single Store Admin',
+  'Branch / Portal:': 'Branch / Portal:',
+  'Invalid User ID or Password': 'Ghalat User ID ya Password',
+  'Staff PIN Login': 'Staff PIN Login',
+  'Password Login': 'Password Login',
+  'Select your name': 'Apna naam chunen',
+  'Enter PIN': 'PIN likhen',
+  'Login with PIN': 'PIN Se Login Karen',
+  'Clear': 'Saaf Karen',
+  'Portal auto-detected': 'Portal khud pehchan liya',
+};
+
 export const LoginScreen: React.FC = () => {
-  const { login, resetAdminPassword } = useAuth();
+  const { login, loginWithPin, resetAdminPassword, establishCloudSession } = useAuth();
   const { language, setLanguage } = useLanguage();
   const isEn = language === 'en';
   const isUr = language === 'ur';
   const isPs = language === 'ps';
   const isAr = language === 'ar';
+  const isRu = language === 'ru';
   function tr(enText: string, urText: string, psText?: string, arText?: string): string;
   function tr(enText: React.ReactNode, urText: React.ReactNode, psText?: React.ReactNode, arText?: React.ReactNode): React.ReactNode;
   function tr(enText: React.ReactNode, urText: React.ReactNode, psText?: React.ReactNode, arText?: React.ReactNode) {
+    if (isRu && typeof enText === 'string') return ROMAN_LOGIN[enText] || enText;
     return isUr ? urText : isPs ? (psText || urText) : isAr ? (arText || urText) : enText;
   }
   const fontCls = isEn ? '' : 'font-urdu';
@@ -137,18 +160,79 @@ export const LoginScreen: React.FC = () => {
         }
       ];
 
-  const [selectedPortalId, setSelectedPortalId] = useState<string>('hq');
+  // Round 7 Phase 3: remembered branch — last used portal is restored.
+  const [selectedPortalId, setSelectedPortalId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('pharmigo_last_portal');
+      if (saved && portalOptions.some(p => p.id === saved)) return saved;
+    } catch {}
+    return 'hq';
+  });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [detectedPortalName, setDetectedPortalName] = useState('');
+
+  // Round 7 Phase 3: cashier PIN-pad login state
+  const [loginMode, setLoginMode] = useState<'password' | 'pin'>('password');
+  const [pinUsername, setPinUsername] = useState('');
+  const [pinValue, setPinValue] = useState('');
+  const pinStaff = React.useMemo(() => {
+    try {
+      return db.getEmployees().filter(e => e.canLogin !== false && e.isActive !== false);
+    } catch {
+      return [];
+    }
+  }, []);
 
   const currentPortal = portalOptions.find(p => p.id === selectedPortalId) || portalOptions[0];
 
   const handlePortalSelect = (portalId: string) => {
     setSelectedPortalId(portalId);
+    try { localStorage.setItem('pharmigo_last_portal', portalId); } catch {}
     setError('');
+  };
+
+  // Round 7 Phase 3: portal auto-detect from the typed User ID.
+  React.useEffect(() => {
+    const clean = username.trim().toLowerCase();
+    if (clean.length < 3) { setDetectedPortalName(''); return; }
+    const accounts = getDynamicAccounts();
+    const found = accounts.find(a =>
+      a.username.toLowerCase() === clean ||
+      a.id.toLowerCase() === clean ||
+      (a.email && a.email.toLowerCase() === clean) ||
+      (a.phone && a.phone.replace(/[\s-]/g, '') === clean.replace(/[\s-]/g, ''))
+    );
+    if (!found) { setDetectedPortalName(''); return; }
+    const agency = (found.agencyId || 'central').toLowerCase().trim();
+    const targetId = (found.portalType === 'admin' || agency === 'central' || agency === 'hq' || agency === 'main')
+      ? 'hq'
+      : (portalOptions.some(p => p.id === found.agencyId) ? (found.agencyId as string) : 'hq');
+    if (targetId !== selectedPortalId) {
+      setSelectedPortalId(targetId);
+      try { localStorage.setItem('pharmigo_last_portal', targetId); } catch {}
+    }
+    const target = portalOptions.find(p => p.id === targetId);
+    setDetectedPortalName(target ? target.name : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username]);
+
+  const handlePinSubmit = () => {
+    if (!pinUsername) { setError(tr('Select your name', 'اپنا نام منتخب کریں')); return; }
+    if (pinValue.length < 4) { setError(tr('Enter PIN', 'PIN درج کریں')); return; }
+    setIsLoading(true);
+    setError('');
+    setTimeout(() => {
+      const res = loginWithPin(pinUsername, pinValue, selectedPortalId);
+      if (!res.success) {
+        setError(res.error || tr('Invalid User ID or Password', 'غلط صارف نام یا پاس ورڈ'));
+        setPinValue('');
+        setIsLoading(false);
+      }
+    }, 150);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -179,8 +263,10 @@ export const LoginScreen: React.FC = () => {
                 ...(d.city ? { address: cur.address && cur.address !== 'Airport Road Quetta' ? cur.address : d.city } : {}),
               });
             }
-            resetAdminPassword(cleanPass);
-            res = login('admin', cleanPass, selectedPortalId);
+            // Round 7: cloud password is NEVER saved locally. Only the
+            // backend session token (when issued) is kept.
+            const cloudToken = d.token || d.sessionToken || d.jwt || d.accessToken;
+            res = establishCloudSession(typeof cloudToken === 'string' ? cloudToken : undefined);
           }
         } catch {}
       }
@@ -194,8 +280,8 @@ export const LoginScreen: React.FC = () => {
   return (
     <div className={`preserve-dark min-h-screen w-full flex items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
       isDark
-        ? 'bg-gradient-to-br from-[#0c1e3f] via-[#132c57] to-[#0a1833]'
-        : 'bg-gradient-to-br from-slate-100 via-emerald-50/60 to-sky-100/70'
+        ? 'bg-[radial-gradient(900px_500px_at_15%_0%,rgba(5,150,105,0.22),transparent_60%),radial-gradient(800px_480px_at_100%_100%,rgba(212,175,55,0.14),transparent_60%),linear-gradient(140deg,#0b100e,#111815_55%,#0a0f0d)]'
+        : 'bg-gradient-to-br from-slate-100 via-emerald-50/60 to-amber-50/70'
     }`}>
       {/* Main Floating Container */}
       <div className="relative z-10 w-full max-w-5xl flex flex-col items-stretch gap-4">
@@ -204,7 +290,7 @@ export const LoginScreen: React.FC = () => {
         <div className="w-full flex flex-col md:flex-row items-stretch gap-4 md:gap-6">
           
           {/* Left Card: Hero Card with Storefront Photo, Logo & Name */}
-          <div className="flex-1 rounded-3xl bg-gradient-to-b from-[#061533] to-[#0f2a55] border border-blue-200/20 p-5 sm:p-6 lg:p-8 flex flex-col justify-between shadow-2xl">
+          <div className="login-glass flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between">
           <div className="space-y-2.5 sm:space-y-3 text-center">
             {/* Brand Pill */}
             <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-white/10 border border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-blue-100">
@@ -259,7 +345,7 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         {/* Right Card: Credentials Login Card with Compact Branch Selector */}
-        <div className="w-full md:w-[430px] lg:w-[460px] rounded-3xl bg-slate-900 border border-slate-700/80 p-5 sm:p-6 lg:p-7 flex flex-col justify-between shadow-2xl relative">
+        <div className="login-glass w-full md:w-[430px] lg:w-[460px] rounded-3xl p-5 sm:p-6 lg:p-7 flex flex-col justify-between relative">
           {/* Top Action Bar: Theme + Mobile Portal + Language (flex row so never overlaps icon) */}
           <div className="flex items-center justify-between gap-2 mb-3">
             <button
@@ -301,6 +387,7 @@ export const LoginScreen: React.FC = () => {
                         { id: 'ur', label: 'اردو (Urdu)' },
                         { id: 'ps', label: 'پښتو (Pashto)' },
                         { id: 'ar', label: 'عربي (العربية)' },
+                        { id: 'ru', label: 'Roman Urdu' },
                       ] as const).map(opt => (
                         <button
                           key={opt.id}
@@ -444,8 +531,82 @@ export const LoginScreen: React.FC = () => {
               </div>
             )}
 
+            {/* Round 7 Phase 3: login mode toggle — Password / Staff PIN */}
+            <div className="mb-3.5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-800/70 border border-slate-700/70">
+              <button
+                type="button"
+                onClick={() => { setLoginMode('password'); setError(''); }}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'password' ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-md shadow-emerald-500/25' : 'text-slate-300 hover:text-white'}`}
+              >
+                {tr('Password Login', 'پاس ورڈ لاگ ان')}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLoginMode('pin'); setError(''); setPinValue(''); }}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'pin' ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow-md shadow-amber-500/25' : 'text-slate-300 hover:text-white'}`}
+              >
+                {tr('Staff PIN Login', 'اسٹاف PIN لاگ ان')}
+              </button>
+            </div>
+
+            {/* Cashier PIN-pad */}
+            {loginMode === 'pin' && (
+              <div className="space-y-3.5 text-xs">
+                <div>
+                  <label className={`block text-slate-300 font-bold mb-1.5 ${fontCls}`}>{tr('Select your name', 'اپنا نام منتخب کریں')}</label>
+                  {pinStaff.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-300">
+                      {tr('No staff found. Admin must add staff and set a PIN first.', 'کوئی اسٹاف نہیں ملا۔ ایڈمن پہلے اسٹاف شامل کرے اور PIN لگائے۔')}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto custom-scrollbar">
+                      {pinStaff.map(emp => (
+                        <button
+                          key={emp.id}
+                          type="button"
+                          onClick={() => { setPinUsername(emp.username || emp.id); setPinValue(''); setError(''); }}
+                          className={`px-2.5 py-2 rounded-xl border text-start transition-all cursor-pointer ${(emp.username || emp.id) === pinUsername ? 'bg-emerald-500/20 border-emerald-400/70 text-white' : 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-emerald-500/50'}`}
+                        >
+                          <span className="block font-bold truncate">{emp.name}</span>
+                          <span className="block text-[10px] text-slate-400 truncate">{emp.role}{emp.pinHash ? '' : ` • ${tr('PIN not set', 'PIN نہیں لگا')}`}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-center gap-2 py-1" aria-label={tr('Enter PIN', 'PIN درج کریں')}>
+                  {[0, 1, 2, 3, 4, 5].map(i => (
+                    <span key={i} className={`w-3 h-3 rounded-full border ${i < pinValue.length ? 'bg-amber-400 border-amber-300 shadow-[0_0_8px_rgba(212,175,55,0.7)]' : 'border-slate-600 bg-slate-800'}`} />
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 max-w-[260px] mx-auto">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(d => (
+                    <button key={d} type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + d : v))}>{d}</button>
+                  ))}
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-300 font-bold text-xs cursor-pointer" onClick={() => setPinValue('')}>{tr('Clear', 'صاف کریں')}</button>
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + '0' : v))}>0</button>
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-300 font-black text-base cursor-pointer" onClick={() => setPinValue(v => v.slice(0, -1))}>⌫</button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handlePinSubmit}
+                  disabled={isLoading || !pinUsername || pinValue.length < 4}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 disabled:opacity-50 text-slate-950 font-black text-xs tracking-wider uppercase shadow-xl shadow-amber-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
+                  <span>{isLoading ? tr('Verifying Credentials...', 'تصدیق ہو رہی ہے...') : tr('Login with PIN', 'PIN سے لاگ ان کریں')}</span>
+                </button>
+                <p className={`text-[10px] text-slate-400 text-center ${fontCls}`}>
+                  {tr('3 wrong PINs lock PIN login for 5 minutes. Admin sets PINs from the Staff page.', '3 غلط PIN پر PIN لاگ ان 5 منٹ بند ہو جاتا ہے۔ ایڈمن اسٹاف پیج سے PIN لگاتا ہے۔')}
+                </p>
+              </div>
+            )}
+
             {/* Login Form */}
-            <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleSubmit} className={`space-y-3.5 text-xs ${loginMode === 'pin' ? 'hidden' : ''}`}>
               <div>
                 <label className={`block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5 ${fontCls}`}>
                   <User className="w-3.5 h-3.5 text-emerald-400" />
@@ -459,6 +620,12 @@ export const LoginScreen: React.FC = () => {
                   placeholder={tr('Username or Email (e.g. admin)', 'صارف نام یا ای میل درج کریں')}
                   className="w-full py-2.5 px-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-400 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                 />
+                {detectedPortalName && (
+                  <div className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 ${fontCls}`}>
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{tr('Portal auto-detected', 'پورٹل خود پہچان لیا گیا')}: {detectedPortalName}</span>
+                  </div>
+                )}
               </div>
 
               <div>
