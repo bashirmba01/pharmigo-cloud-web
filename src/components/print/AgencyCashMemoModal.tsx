@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { SaleInvoice, StoreSettings, ThermalSlipConfig, A4MemoConfig } from '../../types/pharmacy.ts';
-import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG } from '../../services/seedData.ts';
+import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, realDrugLicense } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
@@ -284,8 +284,8 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <div className="text-[11px] font-bold text-slate-800 tracking-wide flex items-center justify-center gap-2 flex-wrap">
                     {settings.ntn && <span>NTN: {settings.ntn}</span>}
                     {settings.strn && <span>| STRN: {settings.strn}</span>}
-                    {a4Cfg.showDrugLicense && (settings.drugLicenseNo || a4Cfg.drugLicenseNo) && (
-                      <span>| Drug Lic: {a4Cfg.drugLicenseNo || settings.drugLicenseNo}</span>
+                    {a4Cfg.showDrugLicense && realDrugLicense(a4Cfg.drugLicenseNo || settings.drugLicenseNo) && (
+                      <span>| Drug Lic: {realDrugLicense(a4Cfg.drugLicenseNo || settings.drugLicenseNo)}</span>
                     )}
                   </div>
                 </div>
