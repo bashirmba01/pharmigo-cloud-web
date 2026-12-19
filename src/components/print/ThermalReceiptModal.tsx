@@ -40,8 +40,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   const netTotalWithTax = (invoice.totalAmount || 0) + fbrFee;
 
   const invoiceDate = new Date(invoice.soldAt);
-  const formattedDate = invoiceDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const formattedTime = invoiceDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const formattedDate = invoiceDate.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' });
+  const formattedTime = invoiceDate.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 
   // QR Code Payload
   const qrPayload = cfg.enableFbrQrCode
@@ -287,8 +287,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               </div>
             )}
 
-            {/* FBR POS Logo & QR Code Section */}
-            {cfg.enableFbrIntegration && (
+            {/* FBR POS Logo & QR Code Section (ONLY when Tax & FBR integration are both enabled) */}
+            {settings.taxEnabled && cfg.enableFbrIntegration && Boolean(cfg.fbrPosId?.trim()) && (
               <div className="pt-2 pb-1 space-y-2">
                 <div className="flex items-center justify-between px-2">
                   {/* FBR POS Official Seal/Logo Box */}

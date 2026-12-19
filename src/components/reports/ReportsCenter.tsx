@@ -157,19 +157,16 @@ export const ReportsCenter: React.FC = () => {
       discounts += (s.discountAmount || 0);
       const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
       if (s.paymentMode === 'cash') {
-        cash += effectivePaid;
+        cash += Math.max(0, effectivePaid - (s.changeAmount || 0));
       } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
         digital += effectivePaid;
       } else if (s.paymentMode === 'split') {
         cash += Math.max(0, s.splitDetails?.cashAmount || 0);
         digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
       } else if (s.paymentMode === 'credit') {
-        const cust = s.customerId ? allCustomers.find(c => c.id === s.customerId) : undefined;
-        if (cust && cust.currentDue <= 0) {
-          cash += Math.max(0, s.totalAmount || 0);
-        } else {
-          credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
-        }
+        const due = s.balanceDue !== undefined ? Math.max(0, s.balanceDue) : Math.max(0, s.totalAmount - (s.paidAmount || 0));
+        cash += Math.max(0, (s.totalAmount || 0) - due);
+        credit += due;
       }
     });
 
@@ -366,13 +363,14 @@ export const ReportsCenter: React.FC = () => {
     window.open(url, '_blank');
   };
 
-  // Tab 8: Doctor Summary Computation
+  // Tab 8: Doctor Summary Computation (exclude anonymous Walk-in / Direct sales from commissions!)
   const doctorMap: Record<string, { count: number; total: number }> = {};
   settledSales.forEach(s => {
-    const doc = s.doctorName || 'Walk-in / Direct';
-    if (!doctorMap[doc]) doctorMap[doc] = { count: 0, total: 0 };
-    doctorMap[doc].count += 1;
-    doctorMap[doc].total += s.totalAmount;
+    const rawDoc = (s.doctorName || '').trim();
+    if (!rawDoc || /walk-?in/i.test(rawDoc)) return;
+    if (!doctorMap[rawDoc]) doctorMap[rawDoc] = { count: 0, total: 0 };
+    doctorMap[rawDoc].count += 1;
+    doctorMap[rawDoc].total += s.totalAmount;
   });
 
   const doctorList = useMemo(() => {

@@ -3073,11 +3073,13 @@ export const StaffManagement: React.FC = () => {
                       <div className="relative">
                         <span className="absolute inset-y-0 start-0 ps-3 flex items-center text-slate-400 text-xs">🔒</span>
                         <input
-                          type="text"
+                          type="password"
                           required={newStaff.canLogin}
+                          minLength={8}
+                          autoComplete="new-password"
                           value={newStaff.password}
                           onChange={e => setNewStaff(prev => ({ ...prev, password: e.target.value }))}
-                          placeholder="e.g. 1234 or secret"
+                          placeholder="Min 8 characters"
                           className="w-full py-2.5 ps-8 pe-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>

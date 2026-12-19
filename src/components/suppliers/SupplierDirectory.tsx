@@ -166,7 +166,7 @@ export const SupplierDirectory: React.FC = () => {
                     <button
                       onClick={() => {
                         setPayingSupplier(sup);
-                        setPayAmount(String(Math.round(sup.currentPayable)));
+                        setPayAmount((Math.round(sup.currentPayable * 100) / 100).toFixed(2));
                         setPayNote('');
                       }}
                       title="Record Payment / سپلائر ادائیگی"

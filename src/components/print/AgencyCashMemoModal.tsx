@@ -525,8 +525,13 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                     : 'WHOLESALE / AGENCY CASH MEMO'}
                 </div>
                 <div className="text-base font-black tracking-tight text-slate-950">
-                  {cfg.pharmacyName || settings.businessName}
+                  {settings.businessName || cfg.pharmacyName}
                 </div>
+                {settings.businessNameUr && !isPureEnglishMode && (
+                  <div className="text-sm font-black font-urdu text-slate-900" dir="rtl">
+                    {settings.businessNameUr}
+                  </div>
+                )}
                 {(cfg.address || settings.address) && (
                   <div className="text-[10px] text-slate-700">
                     {cfg.address || settings.address}
@@ -756,29 +761,14 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 </div>
               )}
 
-              {/* MBA Software Hub Promotional Footer & Watermark */}
-              <div className="pt-2.5 mt-2 border-t-2 border-dashed border-slate-400 text-center space-y-1 relative z-10">
-                <div className="flex items-center justify-center gap-1.5 text-[9.5px] font-black text-slate-900 uppercase tracking-wider">
-                  <span>⚡</span>
-                  <span>{cfg.softwareBrandingLine1 || 'MBA Software Hub'}</span>
-                  <span>⚡</span>
-                </div>
-                <div className="text-[9px] font-black text-slate-950 font-mono tracking-wide">
-                  {cfg.softwareBrandingLine2 || 'www.mbasofthub.com'}
-                </div>
-                {isPureEnglishMode ? (
-                  <div className="text-[8px] text-slate-700 font-medium leading-tight">
-                    Next-Gen Smart Pharmacy & Enterprise Cloud ERP
+              {/* Optional Software Footer (no hardcoded developer phone on customer receipts) */}
+              {cfg.softwareBrandingLine1 && (
+                <div className="pt-2.5 mt-2 border-t-2 border-dashed border-slate-400 text-center space-y-0.5 relative z-10">
+                  <div className="text-[8.5px] font-bold text-slate-600">
+                    {cfg.softwareBrandingLine1}
                   </div>
-                ) : (
-                  <div className="text-[8px] text-slate-700 font-medium leading-tight font-urdu" dir="rtl">
-                    اپنے میڈیکل اسٹور، فارمیسی یا کاروبار کے لیے سوفٹ وئیر حاصل کریں
-                  </div>
-                )}
-                <div className="text-[7.5px] text-slate-600 font-mono">
-                  WhatsApp: +92 303 7700067 • mbasofthub@gmail.com • mbasofthub.com
                 </div>
-              </div>
+              )}
 
             </div>
           )}

@@ -5192,8 +5192,11 @@ export const StoreSettingsPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <History className="w-5 h-5 text-emerald-500" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  Local Snapshots History (محفوظ شدہ بیک اپ اسنیپ شاٹس - {snapshots.length})
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Local Snapshots History</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    {snapshots.length}
+                  </span>
                 </h3>
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">

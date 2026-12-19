@@ -640,7 +640,7 @@ class PharmacyDbService {
   /** Auto-load the full Pharmigo + Pharmigrow master medicine catalog with 0 stock when empty or un-synced */
   private async ensureMasterCatalogSeeded(): Promise<void> {
     if (typeof window === 'undefined') return;
-    const CATALOG_SYNC_VERSION = '2026_12_14_clean_catalog_v3';
+    const CATALOG_SYNC_VERSION = '2026_12_19_cost_fix_v4';
     const currentProducts = this.getProducts();
     const alreadySynced = localStorage.getItem('pharmigo_catalog_sync_version') === CATALOG_SYNC_VERSION;
     if (currentProducts.length > 0 && alreadySynced) return;
@@ -706,7 +706,10 @@ class PharmacyDbService {
       const nextMrp = (upd && Math.round(b.mrp) === 55) ? upd.mrp : this.r2(b.mrp);
       const nextSale = (upd && Math.round(b.salePrice) === 55) ? upd.salePrice : this.r2(b.salePrice);
       const nextTp = (upd && Math.round(b.mrp) === 55) ? upd.tp : this.r2(b.tp);
-      const nextRate = b.purchaseRate !== undefined ? this.r2(b.purchaseRate) : undefined;
+      const isStale4675Cost = Boolean(upd && b.purchaseRate !== undefined && Math.abs(Number(b.purchaseRate) - 46.75) < 0.05);
+      const nextRate = isStale4675Cost
+        ? upd!.tp
+        : (b.purchaseRate !== undefined ? this.r2(b.purchaseRate) : undefined);
       if (nextMrp !== b.mrp || nextSale !== b.salePrice || nextTp !== b.tp || nextRate !== b.purchaseRate) {
         batchesChanged = true;
         return { ...b, mrp: nextMrp, salePrice: nextSale, tp: nextTp, ...(nextRate !== undefined ? { purchaseRate: nextRate } : {}) };

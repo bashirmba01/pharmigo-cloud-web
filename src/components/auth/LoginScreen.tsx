@@ -341,8 +341,8 @@ export const LoginScreen: React.FC = () => {
                     </div>
                     <div className="text-[10px] font-mono text-lime-200/90 mt-0.5">
                       {tr(
-                        'Default Admin: admin / admin123 (or your signup password · Change in Settings)',
-                        'ڈیفالٹ ایڈمن: admin / admin123 (یا ٹرائل پاس ورڈ · سیٹنگز سے تبدیل کریں)'
+                        'Sign in with the Admin credentials created during trial setup',
+                        'ٹرائل سیٹ اپ کے وقت بنائی گئی ایڈمن تفصیلات سے لاگ ان کریں'
                       )}
                     </div>
                   </div>

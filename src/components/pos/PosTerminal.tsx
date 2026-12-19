@@ -861,7 +861,14 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     if (paymentMode === 'credit') {
       paidNum = 0;
     } else if (paymentMode === 'split') {
-      paidNum = (splitCash + splitDigital > 0) ? (splitCash + splitDigital) : totalAmount;
+      const splitSum = Math.round(((splitCash || 0) + (splitDigital || 0)) * 100) / 100;
+      if (splitSum <= 0 || Math.abs(splitSum - totalAmount) > 0.05) {
+        sound.playErrorAlert();
+        setShowSplitPaymentModal(true);
+        setPosError(`Split payment mismatch: entered Rs. ${splitSum.toFixed(2)} must equal bill total Rs. ${totalAmount.toFixed(2)}.`);
+        return;
+      }
+      paidNum = splitSum;
     } else {
       paidNum = (!isNaN(parsedPaid) && parsedPaid > 0) ? parsedPaid : totalAmount;
     }
@@ -2536,13 +2543,24 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               <button
                 onClick={() => {
-                  if (doctorName.trim() && patientCnic.trim()) {
-                    setShowNarcoticModal(false);
+                  const cleanCnic = patientCnic.trim();
+                  if (!doctorName.trim() || !/^\d{5}-?\d{7}-?\d$/.test(cleanCnic)) {
+                    setPosError('Enter Doctor Name and a valid 13-digit CNIC (e.g. 54400-1234567-1).');
+                    return;
                   }
+                  setPosError('');
+                  setShowNarcoticModal(false);
                 }}
-                className="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-xs transition-all mt-2"
+                className="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-xs transition-all mt-2 cursor-pointer"
               >
                 Save Prescription Record
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNarcoticModal(false)}
+                className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+              >
+                Cancel
               </button>
             </div>
           </div>
@@ -2600,12 +2618,26 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </select>
               </div>
 
-              <button
-                onClick={() => setShowSplitPaymentModal(false)}
-                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs mt-2"
-              >
-                Confirm Split Amounts
-              </button>
+              <div className="flex gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSplitPaymentModal(false);
+                    setPaymentMode('cash');
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={(splitCash || 0) + (splitDigital || 0) <= 0 || Math.abs(((splitCash || 0) + (splitDigital || 0)) - totalAmount) > 0.05}
+                  onClick={() => setShowSplitPaymentModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs cursor-pointer"
+                >
+                  Confirm Split
+                </button>
+              </div>
             </div>
           </div>
         </div>

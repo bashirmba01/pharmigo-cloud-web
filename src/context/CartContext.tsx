@@ -166,15 +166,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let initialUnitPrice = isWholesaleTpDefault ? wholesaleBasePrice : retailUnitPrice;
     let initialDiscPct = customer.customDiscountPercent || 0;
 
-    // Apply Pricing Rules Matrix (matching customer tier & minimum pack quantity)
+    // Apply Pricing Rules Matrix (matching customer.type & minimum pack quantity — TOP 10 #7)
     const pricingRules = db.getPricingRules();
-    const custTier = ((customer as any).customerType || (billingMode === 'agency' ? 'wholesaler' : 'walkin')).toLowerCase();
+    const custTier = (customer.type || (billingMode === 'agency' ? 'distributor' : 'retail')).toLowerCase();
     const matchingRule = pricingRules.find(r => {
       const rType = (r.customerType || '').toLowerCase();
       const matchesTier =
         rType === custTier ||
-        (custTier === 'walkin' && (rType.includes('walk') || rType.includes('retail'))) ||
-        (billingMode === 'agency' && rType.includes('wholesale')) ||
+        ((custTier === 'walkin' || custTier === 'retail') && (rType.includes('walk') || rType.includes('retail'))) ||
+        ((billingMode === 'agency' || custTier === 'distributor' || custTier === 'wholesaler') && (rType.includes('wholesale') || rType.includes('distributor'))) ||
         (custTier === 'doctor' && rType.includes('doctor')) ||
         (custTier === 'clinic' && (rType.includes('hospital') || rType.includes('clinic')));
       return matchesTier && qty >= (r.minQty || 1);
@@ -251,10 +251,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
         const packNeeded = toPackUnits(qty + (item.bonusQty || 0), item.unitType, item.packSize || 10);
-        const safeQty =
-          !settings.allowNegativeStock && batch && packNeeded > batch.stockQty
-            ? Math.max(1, item.quantity)
-            : qty;
+        // Clamp to max available stock instead of snapping back to old single digit
+        let safeQty = qty;
+        if (!settings.allowNegativeStock && batch && packNeeded > batch.stockQty) {
+          const factor = item.unitType === 'pack' ? 1 : (item.packSize || 10);
+          safeQty = Math.max(1, Math.floor(batch.stockQty * factor) - (item.bonusQty || 0));
+        }
         const disc = item.discountPercent || 0;
         return {
           ...item,

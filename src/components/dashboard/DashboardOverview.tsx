@@ -310,7 +310,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   const profitMarginPercent = totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 1000) / 10 : 0;
 
-  // Liquid Cash vs Digital payments in period (including Khata Receive Pay cash recoveries #39b)
+  // Single Cash Truth: never double-count FIFO-settled credit paidAmount AND payment_received ledger entries
   const { cashTotal, digitalTotal, creditTotal } = useMemo(() => {
     let cash = 0;
     let digital = 0;
@@ -318,47 +318,29 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
     for (const s of filteredSales) {
       if (s.status === 'returned' || s.totalAmount === 0) continue;
-      // paidAmount is already decremented by processInvoiceReturn when refunds occur
-      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
-
       if (s.paymentMode === 'cash') {
-        cash += effectivePaid;
+        const tendered = s.paidAmount !== undefined ? s.paidAmount : s.totalAmount;
+        cash += Math.max(0, tendered - (s.changeAmount || 0));
       } else if (s.paymentMode === 'split' && s.splitDetails) {
         cash += Math.max(0, s.splitDetails.cashAmount || 0);
         digital += Math.max(0, s.splitDetails.digitalAmount || 0);
-      } else if (s.paymentMode === 'card') {
+      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
         digital += Math.max(0, s.totalAmount);
       } else if (s.paymentMode === 'credit') {
-        credit += Math.max(0, (s.totalAmount - (s.paidAmount || 0)));
-        cash += Math.max(0, (s.paidAmount || 0) - (s.returnedAmount || 0));
+        // Count unpaid balance directly from FIFO-updated balanceDue (already includes any Receive Pay settlements)
+        const due = s.balanceDue !== undefined ? Math.max(0, s.balanceDue) : Math.max(0, s.totalAmount - (s.paidAmount || 0));
+        const settled = Math.max(0, (s.totalAmount || 0) - due);
+        cash += settled;
+        credit += due;
       }
     }
 
-    const now = new Date();
-    const cutoff = new Date();
-    cutoff.setDate(now.getDate() - (timeframe === '7days' ? 7 : 30));
-    const custSet = new Set(
-      (selectedBranch && selectedBranch !== 'all')
-        ? allCustomers.filter(c => !c.agencyId || c.agencyId === selectedBranch || (selectedBranch === 'central' && c.agencyId === 'ag1')).map(c => c.id)
-        : allCustomers.map(c => c.id)
-    );
-    let recoveredKhata = 0;
-    for (const l of allLedgerEntries) {
-      if (l.type !== 'payment_received') continue;
-      if (custSet.size > 0 && !custSet.has(l.customerId)) continue;
-      if (timeframe === 'today') {
-        if (!String(l.date || '').startsWith(todayDateStr)) continue;
-      } else if (new Date(l.date) < cutoff) {
-        continue;
-      }
-      const amt = Math.max(0, Number(l.credit) || 0);
-      cash += amt;
-      recoveredKhata += amt;
-    }
-
-    credit = Math.max(0, credit - recoveredKhata);
-    return { cashTotal: cash, digitalTotal: digital, creditTotal: credit };
-  }, [filteredSales, allLedgerEntries, allCustomers, selectedBranch, timeframe, todayDateStr]);
+    return {
+      cashTotal: Math.round(cash * 100) / 100,
+      digitalTotal: Math.round(digital * 100) / 100,
+      creditTotal: Math.round(credit * 100) / 100,
+    };
+  }, [filteredSales]);
 
   const totalKhataDue = useMemo(() => {
     return allCustomers.reduce((sum, c) => sum + c.currentDue, 0);

@@ -14,7 +14,7 @@ export const INITIAL_SALARY_PAYMENTS: SalaryPayment[] = [];
 
 export const DEFAULT_THERMAL_SLIP_CONFIG: ThermalSlipConfig = {
   slipTitle: "Retail Cash Memo",
-  pharmacyName: "Life Pharmacy",
+  pharmacyName: "Pharmacy Portal",
   taglineOrSubtitle: "Retail & Wholesale Healthcare",
   address: "",
   phone: "",
@@ -22,10 +22,10 @@ export const DEFAULT_THERMAL_SLIP_CONFIG: ThermalSlipConfig = {
   ntn: "",
   strn: "",
   drugLicenseNo: "",
-  enableFbrIntegration: true,
+  enableFbrIntegration: false,
   fbrPosId: "POS-01",
-  fbrServicesFee: 1,
-  enableFbrQrCode: true,
+  fbrServicesFee: 0,
+  enableFbrQrCode: false,
   fbrQrPayloadType: "url",
   fbrNoticeText: "Verify this invoice through FBR TaxAsaan MobileApp or SMS at 9966 and win exciting prizes in draw",
   showBatchNo: true,
