@@ -704,6 +704,31 @@ html:not(.dark) .kpi-card {
 .kpi-value {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  /* Round 15 (D2): explicit contrast token pair. The light card
+     surface is white, so the value must be dark there — a fixed
+     text-white utility made KPI values invisible in light theme. */
+  color: #ffffff;
+}
+
+html:not(.dark) .kpi-card .kpi-value {
+  color: #0f172a;
+}
+
+/* Light-theme label pairs inside KPI cards (300-shades are dark-only). */
+html:not(.dark) .kpi-card .text-emerald-300 {
+  color: #047857;
+}
+
+html:not(.dark) .kpi-card .text-amber-300 {
+  color: #b45309;
+}
+
+html:not(.dark) .kpi-card .text-slate-400 {
+  color: #475569;
+}
+
+html:not(.dark) .kpi-card .text-slate-500 {
+  color: #64748b;
 }
 
 /* Smart login glass panel */
@@ -1100,4 +1125,82 @@ html:not(.dark) button:disabled[class*="disabled:from-slate-200"] {
   background-color: #e11d48;
   color: #ffffff;
   border-color: #be123c;
+}
+
+/* ==================================================== */
+/* MOBILE RESPONSIVE (390x844 target)                   */
+/* ==================================================== */
+
+/* No page-level horizontal scroll, ever. Wide content scrolls inside
+   its own .table-scroll / overflow-x-auto container instead. */
+html, body {
+  overflow-x: clip;
+}
+
+/* Wide data tables: scroll inside their wrapper; first column stays
+   pinned so the row identity is never lost while swiping sideways. */
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.sticky-first-col > thead > tr > :first-child,
+.sticky-first-col > tbody > tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background-color: var(--theme-card-bg);
+}
+.sticky-first-col > thead > tr > :first-child {
+  z-index: 3;
+}
+
+@media (max-width: 767px) {
+  /* Modal safety net: every centered overlay panel fits the phone
+     viewport and scrolls internally. Panels that already manage
+     their own overflow (flex-col + overflow-hidden with an inner
+     scroll area) only get the size caps, never a second scroller. */
+  .fixed.inset-0.items-center > div,
+  .fixed.inset-0.justify-center > div {
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+  .fixed.inset-0.items-center > div:not(.overflow-hidden):not(.overflow-y-auto):not(.overflow-auto),
+  .fixed.inset-0.justify-center > div:not(.overflow-hidden):not(.overflow-y-auto):not(.overflow-auto) {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Touch targets: primary actions and icon buttons reach 40px.
+     min-height wins over fixed h-[34px] pagination-style sizing. */
+  button {
+    min-height: 40px;
+  }
+  button:has(> svg) {
+    min-width: 40px;
+  }
+
+  /* Form controls: 40px tall, 16px text so iOS Safari does not
+     auto-zoom the page on focus. Dense in-table inputs (POS qty /
+     TP% / discount) keep their compact size but still reach 36px. */
+  input:not(td input):not(th input),
+  select:not(td select):not(th select),
+  textarea {
+    min-height: 40px;
+    font-size: 16px;
+  }
+  td input, th input, td select, th select {
+    min-height: 36px;
+  }
+
+  /* Charts and media never push past their card. */
+  svg, img, canvas {
+    max-width: 100%;
+  }
+}
+
+/* POS mobile checkout bar: sits above the fixed bottom nav
+   (z-30) and below modals/toasts (z-50). */
+.pos-checkout-bar {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
 }
