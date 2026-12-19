@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { db } from '../services/db.ts';
 import { verifyPassword, hashPassword, isHashedPassword } from '../utils/passwordHash.ts';
+import { getStoredPassword, isPasswordNotSet } from '../utils/credentials.ts';
+import { subscriptionService } from '../services/subscriptionService.ts';
 import { setSessionToken, getSessionToken, clearSessionToken } from '../utils/apiConfig.ts';
 
 export type UserRole = 'admin' | 'pharmacist' | 'cashier';
@@ -52,7 +54,7 @@ export const getDynamicAccounts = (): UserSession[] => {
           id: emp.id,
           username: emp.username || emp.id,
           fullName: emp.name,
-          password: emp.password,
+          password: getStoredPassword(emp),
           mustChangePassword: emp.mustChangePassword,
           role: (emp.username === 'admin' || emp.role === 'Super Admin' || emp.role === 'Chief Pharmacist' || emp.role === 'Manager') ? 'admin' : 'cashier',
           portalType,
@@ -81,7 +83,7 @@ export const getDynamicAccounts = (): UserSession[] => {
           id: `usr_${ag.id}`,
           username: ag.username || ag.code.toLowerCase().replace('-', ''),
           fullName: ag.partnerName,
-          password: ag.password,
+          password: getStoredPassword(ag),
           mustChangePassword: ag.mustChangePassword,
           role: 'admin',
           portalType: 'partner',
@@ -111,8 +113,9 @@ export const AVAILABLE_ACCOUNTS: UserSession[] = getDynamicAccounts();
 interface AuthContextType {
   user: UserSession;
   isAuthenticated: boolean;
-  login: (username: string, password: string, branchId?: string) => { success: boolean; error?: string };
-  loginWithPin: (username: string, pin: string, branchId?: string) => { success: boolean; error?: string };
+  login: (username: string, password: string, branchId?: string) => { success: boolean; error?: string; code?: string; account?: { id: string; username: string; fullName: string } };
+  loginWithPin: (username: string, pin: string, branchId?: string) => { success: boolean; error?: string; code?: string };
+  setPasswordWithProof: (accountId: string, proofType: 'key' | 'cloud', proofValue: string, newPassword: string) => Promise<{ success: boolean; message?: string }>;
   setEmployeePin: (employeeId: string, pin: string) => { success: boolean; message?: string };
   loginAs: (role: UserRole) => void;
   switchAccount: (account: UserSession) => void;
@@ -204,7 +207,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
-  const login = (u: string, _p: string, branchId?: string): { success: boolean; error?: string } => {
+  const login = (u: string, _p: string, branchId?: string): { success: boolean; error?: string; code?: string; account?: { id: string; username: string; fullName: string } } => {
     const cleanUser = u.trim().toLowerCase();
     const cleanPass = _p.trim();
 
@@ -236,9 +239,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Invalid User ID or Email / یہ صارف نام یا ای میل سسٹم میں موجود نہیں ہے' };
     }
 
-    // Round 7: no default or hardcoded passwords are accepted anywhere.
+    // Round 12: password-not-set is NOT a dead-end. The login screen
+    // opens the Set Password flow (Recovery/License key or cloud
+    // session proof) when it sees this code. This state happens when
+    // a cloud snapshot arrived without a credential hash.
     if (!candidate.password) {
-      return { success: false, error: 'Is account ka password set nahi hai. Admin se password set karwayen. / Account password is not set. Ask admin to set it.' };
+      return {
+        success: false,
+        code: 'PASSWORD_NOT_SET',
+        account: { id: candidate.id, username: candidate.username, fullName: candidate.fullName },
+        error: 'Is account ka password is device par set nahi hai. Neeche tasdeeq karke naya password lagayen. / Password is not set on this device. Verify below to set a new password.'
+      };
     }
     const isPasswordCorrect = verifyPassword(cleanPass, candidate.password);
 
@@ -349,7 +360,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
-  const loginWithPin = (u: string, pin: string, branchId?: string): { success: boolean; error?: string } => {
+  const loginWithPin = (u: string, pin: string, branchId?: string): { success: boolean; error?: string; code?: string } => {
     const cleanUser = u.trim().toLowerCase();
     const cleanPin = pin.trim();
     if (!cleanUser || !cleanPin) return { success: false, error: 'Staff chunen aur PIN likhen.' };
@@ -366,7 +377,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Ye staff login nahi kar sakta. Admin se rabta karen.' };
     }
     if (!emp.pinHash) {
-      return { success: false, error: 'Is staff ka PIN set nahi hai. Admin Staff page se PIN set kare.' };
+      return { success: false, code: 'PIN_NOT_SET', error: 'Is staff ka PIN set nahi hai. Pehle password se login karen, phir Staff page se PIN lagayen. / PIN is not set. Log in with password first, then set the PIN from the Staff page.' };
     }
     if (!verifyPassword(cleanPin, emp.pinHash)) {
       const next = { count: lock.count + 1, lockedUntil: 0 };
@@ -447,6 +458,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, username: adminEmp?.username || 'admin' };
   };
 
+  // Round 12: Set Password flow for accounts whose credential hash is
+  // missing on this device (cloud snapshot without passwordHash).
+  // Proof options: (a) Recovery Key or License Key — verified through
+  // the same backend/local path as Forgot Password; (b) an existing
+  // tenant cloud session token (issued at signup/cloud login; local
+  // placeholder tokens do not count). On success the new hash is
+  // stored in passwordHash so it syncs to other devices.
+  const setPasswordWithProof = async (
+    accountId: string,
+    proofType: 'key' | 'cloud',
+    proofValue: string,
+    newPassword: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    const cleanNew = newPassword.trim();
+    if (cleanNew.length < 8) {
+      return { success: false, message: 'Naya password kam az kam 8 characters ka ho. / New password must be at least 8 characters.' };
+    }
+    const accounts = getDynamicAccounts();
+    const account = accounts.find(a => a.id === accountId);
+    if (!account) return { success: false, message: 'Account nahi mila. / Account not found.' };
+    if (!isPasswordNotSet({ passwordHash: account.password })) {
+      return { success: false, message: 'Is account ka password pehle se set hai. Aam login karen. / Password already set; use normal login.' };
+    }
+
+    if (proofType === 'cloud') {
+      const token = getSessionToken();
+      if (!token || token.startsWith('local_')) {
+        return { success: false, message: 'Cloud session mojood nahi. Recovery Key ya License Key se tasdeeq karen. / No cloud session; verify with your Recovery or License Key.' };
+      }
+    } else {
+      const key = proofValue.trim();
+      if (!key) return { success: false, message: 'Recovery Key ya License Key likhen. / Enter your Recovery or License Key.' };
+      const res = await subscriptionService.verifyRecoveryKey(key);
+      if (!res.verified) {
+        return { success: false, message: res.message || 'Key durust nahi hai. / Key could not be verified.' };
+      }
+      if (res.recoveryToken) {
+        const cloudRes = await subscriptionService.updatePasswordWithRecovery(res.recoveryToken, cleanNew);
+        if (!cloudRes.ok) {
+          return { success: false, message: cloudRes.message || 'Cloud par password update nahi hua. Dobara koshish karen.' };
+        }
+      }
+    }
+
+    const hashed = hashPassword(cleanNew);
+    const emps = db.getEmployees();
+    const emp = emps.find(e => e.id === account.id);
+    if (emp) {
+      db.saveEmployee({ ...emp, passwordHash: hashed, mustChangePassword: false });
+    } else {
+      const ags = db.getAgencies();
+      const ag = ags.find(a => `usr_${a.id}` === account.id);
+      if (!ag) return { success: false, message: 'Account record nahi mila. / Account record not found.' };
+      db.saveAgency({ ...ag, passwordHash: hashed, mustChangePassword: false });
+    }
+    refreshAccounts();
+    return { success: true, message: 'Password set ho gaya. Ab login karen. / Password set. You can log in now.' };
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -459,6 +529,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       switchCounter,
       refreshAccounts,
       resetAdminPassword,
+      setPasswordWithProof,
       establishCloudSession,
       changeOwnPassword,
       logout,
