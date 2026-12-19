@@ -216,7 +216,7 @@ export const ExpenseTracker: React.FC = () => {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-[160px] sm:min-w-[200px]">
           <Search className="w-4 h-4 absolute start-3 top-2.5 text-slate-400" />
           <input
             type="text"
@@ -245,7 +245,7 @@ export const ExpenseTracker: React.FC = () => {
 
       {/* Expenses Table */}
       <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-        <table className="w-full text-xs text-start">
+        <table className="w-full min-w-[600px] text-xs text-start">
           <thead>
             <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
               <th className="pb-3 text-start font-bold">Date</th>
@@ -347,7 +347,7 @@ export const ExpenseTracker: React.FC = () => {
       {/* Add Expense Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white text-base">Record Operational Expense</h3>
               <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-900 dark:hover:text-white">
@@ -374,7 +374,7 @@ export const ExpenseTracker: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Amount (Rs.) *</label>
                   <input
@@ -422,7 +422,7 @@ export const ExpenseTracker: React.FC = () => {
       {/* Edit Expense Modal (#51) */}
       {editingExp && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white text-base">Edit Expense Entry</h3>
               <button onClick={() => setEditingExp(null)} className="text-slate-400 hover:text-slate-900 dark:hover:text-white">
@@ -447,7 +447,7 @@ export const ExpenseTracker: React.FC = () => {
                   <option>Other Miscellaneous</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Amount (Rs.) *</label>
                   <input
