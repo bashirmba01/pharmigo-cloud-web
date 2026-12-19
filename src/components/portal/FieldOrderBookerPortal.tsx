@@ -1105,7 +1105,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-3 text-start">Medicine & Formula</th>
@@ -1493,7 +1493,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="p-3 text-start">Pharmacy / Medical Store</th>
@@ -1663,7 +1663,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-50 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="p-3 text-start">Voucher #</th>
@@ -2309,8 +2309,8 @@ export const FieldOrderBookerPortal: React.FC = () => {
               </div>
 
               {/* Medicines Items Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-xs text-start">
+              <div className="border border-slate-200 rounded-xl table-scroll">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-100 text-slate-800 font-bold border-b border-slate-200">
                     <tr>
                       <th className="p-2.5 text-center w-8">#</th>
