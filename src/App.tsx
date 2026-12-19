@@ -9,26 +9,28 @@ import { LoginScreen } from './components/auth/LoginScreen.tsx';
 
 const ForceChangePasswordScreen: React.FC = () => {
   const { changeOwnPassword, logout } = useAuth();
+  const { tr4, language } = useLanguage();
+  const L = (en: string, ru: string, ur: string) => (language === 'ru' ? ru : tr4(en, ur));
   const [pwd, setPwd] = React.useState('');
   const [pwd2, setPwd2] = React.useState('');
   const [msg, setMsg] = React.useState('');
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pwd.trim().length < 8) { setMsg('Password kam az kam 8 characters ka ho.'); return; }
-    if (pwd !== pwd2) { setMsg('Dono passwords ek jaisay nahi hain.'); return; }
+    if (pwd.trim().length < 8) { setMsg(L('Password must be at least 8 characters.', 'Password kam az kam 8 characters ka ho.', 'پاس ورڈ کم از کم 8 حروف کا ہو۔')); return; }
+    if (pwd !== pwd2) { setMsg(L('Both passwords do not match.', 'Dono passwords ek jaisay nahi hain.', 'دونوں پاس ورڈ ایک جیسے نہیں ہیں۔')); return; }
     const r = changeOwnPassword(pwd);
-    if (!r.success) setMsg(r.message || 'Password change nahi hua.');
+    if (!r.success) setMsg(r.message || L('Password could not be changed.', 'Password change nahi hua.', 'پاس ورڈ تبدیل نہیں ہوا۔'));
   };
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
       <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white/5 border border-white/10 p-6 space-y-4 text-white">
-        <h2 className="text-xl font-black">Naya Password Set Karen</h2>
-        <p className="text-sm text-slate-300">Ye one-time password hai. Aage badhne ke liye apna naya password set karna lazmi hai.</p>
-        <input type="password" value={pwd} onChange={e => setPwd(e.target.value)} placeholder="Naya password (min 8)" className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
-        <input type="password" value={pwd2} onChange={e => setPwd2(e.target.value)} placeholder="Dobara naya password" className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
+        <h2 className="text-xl font-black">{L('Set a New Password', 'Naya Password Set Karen', 'نیا پاس ورڈ مقرر کریں')}</h2>
+        <p className="text-sm text-slate-300">{L('This is a one-time password. You must set your own new password to continue.', 'Ye one-time password hai. Aage badhne ke liye apna naya password set karna lazmi hai.', 'یہ ایک وقتی پاس ورڈ ہے۔ آگے بڑھنے کے لیے اپنا نیا پاس ورڈ مقرر کرنا لازمی ہے۔')}</p>
+        <input type="password" value={pwd} onChange={e => setPwd(e.target.value)} placeholder={L('New password (min 8)', 'Naya password (min 8)', 'نیا پاس ورڈ (کم از کم 8)')} className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
+        <input type="password" value={pwd2} onChange={e => setPwd2(e.target.value)} placeholder={L('Repeat new password', 'Dobara naya password', 'نیا پاس ورڈ دوبارہ لکھیں')} className="w-full rounded-xl bg-white/10 px-4 py-3 outline-none" />
         {msg && <p className="text-sm text-rose-300">{msg}</p>}
-        <button className="w-full rounded-xl bg-emerald-500 py-3 font-bold">Password Set Karen</button>
-        <button type="button" onClick={logout} className="w-full text-sm text-slate-400">Logout</button>
+        <button className="w-full rounded-xl bg-emerald-500 py-3 font-bold">{L('Set Password', 'Password Set Karen', 'پاس ورڈ مقرر کریں')}</button>
+        <button type="button" onClick={logout} className="w-full text-sm text-slate-400">{L('Logout', 'Logout', 'لاگ آؤٹ')}</button>
       </form>
     </div>
   );
