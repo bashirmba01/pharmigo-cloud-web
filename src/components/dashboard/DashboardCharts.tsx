@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { formatMoney } from '../../utils/money.ts';
+import { EXPIRY_BUCKETS, classifyExpiryDays } from '../../utils/expiryBuckets.ts';
 import { SaleInvoice, MedicineBatch, CustomerLedgerEntry, StoreSettings } from '../../types/pharmacy.ts';
 import { BarChart3, CalendarClock, Wallet, Trophy } from 'lucide-react';
 
@@ -222,17 +223,13 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
 };
 
 // --- Expiry timeline buckets ---
+// Round 15 (D6): classification comes from utils/expiryBuckets (single
+// source shared with the donut + Reports forecast).
 export const expiryBuckets = (batches: MedicineBatch[]) => {
-  const defs = [
-    { key: 'expired', label: 'Expired', color: '#e11d48', test: (d: number) => d <= 0 },
-    { key: 'd30', label: '1-30d', color: '#d97706', test: (d: number) => d > 0 && d <= 30 },
-    { key: 'd60', label: '31-60d', color: '#ca8a04', test: (d: number) => d > 30 && d <= 60 },
-    { key: 'd90', label: '61-90d', color: '#65a30d', test: (d: number) => d > 60 && d <= 90 },
-    { key: 'd180', label: '91-180d', color: '#059669', test: (d: number) => d > 90 && d <= 180 },
-    { key: 'safe', label: '180d+', color: '#059669', test: (d: number) => d > 180 }
-  ];
-  return defs.map(def => {
-    const rows = batches.filter(b => b.stockQty > 0 && def.test(b.daysUntilExpiry ?? Math.round((new Date(b.expiryDate).getTime() - Date.now()) / 86400000)));
+  const daysOf = (b: MedicineBatch) =>
+    b.daysUntilExpiry ?? Math.round((new Date(b.expiryDate).getTime() - Date.now()) / 86400000);
+  return EXPIRY_BUCKETS.map(def => {
+    const rows = batches.filter(b => b.stockQty > 0 && classifyExpiryDays(daysOf(b)) === def.key);
     return {
       ...def,
       batches: rows.length,
