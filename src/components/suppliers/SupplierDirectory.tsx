@@ -246,7 +246,7 @@ export const SupplierDirectory: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
                   <th className="pb-2.5 text-start font-bold">Date</th>
@@ -298,7 +298,7 @@ export const SupplierDirectory: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-semibold">Pharma Parent Co.</label>
                   <input
@@ -321,7 +321,7 @@ export const SupplierDirectory: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-semibold">Contact Person</label>
                   <input
@@ -443,7 +443,7 @@ export const SupplierDirectory: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-semibold">Pharma Company</label>
                   <input
@@ -465,7 +465,7 @@ export const SupplierDirectory: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-semibold">Contact Person</label>
                   <input
