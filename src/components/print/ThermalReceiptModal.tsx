@@ -159,12 +159,13 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
             {/* Table Header */}
             <div className="py-1 border-b border-slate-900 text-[9px] font-bold grid grid-cols-12 gap-1 text-center">
-              <span className="col-span-5 text-start">Product</span>
+              <span className="col-span-4 text-start">Product</span>
               <span className="col-span-2 text-end">Price</span>
               <span className="col-span-1 text-center">Qty</span>
-              {cfg.showDiscountCol && <span className="col-span-1 text-center">Disc</span>}
+              {cfg.showExpiryDate && <span className="col-span-2 text-center">Exp</span>}
+                {cfg.showDiscountCol && <span className="col-span-1 text-center">Disc</span>}
               {cfg.showSalesTaxCol && <span className="col-span-1 text-center">S.Tax</span>}
-              <span className={`text-end ${cfg.showDiscountCol && cfg.showSalesTaxCol ? 'col-span-2' : 'col-span-4'}`}>
+              <span className={`text-end ${(cfg.showDiscountCol ? 1 : 0) + (cfg.showSalesTaxCol ? 1 : 0) + (cfg.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (cfg.showDiscountCol || cfg.showSalesTaxCol || cfg.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
                 Total
               </span>
             </div>
@@ -177,11 +178,12 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                     {item.productName}
                   </div>
                   <div className="grid grid-cols-12 gap-1 text-[9px] text-slate-800">
-                    <span className="col-span-5 text-[8.5px] text-slate-600 truncate">
+                    <span className="col-span-4 text-[8.5px] text-slate-600 break-words">
                       {cfg.showBatchNo && `[${item.batchNo}]`} {cfg.showRackLocation && item.rackLocation && `• ${item.rackLocation}`}
                     </span>
                     <span className="col-span-2 text-end font-mono">{item.unitPrice.toFixed(2)}</span>
                     <span className="col-span-1 text-center font-bold">{item.quantity}</span>
+                    {cfg.showExpiryDate && <span className="col-span-2 text-center font-mono">{item.expiryDate ? item.expiryDate.slice(0, 7) : '---'}</span>}
                     {cfg.showDiscountCol && (
                       <span className="col-span-1 text-center font-mono">
                         {((item.discountPercent || 0) > 0
@@ -190,7 +192,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                       </span>
                     )}
                     {cfg.showSalesTaxCol && <span className="col-span-1 text-center font-mono">0.00</span>}
-                    <span className={`text-end font-bold font-mono ${cfg.showDiscountCol && cfg.showSalesTaxCol ? 'col-span-2' : 'col-span-4'}`}>
+                    <span className={`text-end font-bold font-mono ${(cfg.showDiscountCol ? 1 : 0) + (cfg.showSalesTaxCol ? 1 : 0) + (cfg.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (cfg.showDiscountCol || cfg.showSalesTaxCol || cfg.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
                       {item.lineTotal.toFixed(2)}
                     </span>
                   </div>
