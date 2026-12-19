@@ -20,6 +20,7 @@ import {
 import { idb } from './indexedDbService.ts';
 import { apiUrl, getTenantDomain, authHeaders } from '../utils/apiConfig.ts';
 import { hashPassword, isHashedPassword, generateTempPassword } from '../utils/passwordHash.ts';
+import { normalizeCredentialRecord, normalizeCredentialRows, hasLegacyCredentialField, prepareRowsForSync, redactCredentialsForBackup, mergeRedactedCredentials } from '../utils/credentials.ts';
 import { parseExpiryDate, isBatchSellable, findExpiredCartLines, expiredBlockedMessage } from '../utils/fefo.ts';
 
 const STORAGE_KEYS = {
@@ -190,7 +191,7 @@ class PharmacyDbService {
         if (serverKeys.length > 0) {
           for (const key of serverKeys) {
             try {
-              const val = serverDb[key];
+              let val = serverDb[key];
               if (val !== undefined && val !== null) {
                 if (key === STORAGE_KEYS.PRODUCTS) {
                   if (Array.isArray(val)) {
@@ -199,6 +200,12 @@ class PharmacyDbService {
                     idb.set(STORAGE_KEYS.PRODUCTS, val).catch(() => {});
                   }
                 } else if (PharmacyDbService.IDB_TABLES.has(key)) {
+                  // Round 12: normalize credential rows on pull too, so
+                  // a legacy snapshot's `password` hash becomes
+                  // `passwordHash` locally (and re-syncs correctly).
+                  if ((key === STORAGE_KEYS.EMPLOYEES || key === STORAGE_KEYS.AGENCIES) && Array.isArray(val)) {
+                    val = normalizeCredentialRows(val);
+                  }
                   // All other data tables → dataCache + IDB
                   this.dataCache.set(key, val);
                   idb.set(key, val).catch(() => {});
@@ -281,6 +288,15 @@ class PharmacyDbService {
           }
         }
       });
+      // Round 12: sync payload MUST include passwordHash/pinHash
+      // (salted hashes only) or cross-device login dead-ends. The
+      // backend strips plaintext-named fields but keeps *Hash fields.
+      if (Array.isArray(dump[STORAGE_KEYS.EMPLOYEES])) {
+        dump[STORAGE_KEYS.EMPLOYEES] = prepareRowsForSync(dump[STORAGE_KEYS.EMPLOYEES]);
+      }
+      if (Array.isArray(dump[STORAGE_KEYS.AGENCIES])) {
+        dump[STORAGE_KEYS.AGENCIES] = prepareRowsForSync(dump[STORAGE_KEYS.AGENCIES]);
+      }
       if (Object.keys(dump).length > 0) {
         await fetch(apiUrl('/api/db/sync'), {
           method: 'POST',
@@ -494,6 +510,14 @@ class PharmacyDbService {
 
   private setItem<T>(key: string, val: T): void {
     try {
+      // Round 12: credential rows are normalized at the single write
+      // choke-point so storage AND every sync push carry `passwordHash`
+      // (kept by the backend) instead of the legacy `password` field
+      // (stripped by the backend, which broke cross-host login).
+      if ((key === STORAGE_KEYS.EMPLOYEES || key === STORAGE_KEYS.AGENCIES) && Array.isArray(val)) {
+        const prev = this.dataCache.get(key);
+        val = normalizeCredentialRows(val as any[], Array.isArray(prev) ? prev : undefined) as T;
+      }
       if (PharmacyDbService.IDB_TABLES.has(key)) {
         // Update in-memory cache immediately (synchronous, instant reads)
         this.dataCache.set(key, val);
@@ -1946,8 +1970,11 @@ class PharmacyDbService {
   // --- EMPLOYEES & ATTENDANCE ---
   getEmployees(): Employee[] {
     const rawList = this.getItem<Employee[]>(STORAGE_KEYS.EMPLOYEES, INITIAL_EMPLOYEES);
-    const list = rawList.filter(e => e.id === 'e_superadmin' || !e.id.match(/^(e[1-7]|e_booker_|e_cook|e_guard|e_rider|e_khi)/));
-    let updated = list.length !== rawList.length;
+    // Round 12: migrate legacy `password` hashes into `passwordHash`
+    // so they survive cloud sync (backend strips `password`).
+    const migrated = normalizeCredentialRows(rawList);
+    const list = migrated.filter(e => e.id === 'e_superadmin' || !e.id.match(/^(e[1-7]|e_booker_|e_cook|e_guard|e_rider|e_khi)/));
+    let updated = list.length !== rawList.length || hasLegacyCredentialField(rawList);
     INITIAL_EMPLOYEES.forEach(ie => {
       const idx = list.findIndex(e => e.id === ie.id || (e.username && ie.username && e.username.toLowerCase() === ie.username.toLowerCase()));
       if (idx === -1) {
@@ -1975,17 +2002,10 @@ class PharmacyDbService {
   }
 
   saveEmployees(employees: Employee[]): void {
-    // Round 7: passwords are stored hashed only. A blank/undefined password
-    // in an edit payload means "keep the existing stored credential".
+    // Round 12: hashes live in `passwordHash` (sync-safe). A blank
+    // credential in an edit payload keeps the existing stored hash.
     const existing = this.getEmployees();
-    const secured = employees.map(emp => {
-      const prev = existing.find(e => e.id === emp.id);
-      if (!emp.password) {
-        return prev?.password ? { ...emp, password: prev.password } : emp;
-      }
-      return isHashedPassword(emp.password) ? emp : { ...emp, password: hashPassword(emp.password) };
-    });
-    this.setItem(STORAGE_KEYS.EMPLOYEES, secured);
+    this.setItem(STORAGE_KEYS.EMPLOYEES, normalizeCredentialRows(employees, existing));
   }
 
   addEmployee(employee: Employee): void {
@@ -2702,8 +2722,9 @@ class PharmacyDbService {
   // --- AGENCIES / PARTNER STORES ---
   getAgencies(): AgencyBranch[] {
     const rawList = this.getItem<AgencyBranch[]>(STORAGE_KEYS.AGENCIES, INITIAL_AGENCIES);
-    const list = rawList.filter(a => a.id !== 'ag1' && a.id !== 'central' && a.name !== 'Main Branch (HQ)' && (!a.id.match(/^ag[2-9]/) && !['Karachi Commercial Pharma Agency AG-2', 'Lahore Prime Healthcare Logistics AG-3', 'Martin Dow Capital'].includes(a.name)));
-    if (list.length !== rawList.length) {
+    const migrated = normalizeCredentialRows(rawList);
+    const list = migrated.filter(a => a.id !== 'ag1' && a.id !== 'central' && a.name !== 'Main Branch (HQ)' && (!a.id.match(/^ag[2-9]/) && !['Karachi Commercial Pharma Agency AG-2', 'Lahore Prime Healthcare Logistics AG-3', 'Martin Dow Capital'].includes(a.name)));
+    if (list.length !== rawList.length || hasLegacyCredentialField(rawList)) {
       this.setItem(STORAGE_KEYS.AGENCIES, list);
     }
     return list;
@@ -2712,13 +2733,8 @@ class PharmacyDbService {
   saveAgency(agency: AgencyBranch): void {
     const list = this.getAgencies();
     const idx = list.findIndex(a => a.id === agency.id);
-    // Round 7: agency passwords hashed at rest; blank keeps existing.
-    const secured: AgencyBranch = { ...agency };
-    if (!secured.password && idx >= 0 && list[idx].password) {
-      secured.password = list[idx].password;
-    } else if (secured.password && !isHashedPassword(secured.password)) {
-      secured.password = hashPassword(secured.password);
-    }
+    // Round 12: agency hash in `passwordHash`; blank keeps existing.
+    const secured: AgencyBranch = normalizeCredentialRecord(agency, idx >= 0 ? list[idx] : undefined);
     if (idx >= 0) {
       list[idx] = secured;
     } else {
@@ -3702,36 +3718,25 @@ class PharmacyDbService {
     Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
       data[key] = this.getItem(key, null);
     });
-    // Round 7: backups never carry credentials. Password fields are
-    // redacted; restore keeps the live stored credential instead.
-    const redact = (rows: any) => Array.isArray(rows)
-      ? rows.map(r => (r && typeof r === 'object' && 'password' in r) ? { ...r, password: '__REDACTED__' } : r)
-      : rows;
-    data[STORAGE_KEYS.EMPLOYEES] = redact(data[STORAGE_KEYS.EMPLOYEES]);
-    data[STORAGE_KEYS.AGENCIES] = redact(data[STORAGE_KEYS.AGENCIES]);
+    // Round 12: backup EXPORTS redact every credential field
+    // (password/passwordHash/pinHash) — a backup file must not carry
+    // login hashes. Cloud SYNC is different: it carries passwordHash
+    // so cross-device login works (see credentials.ts).
+    data[STORAGE_KEYS.EMPLOYEES] = redactCredentialsForBackup(data[STORAGE_KEYS.EMPLOYEES]);
+    data[STORAGE_KEYS.AGENCIES] = redactCredentialsForBackup(data[STORAGE_KEYS.AGENCIES]);
     return JSON.stringify(data, null, 2);
   }
 
   importBackup(jsonStr: string): boolean {
     try {
       const data = JSON.parse(jsonStr);
-      // Round 7: a redacted placeholder must never overwrite a real
-      // stored credential on restore.
-      const mergeCreds = (incoming: any, current: any[]) => {
-        if (!Array.isArray(incoming)) return incoming;
-        return incoming.map((r: any) => {
-          if (r && r.password === '__REDACTED__') {
-            const cur = (current || []).find((c: any) => c.id === r.id);
-            return cur?.password ? { ...r, password: cur.password } : { ...r, password: undefined };
-          }
-          return r;
-        });
-      };
+      // Round 12: a redacted placeholder must never overwrite a real
+      // stored credential on restore (passwordHash/pinHash included).
       if (data[STORAGE_KEYS.EMPLOYEES] !== undefined) {
-        data[STORAGE_KEYS.EMPLOYEES] = mergeCreds(data[STORAGE_KEYS.EMPLOYEES], this.getEmployees());
+        data[STORAGE_KEYS.EMPLOYEES] = mergeRedactedCredentials(data[STORAGE_KEYS.EMPLOYEES], this.getEmployees());
       }
       if (data[STORAGE_KEYS.AGENCIES] !== undefined) {
-        data[STORAGE_KEYS.AGENCIES] = mergeCreds(data[STORAGE_KEYS.AGENCIES], this.getAgencies());
+        data[STORAGE_KEYS.AGENCIES] = mergeRedactedCredentials(data[STORAGE_KEYS.AGENCIES], this.getAgencies());
       }
       Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
         if (data[key] !== undefined) {
@@ -3806,7 +3811,7 @@ class PharmacyDbService {
         cashHandoverSettled: 0,
         joinDate: new Date().toISOString().slice(0, 10),
         username: 'admin',
-        password: hashPassword(factoryTempPassword),
+        passwordHash: hashPassword(factoryTempPassword),
         mustChangePassword: true,
         agencyId: 'central',
         agencyName: 'Main Branch / Central HQ',
