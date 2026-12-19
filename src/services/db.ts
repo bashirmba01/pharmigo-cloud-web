@@ -265,6 +265,29 @@ class PharmacyDbService {
     }
   }
 
+  /**
+   * Round 15 (D15): user-triggered sync with an honest result —
+   * push local tables, then pull the server snapshot. Returns
+   * ok=false with a reason when offline/unreachable so the UI can
+   * show real feedback instead of a static "Sync Active" label.
+   */
+  async manualSync(): Promise<{ ok: boolean; message: string }> {
+    if (typeof window === 'undefined') return { ok: false, message: 'Sync unavailable' };
+    if (!navigator.onLine) return { ok: false, message: 'Offline — internet nahi hai, sync nahi hua.' };
+    try {
+      const probe = await fetch(apiUrl('/api/db/sync'), { headers: authHeaders() });
+      if (!probe.ok) {
+        return { ok: false, message: `Server se rabta nahi hua (HTTP ${probe.status}).` };
+      }
+      await this.pushFullDbToServer();
+      await this.initDatabaseSync();
+      const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return { ok: true, message: `Sync mukammal — ${time}` };
+    } catch {
+      return { ok: false, message: 'Sync fail — server tak rasai nahi. Dobara koshish karen.' };
+    }
+  }
+
   async pushFullDbToServer(): Promise<void> {
     if (typeof window === 'undefined') return;
     try {
@@ -1807,6 +1830,10 @@ class PharmacyDbService {
   }
 
   deleteCustomer(id: string): void {
+    // Round 15 (D20): system Walk-in customer is undeletable.
+    if (id === 'c1') return;
+    const target = this.getCustomers().find(c => c.id === id);
+    if (target && target.name.trim().toLowerCase().includes('walk-in')) return;
     const list = this.getCustomers().filter(c => c.id !== id);
     this.setItem(STORAGE_KEYS.CUSTOMERS, list);
   }
