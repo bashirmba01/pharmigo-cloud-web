@@ -2,6 +2,10 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, Customer, MedicineBatch, Product, UnitDispenseType, HoldCart, WALK_IN_CUSTOMER } from '../types/pharmacy.ts';
 import { db } from '../services/db.ts';
 import { sound } from '../services/soundService.ts';
+import {
+  isBatchExpired, pickSellableBatchFEFO, findExpiredCartLines,
+  expiredBlockedMessage, type BlockedCartLine
+} from '../utils/fefo.ts';
 
 interface CartContextType {
   items: CartItem[];
@@ -30,6 +34,11 @@ interface CartContextType {
   updateCartItem: (batchId: string, updates: { quantity?: number; bonusQty?: number; unitPrice?: number; discountPercent?: number; tp?: number; tpPercent?: number }) => void;
   changeUnitType: (batchId: string, unit: UnitDispenseType) => void;
   clearCart: () => void;
+  // Round 11 expiry guard surface
+  cartError: string | null;
+  clearCartError: () => void;
+  validateCartExpiry: () => BlockedCartLine[];
+  removeExpiredLines: () => void;
   
   // Multi-Basket Hold & Resume
   heldCarts: HoldCart[];
@@ -62,6 +71,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [discountPercent, setDiscountPercent] = useState<number>(0);
   const [billingMode, setBillingModeState] = useState<'agency' | 'retail'>('retail');
   const [manualDiscountRs, setManualDiscountRs] = useState<number>(0);
+  const [cartError, setCartError] = useState<string | null>(null);
   const [heldCarts, setHeldCarts] = useState<HoldCart[]>(() => db.getHeldCarts());
   const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
     return localStorage.getItem('pharmigo_privacy_mode') === 'true';
@@ -100,17 +110,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): { success: boolean; error?: string; batchId?: string } => {
     const settings = db.getSettings();
     let batch = chosenBatch;
+    // Round 11 HARD BLOCK at add time: an explicitly chosen expired batch
+    // (batch picker, batch-number scan) is rejected outright — no silent
+    // swap, so the cashier sees exactly which batch is blocked.
+    if (batch && isBatchExpired(batch)) {
+      sound.playErrorAlert();
+      return { success: false, error: expiredBlockedMessage(product.name, batch.batchNo, batch.expiryDate) };
+    }
     if (!batch) {
-      // Find batches with positive stock first
-      const fefoBatches = db.getFefoBatchesForProduct(product.id).filter(b => b.stockQty > 0);
-      if (fefoBatches.length > 0) {
-        batch = fefoBatches[0];
+      // FEFO over sellable batches only (expired batches never selected)
+      const sellable = pickSellableBatchFEFO(db.getFefoBatchesForProduct(product.id));
+      if (sellable) {
+        batch = sellable;
       } else {
         const allBatchesForProduct = db.getBatches().filter(b => b.productId === product.id);
-        const positiveBatch = allBatchesForProduct.find(b => b.stockQty > 0);
-        if (positiveBatch) {
-          batch = positiveBatch;
-        } else if (settings.allowNegativeStock) {
+        const expiredWithStock = allBatchesForProduct.find(b => b.stockQty > 0 && isBatchExpired(b));
+        if (expiredWithStock && !settings.allowNegativeStock) {
+          sound.playErrorAlert();
+          return { success: false, error: expiredBlockedMessage(product.name, expiredWithStock.batchNo, expiredWithStock.expiryDate) };
+        }
+        if (settings.allowNegativeStock) {
           // Negative stock is explicitly enabled in settings
           batch = allBatchesForProduct[0] || {
             id: `b_zero_${product.id}_${Date.now()}`,
@@ -138,21 +157,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Check if expired — HARD BLOCK (Round 7): an expired batch can
-    // never be sold. Swap to a valid batch when one exists; otherwise
-    // refuse the sale with a clear message.
-    const today = new Date().toISOString().split('T')[0];
-    if (batch.expiryDate < today) {
-      const validBatches = db.getBatches().filter(b => b.productId === product.id && b.expiryDate >= today && b.stockQty > 0);
-      if (validBatches.length > 0) {
-        batch = validBatches[0];
-      } else {
-        sound.playErrorAlert();
-        return {
-          success: false,
-          error: `EXPIRED BLOCKED: "${product.name}" ka sirf expired batch (Batch ${batch.batchNo}, expiry ${batch.expiryDate}) mojood hai — expired dawa farokht nahi ho sakti. / Expired medicine cannot be sold.`
-        };
-      }
+    // Final assertion (defense in depth): whatever path produced the
+    // batch, an expired or expiry-unverifiable batch never enters the cart.
+    if (isBatchExpired(batch)) {
+      sound.playErrorAlert();
+      return { success: false, error: expiredBlockedMessage(product.name, batch.batchNo, batch.expiryDate) };
     }
 
     // Check stock limit (accounting for pack vs strip/tablet equivalents across batch rows in cart)
@@ -249,11 +258,43 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sound.playSoftBeep();
   };
 
+  // Round 11: a batch can expire (or its expiry can be corrected) while a
+  // line sits in the cart. Any mutation on such a line removes it and
+  // surfaces the block instead of letting it ride to checkout.
+  const guardLineExpiry = (batchId: string): boolean => {
+    const line = items.find(i => i.batchId === batchId);
+    if (!line) return true;
+    const batch = db.getBatchById(batchId);
+    const expired = batch ? isBatchExpired(batch) : false;
+    if (expired) {
+      setItems(prev => prev.filter(i => i.batchId !== batchId));
+      setCartError(expiredBlockedMessage(line.productName, batch!.batchNo, batch!.expiryDate));
+      sound.playErrorAlert();
+      return false;
+    }
+    return true;
+  };
+
+  const validateCartExpiry = (): BlockedCartLine[] => {
+    const batchesById = new Map(db.getBatches().map(b => [b.id, b]));
+    return findExpiredCartLines(items, batchesById);
+  };
+
+  const removeExpiredLines = () => {
+    const blocked = validateCartExpiry();
+    if (blocked.length === 0) return;
+    const blockedBatchNos = new Set(blocked.map(b => `${b.productName}|${b.batchNo}`));
+    setItems(prev => prev.filter(i => !blockedBatchNos.has(`${i.productName}|${i.batchNo}`)));
+    setCartError(null);
+    sound.playSoftBeep();
+  };
+
   const updateQuantity = (batchId: string, qty: number) => {
     if (qty <= 0) {
       removeFromCart(batchId);
       return;
     }
+    if (!guardLineExpiry(batchId)) return;
     const settings = db.getSettings();
     const batch = db.getBatchById(batchId);
     setItems(prev => prev.map(item => {
@@ -277,6 +318,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateBonusQuantity = (batchId: string, bonusQty: number) => {
+    if (!guardLineExpiry(batchId)) return;
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
         return {
@@ -299,6 +341,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       tpPercent?: number;
     }
   ) => {
+    if (!guardLineExpiry(batchId)) return;
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
         const qty = updates.quantity !== undefined ? updates.quantity : item.quantity;
@@ -339,6 +382,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const changeUnitType = (batchId: string, unit: UnitDispenseType) => {
+    if (!guardLineExpiry(batchId)) return;
     const settings = db.getSettings();
     setItems(prev => prev.map(item => {
       if (item.batchId === batchId) {
@@ -400,10 +444,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (items.length > 0) {
       holdCurrentCart('Auto-held for resumption');
     }
-    setItems(held.items);
+    // Round 11: batches may have expired while the basket was held —
+    // expired lines are dropped with a clear message, never resumed.
+    const batchesById = new Map(db.getBatches().map(b => [b.id, b]));
+    const blocked = findExpiredCartLines(held.items, batchesById);
+    const blockedKeys = new Set(blocked.map(b => `${b.productName}|${b.batchNo}`));
+    const validItems = held.items.filter(i => !blockedKeys.has(`${i.productName}|${i.batchNo}`));
+    setItems(validItems);
     db.removeHeldCart(cartId);
     setHeldCarts(db.getHeldCarts());
-    sound.playSuccessChime();
+    if (blocked.length > 0) {
+      const names = blocked.map(b => `"${b.productName}" (Batch ${b.batchNo})`).join(', ');
+      setCartError(`EXPIRED BLOCKED: held basket se ${blocked.length} expired item(s) hata diye gaye: ${names}. Expired dawa farokht nahi ho sakti.`);
+      sound.playErrorAlert();
+    } else {
+      sound.playSuccessChime();
+    }
   };
 
   const deleteHeldCart = (cartId: string) => {
@@ -468,6 +524,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updateCartItem,
       changeUnitType,
       clearCart,
+      cartError,
+      clearCartError: () => setCartError(null),
+      validateCartExpiry,
+      removeExpiredLines,
       heldCarts,
       holdCurrentCart,
       resumeHeldCart,
