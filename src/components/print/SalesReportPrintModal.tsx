@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { SaleInvoice, StoreSettings } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { realDrugLicense } from '../../services/seedData.ts';
 import { Printer, X, Download, Building2, User, Ticket, Calendar, CheckCircle2 } from 'lucide-react';
 
 interface SalesReportPrintModalProps {
@@ -194,9 +195,8 @@ export const SalesReportPrintModal: React.FC<SalesReportPrintModalProps> = ({
                 <div className="flex items-center gap-3">
                   <span>Phone: {settings.phone || '081-2820000'}</span>
                   <span>•</span>
-                  <span>Drug Lic #: {settings.drugLicenseNo || 'DL-QTA-2026-889'}</span>
-                  <span>•</span>
-                  <span>NTN: {settings.ntn || '7654321-0'}</span>
+                  {realDrugLicense(settings.drugLicenseNo) && <><span>Drug Lic #: {realDrugLicense(settings.drugLicenseNo)}</span><span>•</span></>}
+                  <span>NTN: {settings.ntn || '—'}</span>
                 </div>
               </div>
             </div>
