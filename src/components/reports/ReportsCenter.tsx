@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
@@ -95,6 +95,15 @@ export const ReportsCenter: React.FC = () => {
   // Active Tab State
   type TabType = 'sales_audit' | 'inventory' | 'expiry' | 'valuation' | 'pnl' | 'expenses' | 'khata' | 'suppliers' | 'doctor' | 'expiry_return';
   const [activeTab, setActiveTab] = useState<TabType>('sales_audit');
+  const tabBarRef = useRef<HTMLDivElement>(null);
+
+  // Keep the active tab visible inside the horizontally scrollable tab bar.
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const activeBtn = bar.querySelector<HTMLElement>(`[data-report-tab="${activeTab}"]`);
+    activeBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
 
   // Tab 1: Sales Audit Filters
   const [salesCounterFilter, setSalesCounterFilter] = useState<string>('all');
@@ -631,7 +640,7 @@ export const ReportsCenter: React.FC = () => {
       </div>
 
       {/* Tabs Switcher Bar */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto no-print custom-scrollbar">
+      <div ref={tabBarRef} className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto overflow-y-hidden flex-nowrap no-print custom-scrollbar scroll-smooth">
         {[
           { id: 'sales_audit' as const, label: 'Sales & Counter Audit (سیلز و کاؤنٹر)', icon: Receipt },
           { id: 'inventory' as const, label: 'Medicine Stock (اسٹاک انوینٹری)', icon: ShoppingBag },
@@ -655,8 +664,9 @@ export const ReportsCenter: React.FC = () => {
           return (
             <button
               key={tab.id}
+              data-report-tab={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-gradient-to-r from-lime-400 to-emerald-400 text-slate-950 shadow-lg shadow-lime-500/25 font-black'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 font-bold'
