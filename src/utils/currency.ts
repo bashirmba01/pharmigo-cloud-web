@@ -15,7 +15,7 @@ export interface CurrencyDefinition {
 export const SUPPORTED_CURRENCIES: CurrencyDefinition[] = [
   {
     code: 'PKR',
-    symbol: 'Rs.',
+    symbol: 'Rs',
     nativeSymbol: '₨',
     name: 'Pakistani Rupee',
     nameUrdu: 'پاکستانی روپیہ',
@@ -235,7 +235,7 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     nameUrdu: 'پاکستان',
     flag: '🇵🇰',
     currencyCode: 'PKR',
-    currencySymbol: 'Rs.',
+    currencySymbol: 'Rs',
     currencyPosition: 'prefix',
     currencyDecimalPlaces: 0,
     taxEnabled: false,
@@ -302,7 +302,7 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
 ];
 
 export const getCurrencySymbol = (settings?: Partial<StoreSettings>): string => {
-  return settings?.currencySymbol || 'Rs.';
+  return settings?.currencySymbol || 'Rs';
 };
 
 export const getCurrencyCode = (settings?: Partial<StoreSettings>): string => {
@@ -321,7 +321,8 @@ export const formatCurrency = (
     amount = 0;
   }
 
-  const symbol = settings?.currencySymbol ?? 'Rs.';
+  const rawSymbol = settings?.currencySymbol ?? 'Rs';
+  const symbol = /^rs\.?$/i.test(rawSymbol.trim()) ? 'Rs' : rawSymbol;
   const position = settings?.currencyPosition ?? (['AED', 'SAR', 'QAR', 'OMR', 'KWD', 'BHD', 'AFN'].includes(symbol) ? 'suffix' : 'prefix');
   const decimals = typeof settings?.currencyDecimalPlaces === 'number' ? settings.currencyDecimalPlaces : 2;
 
@@ -331,7 +332,7 @@ export const formatCurrency = (
   });
 
   if (position === 'suffix') {
-    return `${numStr} ${symbol}`;
+    return `\u200E${numStr} ${symbol}`;
   }
-  return `${symbol} ${numStr}`;
+  return `\u200E${symbol} ${numStr}`;
 };
