@@ -47,16 +47,62 @@ export function getApiBaseUrl(): string {
   return CLOUD_BACKEND_URL;
 }
 
+// --- Session token (Round 7) ---
+// The session token is the ONLY credential kept client-side. Passwords are
+// never persisted. When the backend issues a JWT, the tenant is derived
+// from the token payload; the ?tenant= query param remains only as a
+// backward-compatible fallback until the backend enforces token tenancy
+// (see BACKEND_REQUIRED.md).
+const SESSION_TOKEN_KEY = 'pharmigo_session_token';
+
+export function setSessionToken(token: string): void {
+  try { sessionStorage.setItem(SESSION_TOKEN_KEY, token); } catch {}
+}
+
+export function getSessionToken(): string | null {
+  try { return sessionStorage.getItem(SESSION_TOKEN_KEY); } catch { return null; }
+}
+
+export function clearSessionToken(): void {
+  try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch {}
+}
+
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  const token = getSessionToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  return headers;
+}
+
+function tenantFromToken(): string | null {
+  const token = getSessionToken();
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const t = payload.tenant || payload.tenantDomain || payload.domain;
+    return typeof t === 'string' && t.trim() ? t.trim().toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function apiUrl(path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
   const base = getApiBaseUrl();
   const full = base ? `${base}${clean}` : clean;
 
-  // On Cloud SaaS (when pointing to CLOUD_BACKEND_URL), strictly attach tenant domain for multi-tenant isolation.
+  // On Cloud SaaS (when pointing to CLOUD_BACKEND_URL), attach the tenant
+  // domain for multi-tenant routing. Tenant comes from the session token
+  // (JWT claim) when available; the URL/sessionStorage value is only a
+  // backward-compatible fallback until the backend derives tenancy from
+  // the verified token alone. Every API call also carries the
+  // Authorization header via authHeaders().
   // Keep Desktop Electron localhost paths untouched so electron/main.cjs exact path routing keeps working.
   if (base) {
     const sep = full.includes('?') ? '&' : '?';
-    return `${full}${sep}tenant=${encodeURIComponent(getTenantDomain())}`;
+    return `${full}${sep}tenant=${encodeURIComponent(tenantFromToken() || getTenantDomain())}`;
   }
   return full;
 }
