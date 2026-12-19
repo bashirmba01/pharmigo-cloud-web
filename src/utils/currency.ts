@@ -301,6 +301,37 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
   }
 ];
 
+/**
+ * Round 15 (D1): money is always rounded to 2 decimal places before it
+ * reaches an input or a display, so float artefacts such as
+ * 59.400001525878906 can never leak into the Paid Amount field.
+ */
+export const roundMoney = (value: number | null | undefined): number => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+};
+
+/** Format a money value for a numeric input (max 2dp, no float tail). */
+export const moneyInputValue = (value: number | null | undefined): string => {
+  const r = roundMoney(value);
+  return r === 0 ? '' : String(r);
+};
+
+/**
+ * Round 15 (D1): the admin discount cap is absolute — it applies to
+ * every role including admin. Returns the clamped percent and whether
+ * the requested value exceeded the cap.
+ */
+export const clampDiscountPercent = (
+  requested: number | null | undefined,
+  maxAllowedPercent: number | null | undefined
+): { percent: number; exceeded: boolean } => {
+  const cap = Number.isFinite(Number(maxAllowedPercent)) ? Math.max(0, Number(maxAllowedPercent)) : 0;
+  const req = Number.isFinite(Number(requested)) ? Math.max(0, Number(requested)) : 0;
+  return { percent: Math.min(req, cap), exceeded: req > cap };
+};
+
 export const getCurrencySymbol = (settings?: Partial<StoreSettings>): string => {
   return settings?.currencySymbol || 'Rs';
 };
