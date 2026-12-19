@@ -4,6 +4,7 @@ import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG } from '../../servi
 import { formatMoney } from '../../utils/money.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { Printer, MessageSquare, X, RefreshCw, Stethoscope } from 'lucide-react';
 
@@ -261,6 +262,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 
                 {/* 1. Header Section */}
                 <div className="text-center space-y-0.5 border-b border-slate-300 pb-3">
+                  <BrandLogo settings={settings} baseHeight={48} block />
                   <div className="text-[11px] font-black uppercase tracking-wider text-indigo-900 border-b border-slate-200 pb-1 mb-1">
                     {invoice.orderType === 'retail'
                       ? 'RETAIL CASH MEMO / TAX INVOICE'
@@ -519,6 +521,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
 
               {/* Header: Store Identity & POS No */}
               <div className="text-center space-y-0.5 pb-2">
+                <BrandLogo settings={settings} baseHeight={36} block />
                 <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                   {(!invoice.orderType || invoice.orderType === 'retail')
                     ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
