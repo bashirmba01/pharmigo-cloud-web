@@ -865,3 +865,158 @@ html:not(.dark) .chart-card {
 }
 
 
+
+/* ==================================================== */
+/* ROUND 10 — THEME CONSISTENCY (dark/light visibility) */
+/* ==================================================== */
+
+/* Chart palette vars: SVG fills/strokes switch with the theme instead of
+   hardcoding dark-mode hexes that vanish on light cards. */
+:root {
+  --chart-grid: #e2e8f0;
+  --chart-label: #64748b;
+  --chart-value: #b45309;
+  --chart-line: #059669;
+  --chart-profit: #0e7490;
+  --chart-dot-fill: #ffffff;
+}
+.dark {
+  --chart-grid: #1e293b;
+  --chart-label: #94a3b8;
+  --chart-value: #f5d67b;
+  --chart-line: #34d399;
+  --chart-profit: #22d3ee;
+  --chart-dot-fill: #0b100e;
+}
+
+/* Brand accent text: light value ≥4.5:1 on white, dark value on charcoal.
+   Vars are set inline by getBrandStyles (brandTheme.ts). */
+.brand-accent-text {
+  color: var(--brand-accent-light, #047857);
+}
+.dark .brand-accent-text {
+  color: var(--brand-accent-dark, #34d399);
+}
+.brand-badge {
+  color: var(--brand-accent-light, #047857);
+  background: color-mix(in srgb, var(--brand-accent-light, #047857) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-accent-light, #047857) 35%, transparent);
+}
+.dark .brand-badge {
+  color: var(--brand-accent-dark, #34d399);
+  background: color-mix(in srgb, var(--brand-accent-dark, #34d399) 14%, transparent);
+  border-color: color-mix(in srgb, var(--brand-accent-dark, #34d399) 35%, transparent);
+}
+.brand-title-custom {
+  background-image: linear-gradient(135deg, var(--brand-g1-light, #047857), var(--brand-g2-light, #0f766e));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.dark .brand-title-custom {
+  background-image: linear-gradient(135deg, var(--brand-g1-dark, #10b981), var(--brand-g2-dark, #14b8a6));
+}
+
+/* Light-mode remap extensions: dark surfaces/borders/accents the earlier
+   layer missed (slate-700, /70-/95 opacities, white tints, -200 accents). */
+html:not(.dark) .bg-slate-700:not(.preserve-dark):not(.preserve-dark *):not(button),
+html:not(.dark) .bg-slate-800\/90:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-800\/70:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-800\/50:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-900\/70:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: #f1f5f9 !important;
+}
+html:not(.dark) .bg-slate-950\/70:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-950\/75:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-950\/85:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-slate-950\/95:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+}
+html:not(.dark) .bg-white\/5:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-white\/10:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-white\/15:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-white\/20:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .bg-white\/25:not(.preserve-dark):not(.preserve-dark *) {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+html:not(.dark) .border-white\/10:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-white\/15:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-white\/20:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-white\/30:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .border-white\/40:not(.preserve-dark):not(.preserve-dark *) {
+  border-color: #e2e8f0 !important;
+}
+html:not(.dark) .divide-slate-800:not(.preserve-dark):not(.preserve-dark *) > *,
+html:not(.dark) .divide-slate-800\/60:not(.preserve-dark):not(.preserve-dark *) > *,
+html:not(.dark) .divide-slate-800\/50:not(.preserve-dark):not(.preserve-dark *) > *,
+html:not(.dark) .divide-slate-800\/40:not(.preserve-dark):not(.preserve-dark *) > * {
+  border-color: #e2e8f0 !important;
+}
+html:not(.dark) .text-emerald-200:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #047857 !important; }
+html:not(.dark) .text-rose-200:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #be123c !important; }
+html:not(.dark) .text-amber-200:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #b45309 !important; }
+html:not(.dark) .text-indigo-200:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #4338ca !important; }
+html:not(.dark) .text-blue-200:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #1d4ed8 !important; }
+html:not(.dark) .text-teal-300:not(.preserve-dark):not(.preserve-dark *):not(button *),
+html:not(.dark) .text-teal-400:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #0f766e !important; }
+html:not(.dark) .text-sky-400:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #0369a1 !important; }
+html:not(.dark) .text-lime-300:not(.preserve-dark):not(.preserve-dark *):not(button *),
+html:not(.dark) .text-lime-400:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #4d7c0f !important; }
+html:not(.dark) .text-violet-400:not(.preserve-dark):not(.preserve-dark *):not(button *) { color: #6d28d9 !important; }
+
+/* Buttons whose slate bg was remapped light must not keep white hover text. */
+html:not(.dark) button.hover\:text-white:not(.preserve-dark):not(.preserve-dark *):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="bg-amber-"]):not([class*="bg-gradient-"]):hover {
+  color: #0f172a !important;
+}
+
+/* Dark themes: unpaired slate-500 secondary text is 3.8:1 on charcoal —
+   lift it to slate-400 level. Paired dark:text-* classes are untouched. */
+:where(.dark) .text-slate-500:not([class*="dark:text-"]) {
+  color: #94a3b8;
+}
+:where(.dark) .text-slate-600:not([class*="dark:text-"]):not([class*="bg-slate-100"]):not([class*="bg-slate-200"]):not([class*="bg-white"]) {
+  color: #94a3b8;
+}
+:where(.dark) .text-slate-700:not([class*="dark:text-"]):not([class*="bg-slate-100"]):not([class*="bg-slate-200"]):not([class*="bg-white"]) {
+  color: #a8b8cc;
+}
+
+/* Round 10b: primary-button contrast (white text on 500-shade fills fails
+   4.5:1 — emerald-500 is 2.5:1). Deepen button fills only; badges/bars keep
+   their brighter identity colours. */
+button.bg-emerald-500, a.bg-emerald-500, button.bg-emerald-600, a.bg-emerald-600 {
+  background-color: #047857;
+}
+button.hover\:bg-emerald-500:hover, button.hover\:bg-emerald-600:hover, button.hover\:bg-emerald-400:hover {
+  background-color: #065f46;
+}
+button.bg-cyan-500, a.bg-cyan-500 { background-color: #0e7490; }
+button.bg-sky-500, a.bg-sky-500 { background-color: #0369a1; }
+button.bg-teal-500, a.bg-teal-500 { background-color: #0f766e; }
+button.bg-amber-500, a.bg-amber-500 { background-color: #b45309; }
+button.bg-rose-500, a.bg-rose-500 { background-color: #e11d48; }
+button.bg-blue-500, a.bg-blue-500 { background-color: #1d4ed8; }
+button.bg-indigo-500, a.bg-indigo-500 { background-color: #4338ca; }
+button.bg-purple-500, a.bg-purple-500, button.bg-violet-500, a.bg-violet-500 { background-color: #6d28d9; }
+
+/* slate-50 text was missed by the light remap layer. */
+html:not(.dark) .text-slate-50:not(.preserve-dark):not(.preserve-dark *):not(button):not(button *):not([class*="bg-emerald-"]):not([class*="bg-slate-900"]):not([class*="bg-slate-950"]):not([class*="bg-gradient-"]):not([class*="bg-black"]) {
+  color: #0f172a !important;
+}
+
+/* WhatsApp send buttons: white on #25D366 is 1.9:1 — deepen to WhatsApp teal. */
+button.bg-\[\#25D366\], a.bg-\[\#25D366\] {
+  background-color: #075e54;
+}
+button.hover\:bg-\[\#20ba59\]:hover {
+  background-color: #128c7e;
+}
+
+/* Same-element trap: text-white on bg-slate-900/950 — the bg remaps to a
+   light surface in light mode while the old text-white rule excluded these
+   elements, leaving white-on-white. Pair the text dark in light mode. */
+html:not(.dark) .text-white[class*="bg-slate-900"]:not(.preserve-dark):not(.preserve-dark *),
+html:not(.dark) .text-white[class*="bg-slate-950"]:not(.preserve-dark):not(.preserve-dark *) {
+  color: #0f172a !important;
+}
