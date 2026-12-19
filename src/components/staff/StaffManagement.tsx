@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
+import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { Employee, AttendanceRecord, SaleInvoice, AgencyBranch, PartnerDeposit, SalaryPayment, BranchCounter, CashSubmission } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { sound } from '../../services/soundService.ts';
@@ -19,7 +20,7 @@ import {
 
 export const StaffManagement: React.FC = () => {
   const { t } = useLanguage();
-  const { user, refreshAccounts } = useAuth();
+  const { user, refreshAccounts, setEmployeePin } = useAuth();
   const settings = db.getSettings();
 
   const currentMonthLabel = useMemo(() => new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }), []);
@@ -260,7 +261,8 @@ export const StaffManagement: React.FC = () => {
       cnic: editStaffForm.cnic.trim() || undefined,
       photo: editStaffForm.photo.trim() || undefined,
       username: editStaffForm.canLogin ? (cleanUsername || undefined) : undefined,
-      password: editStaffForm.canLogin ? (editStaffForm.password.trim() || editStaffModal.emp.password || '1234') : undefined,
+      password: editStaffForm.canLogin ? (editStaffForm.password.trim() || undefined) : undefined,
+      mustChangePassword: editStaffForm.canLogin && editStaffForm.password.trim() ? true : editStaffModal.emp.mustChangePassword,
       role: finalRole,
       partnerType: editStaffForm.partnerType,
       counterNo: editStaffForm.counterNo,
@@ -302,6 +304,7 @@ export const StaffManagement: React.FC = () => {
     const targetAgency = agencies.find(a => a.id === newStaff.agencyId);
     const agencyName = isCentral ? 'Central HQ Administration' : (targetAgency ? targetAgency.name : 'Central HQ Administration');
 
+    const generatedStaffTemp = newStaff.canLogin && !newStaff.password.trim() ? generateTempPassword() : '';
     const createdEmp: Employee = {
       id: `emp_${Date.now()}`,
       name: newStaff.name.trim(),
@@ -309,7 +312,8 @@ export const StaffManagement: React.FC = () => {
       cnic: newStaff.cnic.trim() || undefined,
       photo: newStaff.photo.trim() || undefined,
       username: newStaff.canLogin ? cleanUsername : undefined,
-      password: newStaff.canLogin ? (newStaff.password.trim() || '1234') : undefined,
+      password: newStaff.canLogin ? (newStaff.password.trim() || generatedStaffTemp) : undefined,
+      mustChangePassword: newStaff.canLogin ? true : undefined,
       role: finalRole,
       partnerType: newStaff.partnerType,
       counterNo: newStaff.counterNo,
@@ -329,6 +333,9 @@ export const StaffManagement: React.FC = () => {
     };
 
     db.addEmployee(createdEmp);
+    if (generatedStaffTemp) {
+      alert(`One-time password for ${createdEmp.name}: ${generatedStaffTemp}\nStaff pehle login par apna password set karega.`);
+    }
     refreshAccounts();
     refreshStats();
     sound.playSuccessChime();
@@ -1136,6 +1143,24 @@ export const StaffManagement: React.FC = () => {
                                 Password: •••••••• (Encrypted / Reset via Edit)
                               </span>
                             </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
+                                PIN: {emp.pinHash ? '•••• (set)' : 'set nahi'}
+                              </span>
+                              <button
+                                type="button"
+                                className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                                onClick={() => {
+                                  const pin = window.prompt(`${emp.name} ke liye 4-6 digit PIN likhen (cashier PIN-pad login ke liye):`);
+                                  if (pin === null) return;
+                                  const r = setEmployeePin(emp.id, pin);
+                                  window.alert(r.success ? 'PIN set ho gaya. Staff ab PIN-pad se login kar sakta hai.' : (r.message || 'PIN set nahi hua.'));
+                                  if (r.success) refreshAccounts();
+                                }}
+                              >
+                                PIN Set Karen
+                              </button>
+                            </div>
                           </div>
                         )}
                       </td>
@@ -1147,7 +1172,7 @@ export const StaffManagement: React.FC = () => {
                           <span>{emp.phone}</span>
                         </div>
                         <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                          🪪 {emp.cnic || '54400-1234567-1'}
+                          🪪 {emp.cnic || '—'}
                         </div>
                       </td>
 
