@@ -19,6 +19,10 @@ import {
 } from 'lucide-react';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
 import { sound } from '../../services/soundService.ts';
+import {
+  Sparkline, MiniBars, Sales7DayChart, ExpiryTimeline, KhataAgeing, TopMedicinesBars,
+  dailyTotals7, expiryBuckets
+} from './DashboardCharts.tsx';
 
 interface DashboardOverviewProps {
   onNavigate: (tab: NavTab) => void;
@@ -602,7 +606,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const expired = allBatches.filter(b => (b.daysUntilExpiry ?? 999) <= 0 && b.stockQty > 0).length;
     const lenaHai = db.getCustomers().reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
     const denaHai = db.getSuppliers().reduce((sum, s) => sum + Math.max(0, s.currentPayable || 0), 0);
-    return { aajKiSale, todayCount: todaySales.length, expirySoon, expired, lenaHai, denaHai };
+    // Round 8: real 7-day sparkline series per KPI card
+    const sales7 = dailyTotals7(sales.filter(s => s.status !== 'returned' && s.status !== 'cancelled').map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 })));
+    const credit7 = dailyTotals7(db.getAllLedgerEntries().filter(e => (e.debit || 0) > 0).map(e => ({ at: e.date, amount: e.debit })));
+    const outflow7 = dailyTotals7(db.getExpenses().filter(e => e.spentOn).map(e => ({ at: e.spentOn as string, amount: e.amount || 0 })));
+    const expiryBars = expiryBuckets(allBatches).map(b => b.batches);
+    return { aajKiSale, todayCount: todaySales.length, expirySoon, expired, lenaHai, denaHai, sales7, credit7, outflow7, expiryBars };
   }, [allBatches, refreshKey]);
 
   return (
@@ -696,16 +705,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
       {/* Round 7 Phase 3: Awais KPI Cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <button type="button" onClick={() => onNavigate('sales')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+        <button type="button" onClick={() => onNavigate('sales')} className="kpi-card kpi-accent-emerald preserve-dark text-start p-4 sm:p-5 cursor-pointer">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Aaj ki Sale' : tr4("Today's Sale", 'آج کی سیل', 'د نن پلور', 'مبيعات اليوم')}</span>
             <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.aajKiSale, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{awaisKpis.todayCount} {isRu ? 'bill aaj' : tr4('bills today', 'بل آج', 'نن بلونه', 'فواتير اليوم')}</div>
+          <div className="mt-2"><Sparkline values={awaisKpis.sales7} stroke="#34d399" /></div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Pichle 7 din' : tr4('Last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('reports')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+        <button type="button" onClick={() => onNavigate('reports')} className="kpi-card kpi-accent-rose preserve-dark text-start p-4 sm:p-5 cursor-pointer">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Expiry Alerts' : tr4('Expiry Alerts', 'ایکسپائری الرٹس', 'د ختمېدو خبرداری', 'تنبيهات الصلاحية')}</span>
             <AlertTriangle className="w-4 h-4 text-amber-400" />
@@ -715,25 +726,47 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             {awaisKpis.expirySoon} {isRu ? '90 din me expiry' : tr4('expiring in 90 days', '90 دن میں ایکسپائری', 'په ۹۰ ورځو کې ختمېږي', 'تنتهي خلال 90 يوماً')}
             {awaisKpis.expired > 0 && <span className="text-rose-400 font-bold"> • {awaisKpis.expired} {isRu ? 'expired' : tr4('expired', 'ایکسپائر ہو چکی', 'ختم شوي', 'منتهية')}</span>}
           </div>
+          <div className="mt-2"><MiniBars values={awaisKpis.expiryBars} colors={['#f43f5e', '#f59e0b', '#f5d67b', '#a3e635', '#34d399', '#059669']} /></div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Expiry buckets' : tr4('Expiry buckets', 'ایکسپائری گروپس', 'د ختمېدو ګروپونه', 'مجموعات الصلاحية')}</div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('customers')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+        <button type="button" onClick={() => onNavigate('customers')} className="kpi-card kpi-accent-gold preserve-dark text-start p-4 sm:p-5 cursor-pointer">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Lena Hai (Khata)' : tr4('Receivable (Khata)', 'لینا ہے (کھاتہ)', 'ترلاسه کول (کھاتہ)', 'المستحق (الذمم)')}</span>
             <Wallet className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.lenaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'grahakon se lena hai' : tr4('due from customers', 'گاہکوں سے لینا ہے', 'له پېرودونکو څخه', 'مستحق من العملاء')}</div>
+          <div className="mt-2"><Sparkline values={awaisKpis.credit7} stroke="#f5d67b" /></div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Naya khata — 7 din' : tr4('New credit — 7 days', 'نیا ادھار — 7 دن', 'نوی پور — ۷ ورځې', 'ائتمان جديد — 7 أيام')}</div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('suppliers')} className="kpi-card preserve-dark text-start p-4 sm:p-5 cursor-pointer">
+        <button type="button" onClick={() => onNavigate('suppliers')} className="kpi-card kpi-accent-amber preserve-dark text-start p-4 sm:p-5 cursor-pointer">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Dena Hai (Supplier)' : tr4('Payable (Suppliers)', 'دینا ہے (سپلائر)', 'ورکول (سپلائر)', 'المستحق (الموردون)')}</span>
             <Truck className="w-4 h-4 text-amber-400" />
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.denaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'suppliers ko dena hai' : tr4('owed to suppliers', 'سپلائرز کو دینا ہے', 'سپلائرز ته ورکول', 'مستحق للموردين')}</div>
+          <div className="mt-2"><Sparkline values={awaisKpis.outflow7} stroke="#f59e0b" /></div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Kharcha — 7 din' : tr4('Outflow — 7 days', 'اخراجات — 7 دن', 'لګښت — ۷ ورځې', 'المصروفات — 7 أيام')}</div>
         </button>
+      </div>
+
+      {/* Round 8: real-data analytics charts (Code XR reel style, Awais identity) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="lg:col-span-2">
+          <Sales7DayChart sales={settledSales} settings={settings} privacyMode={privacyMode} />
+        </div>
+        <ExpiryTimeline batches={allBatches} settings={settings} privacyMode={privacyMode} />
+        <KhataAgeing entries={allLedgerEntries} settings={settings} privacyMode={privacyMode} />
+        <div className="lg:col-span-2 2xl:col-span-4">
+          <TopMedicinesBars
+            items={topProducts.map(p => ({ name: p.product.name, unitsSold: p.unitsSold, revenue: p.revenue }))}
+            settings={settings}
+            privacyMode={privacyMode}
+          />
+        </div>
       </div>
 
       {/* Branch Scope & Revenue Filter Bar */}
@@ -906,7 +939,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               <button
                 key={tf.id}
                 onClick={() => setTimeframe(tf.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-600 text-white shadow-sm scale-102'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -914,6 +947,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{tf.label}</span>
+                {isSelected && <span className="tab-underline" />}
               </button>
             );
           })}
