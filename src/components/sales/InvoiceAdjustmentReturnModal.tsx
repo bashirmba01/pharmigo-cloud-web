@@ -549,8 +549,8 @@ export const InvoiceAdjustmentReturnModal: React.FC<Props> = ({
               )}
 
               {/* Items Return Table */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                <table className="w-full text-xs text-start">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 table-scroll">
+                <table className="w-full min-w-[560px] text-xs text-start">
                   <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 font-bold text-slate-600 dark:text-slate-400">
                     <tr>
                       <th className="p-3 text-start">Medicine / Salt</th>
