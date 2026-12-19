@@ -3,9 +3,10 @@ import { en } from './en.ts';
 import { ur } from './ur.ts';
 import { ps } from './ps.ts';
 import { ar } from './ar.ts';
+import { ru } from './ru.ts';
 import { UI_PHRASES, translatePhrase } from './phrases.ts';
 
-export type Language = 'en' | 'ur' | 'ps' | 'ar';
+export type Language = 'en' | 'ur' | 'ps' | 'ar' | 'ru';
 export type DisplayMode = 'international' | 'bilingual' | 'urdu';
 
 /**
@@ -70,7 +71,7 @@ interface LanguageContextType {
   isRTL: boolean;
 }
 
-const translations = { en, ur, ps, ar };
+const translations = { en, ur, ps, ar, ru };
 const originalTextCache = new WeakMap<Node, string>();
 const lastAppliedTranslationCache = new WeakMap<Node, string>();
 
@@ -91,7 +92,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [language, setLanguageState] = useState<Language>(() => {
     try {
       const saved = localStorage.getItem('pharmigo_language');
-      if (saved === 'ur' || saved === 'ps' || saved === 'en' || saved === 'ar') {
+      if (saved === 'ur' || saved === 'ps' || saved === 'en' || saved === 'ar' || saved === 'ru') {
         return saved as Language;
       }
     } catch {}
@@ -141,6 +142,14 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const transformStringForLang = (rawSource: string): string => {
       if (!rawSource || !rawSource.trim()) return rawSource;
+      // Roman Urdu: Latin script, main labels come from t() keys; DOM text
+      // stays as authored (English/Roman), only Urdu script is stripped.
+      if (language === 'ru') {
+        if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
+          return cleanPureEnglish(rawSource);
+        }
+        return rawSource;
+      }
       if (isPureEnglish) {
         if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
           return cleanPureEnglish(rawSource);
@@ -268,7 +277,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setLanguage = (lang: Language) => {
     try {
       localStorage.setItem('pharmigo_language', lang);
-      if (lang === 'en') {
+      if (lang === 'en' || lang === 'ru') {
         localStorage.setItem('pharmigo_display_mode', 'international');
         setDisplayModeState('international');
       } else if (lang === 'ur' || lang === 'ps' || lang === 'ar') {
@@ -302,6 +311,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const tr4 = (enText: string, urText?: string, psText?: string, arText?: string): string => {
+    if (language === 'ru') {
+      return cleanPureEnglish(enText);
+    }
     if (language === 'en') {
       return isPureEnglish ? cleanPureEnglish(enText) : enText;
     }
