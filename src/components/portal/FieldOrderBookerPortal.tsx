@@ -502,11 +502,12 @@ export const FieldOrderBookerPortal: React.FC = () => {
           </button>
 
           <button
-            onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
+            onClick={() => setLanguage(language === 'en' ? 'ru' : language === 'ru' ? 'ur' : 'en')}
+            title="Language: English → Roman Urdu → اردو"
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
           >
             <Globe className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-            <span className="uppercase font-mono">{language}</span>
+            <span className="font-mono">{language === 'ru' ? 'Roman' : language === 'ur' ? 'اردو' : language.toUpperCase()}</span>
           </button>
 
           <div className="hidden sm:flex items-center gap-2 ps-2 border-s border-slate-200 dark:border-slate-800">
@@ -1842,7 +1843,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
                         <span className="text-[11px] text-slate-400 font-mono">Max: {formatMoney(remaining, settings)}</span>
                       </div>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs.'}</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs'}</span>
                         <input
                           type="number"
                           step="any"
@@ -2531,7 +2532,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
                         )}
                       </div>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs.'}</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs'}</span>
                         <input
                           type="number"
                           step="any"
@@ -2705,7 +2706,7 @@ export const FieldOrderBookerPortal: React.FC = () => {
                   Amount Depositing ({settings.currencySymbol || 'PKR'}) / برانچ میں جمع شدہ رقم
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs.'}</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs'}</span>
                   <input
                     type="number"
                     step="any"

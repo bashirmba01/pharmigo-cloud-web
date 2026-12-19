@@ -567,10 +567,10 @@ export const ProductCatalog: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-medium truncate mt-0.5" title={product.salt}>
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400 font-mono font-medium line-clamp-2 break-words mt-0.5" title={product.salt}>
                         {product.salt}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate" title={`${product.company} • ${product.category}`}>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 break-words" title={`${product.company} • ${product.category}`}>
                         {product.company} • <span className="font-semibold text-slate-700 dark:text-slate-300">{product.category}</span>
                       </p>
                     </div>
@@ -687,12 +687,12 @@ export const ProductCatalog: React.FC = () => {
                       return (
                         <div
                           key={b.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/40 text-[11px] gap-2"
+                          className={`flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl border text-[11px] gap-2 ${exp.status === 'expired' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/40' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700/40'}`}
                         >
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{b.batchNo}</span>
-                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${exp.badgeColor}`}>
-                              {exp.badgeTextEn}
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-black border ${exp.badgeColor}`}>
+                              {exp.status === 'expired' ? 'EXPIRED — BLOCKED' : exp.badgeTextEn}
                             </span>
                             {effectiveBranch === 'all' && b.agencyName && (
                               <span className="hidden sm:inline-block text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-600 dark:text-purple-300 font-mono truncate max-w-[90px]">
@@ -1069,7 +1069,7 @@ export const ProductCatalog: React.FC = () => {
                     <Calculator className="w-3.5 h-3.5" />
                     Trade Price (TP) & Margin Calculator
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs.'}) & TP (%)</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs'}) & TP (%)</span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1385,7 +1385,7 @@ export const ProductCatalog: React.FC = () => {
                     <Calculator className="w-3.5 h-3.5" />
                     Trade Price (TP) & Discount Calculator
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs.'}) & TP (%)</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs'}) & TP (%)</span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1698,7 +1698,7 @@ export const ProductCatalog: React.FC = () => {
                     <Calculator className="w-3.5 h-3.5" />
                     Trade Price (TP) & Margin
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs.'}) & TP (%)</span>
+                  <span className="text-[10px] text-slate-400 font-normal">Auto-syncs TP ({settings.currencySymbol || 'Rs'}) & TP (%)</span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

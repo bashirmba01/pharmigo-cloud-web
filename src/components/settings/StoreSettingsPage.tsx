@@ -25,7 +25,7 @@ import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
 type SettingsTab = 'pos_billing' | 'whatsapp_sms' | 'thermal_designer' | 'a4_memo_designer' | 'voucher_designer' | 'business_profile' | 'counters' | 'legal_warranty' | 'erp_preferences' | 'backup' | 'subscription_licensing';
 
 export const StoreSettingsPage: React.FC = () => {
-  const { t, tr4, displayMode, setDisplayMode, isPureEnglish } = useLanguage();
+  const { t, tr4, displayMode, setDisplayMode, isPureEnglish, language, setLanguage } = useLanguage();
   const { user, resetAdminPassword } = useAuth();
   const isSuperAdmin = user.portalType === 'admin';
   const agencies = useMemo(() => db.getAgencies(), []);
@@ -789,7 +789,7 @@ export const StoreSettingsPage: React.FC = () => {
               </span>
               <div>
                 <span className="font-extrabold text-white text-xs block">POS Billing Mode Configuration (پی او ایس موڈ و کالمز ترتیبات):</span>
-                <span className="text-[11px] text-slate-400">ریٹیل میڈیکل اسٹور اور ہول سیل ایجنسی دونوں کے الگ الگ کالمز اور آٹو کیش کنٹرولز</span>
+                <span className="text-[11px] text-slate-400">{tr4('Separate columns and auto-cash controls for Retail Medical Store and Wholesale Agency modes', 'ریٹیل میڈیکل اسٹور اور ہول سیل ایجنسی دونوں کے الگ الگ کالمز اور آٹو کیش کنٹرولز')}</span>
               </div>
             </div>
 
@@ -837,7 +837,7 @@ export const StoreSettingsPage: React.FC = () => {
                     });
                   }}
                   className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold flex items-center gap-1.5 transition-all cursor-pointer text-[11px]"
-                  title="ریٹیل کی بنیادی ترتیبات پر ری سیٹ کریں"
+                  title={tr4('Reset to default Retail settings', 'ریٹیل کی بنیادی ترتیبات پر ری سیٹ کریں')}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Default Retail Preset</span>
@@ -857,7 +857,7 @@ export const StoreSettingsPage: React.FC = () => {
                     });
                   }}
                   className="px-3 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold flex items-center gap-1.5 transition-all cursor-pointer text-[11px]"
-                  title="ہول سیل کی بنیادی ترتیبات پر ری سیٹ کریں"
+                  title={tr4('Reset to default Wholesale settings', 'ہول سیل کی بنیادی ترتیبات پر ری سیٹ کریں')}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Default Wholesale Preset</span>
@@ -894,7 +894,7 @@ export const StoreSettingsPage: React.FC = () => {
                       <span>Retail Cart Table Columns (ریٹیل بلنگ ٹیبل کالمز)</span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      کنٹرول کریں کہ ریٹیل میڈیکل اسٹور موڈ میں کاؤنٹر پر کون سے کالمز ظاہر ہوں۔ کالم بند ہونے پر بھی بیک گراؤنڈ پرائسنگ رولز خود بخود لاگو رہیں گے۔
+                      {tr4('Choose which columns appear at the counter in Retail Medical Store mode. Pricing rules still apply in the background even when a column is hidden.', 'کنٹرول کریں کہ ریٹیل میڈیکل اسٹور موڈ میں کاؤنٹر پر کون سے کالمز ظاہر ہوں۔ کالم بند ہونے پر بھی بیک گراؤنڈ پرائسنگ رولز خود بخود لاگو رہیں گے۔')}
                     </p>
 
                     <div className="space-y-3 pt-2">
@@ -910,7 +910,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ریٹیل کاؤنٹر پر TP % کا باکس دکھائیں۔ آف رکھنے پر کیشئر کو صرف ریٹیل ریٹ دکھے گا تاکہ تیز رفتار بلنگ ہو۔
+                            {tr4('Show the TP % box at the retail counter. When off, the cashier sees only the retail rate for faster billing.', 'ریٹیل کاؤنٹر پر TP % کا باکس دکھائیں۔ آف رکھنے پر کیشئر کو صرف ریٹیل ریٹ دکھے گا تاکہ تیز رفتار بلنگ ہو۔')}
                           </p>
                         </div>
                         <input
@@ -933,7 +933,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ٹیبل میں ہر دوا کے لیے الگ آئٹم وار ڈسکاؤنٹ ان پٹ دکھائیں یا چھپائیں۔
+                            {tr4('Show or hide the per-item discount input for each medicine in the table.', 'ٹیبل میں ہر دوا کے لیے الگ آئٹم وار ڈسکاؤنٹ ان پٹ دکھائیں یا چھپائیں۔')}
                           </p>
                         </div>
                         <input
@@ -956,7 +956,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ریٹیل کارٹ ٹیبل میں دوا کا بیچ نمبر اور FEFO ایکسپائری بیج ظاہر کریں۔
+                            {tr4('Show the medicine batch number and FEFO expiry badge in the retail cart table.', 'ریٹیل کارٹ ٹیبل میں دوا کا بیچ نمبر اور FEFO ایکسپائری بیج ظاہر کریں۔')}
                           </p>
                         </div>
                         <input
@@ -979,7 +979,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ریٹیل کارٹ میں Pack, Strip, Tablet تبدیل کرنے والا ڈراپ ڈاؤن دکھائیں۔
+                            {tr4('Show the Pack / Strip / Tablet unit selector dropdown in the retail cart.', 'ریٹیل کارٹ میں Pack, Strip, Tablet تبدیل کرنے والا ڈراپ ڈاؤن دکھائیں۔')}
                           </p>
                         </div>
                         <input
@@ -1002,7 +1002,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            دوا کے نام کے ساتھ الماری کا نمبر (جیسے Rack A-02) نمایاں کریں۔
+                            {tr4('Highlight the shelf/rack number (e.g. Rack A-02) next to the medicine name.', 'دوا کے نام کے ساتھ الماری کا نمبر (جیسے Rack A-02) نمایاں کریں۔')}
                           </p>
                         </div>
                         <input
@@ -1025,7 +1025,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ریٹیل کاؤنٹر کارٹ میں ہر دوا کی اصل خریداری قیمت چھپی ہوئی (••••••) رہے گی، آئی آئیکون (👁️) پر کلک کر کے فوری خریداری ریٹ و منافع دیکھا جا سکے گا۔
+                            {tr4('The actual purchase price of each medicine stays hidden (••••••) in the retail cart; click the eye icon (👁️) to instantly reveal the purchase rate and profit.', 'ریٹیل کاؤنٹر کارٹ میں ہر دوا کی اصل خریداری قیمت چھپی ہوئی (••••••) رہے گی، آئی آئیکون (👁️) پر کلک کر کے فوری خریداری ریٹ و منافع دیکھا جا سکے گا۔')}
                           </p>
                         </div>
                         <input
@@ -1064,11 +1064,11 @@ export const StoreSettingsPage: React.FC = () => {
                             <span className="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none font-bold text-xs text-slate-400">%</span>
                           </div>
                           <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                            {posConfig.maxDiscountAllowedPercent}% تک رعایت کی اجازت ہے
+                            {tr4(`Discount up to ${posConfig.maxDiscountAllowedPercent}% allowed`, `${posConfig.maxDiscountAllowedPercent}% تک رعایت کی اجازت ہے`)}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                          ریٹیل کیشئر اس حد سے زیادہ رعایت کسی بھی پرچون گاہک کو نہیں دے سکتا۔ اس سے زیادہ لکھنے پر سسٹم انتباہ جاری کرے گا۔
+                          {tr4('The retail cashier cannot give any retail customer a discount above this cap. Entering more triggers a system warning.', 'ریٹیل کیشئر اس حد سے زیادہ رعایت کسی بھی پرچون گاہک کو نہیں دے سکتا۔ اس سے زیادہ لکھنے پر سسٹم انتباہ جاری کرے گا۔')}
                         </p>
                       </div>
 
@@ -1078,7 +1078,7 @@ export const StoreSettingsPage: React.FC = () => {
                           <span>Zero-Default Optional Discount Rule (بنیادی رعایت 0% رہے گی):</span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                          پرائسنگ رول میں رعایت درج ہونے کے باوجود ہر انوائس پر ڈیفالٹ رعایت 0% ہی رہے گی تاکہ ہر واک ان کسٹمر کو غیر ضروری ڈسکاؤنٹ نہ ملے۔ کیشئر صرف بوقت ضرورت ایڈمن کی مقرر کردہ حد ({posConfig.maxDiscountAllowedPercent}%) تک رعایت دے سکتا ہے۔
+                          {tr4(`Even when a pricing rule has a discount, every invoice still starts at 0% default discount so walk-in customers do not get an unnecessary discount. The cashier may give a discount only when needed, up to the admin-set cap (${posConfig.maxDiscountAllowedPercent}%).`, `پرائسنگ رول میں رعایت درج ہونے کے باوجود ہر انوائس پر ڈیفالٹ رعایت 0% ہی رہے گی تاکہ ہر واک ان کسٹمر کو غیر ضروری ڈسکاؤنٹ نہ ملے۔ کیشئر صرف بوقت ضرورت ایڈمن کی مقرر کردہ حد (${posConfig.maxDiscountAllowedPercent}%) تک رعایت دے سکتا ہے۔`)}
                         </p>
                       </div>
                     </div>
@@ -1102,7 +1102,7 @@ export const StoreSettingsPage: React.FC = () => {
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                          جب کاؤنٹر ریٹیل میڈیکل اسٹور (Retail Store) موڈ میں ہو تو کل واجب الادا رقم (Net Payable) خود بخود وصول شدہ کیش (Paid Amount) میں درج رہے گی تاکہ کیشئر فوری 1-Enter سے بل پرنٹ کر سکے۔
+                          {tr4('In Retail Store mode, the Net Payable amount auto-fills into Paid Amount so the cashier can print the bill with a single Enter press.', 'جب کاؤنٹر ریٹیل میڈیکل اسٹور (Retail Store) موڈ میں ہو تو کل واجب الادا رقم (Net Payable) خود بخود وصول شدہ کیش (Paid Amount) میں درج رہے گی تاکہ کیشئر فوری 1-Enter سے بل پرنٹ کر سکے۔')}
                         </p>
                       </div>
                       <input
@@ -1141,7 +1141,7 @@ export const StoreSettingsPage: React.FC = () => {
                       <span>Wholesale Cart Table Columns (ہول سیل بلنگ ٹیبل کالمز)</span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      کنٹرول کریں کہ ایجنسی و ہول سیل موڈ میں کون سے کالمز نظر آئیں۔ ایجنسی بکنگ میں ٹی پی (Trade Price) اور بیچ نمبر نمایاں کرنا لازمی ترجیح ہے۔
+                      {tr4('Choose which columns appear in Agency / Wholesale mode. Highlighting Trade Price (TP) and batch number is a priority in agency booking.', 'کنٹرول کریں کہ ایجنسی و ہول سیل موڈ میں کون سے کالمز نظر آئیں۔ ایجنسی بکنگ میں ٹی پی (Trade Price) اور بیچ نمبر نمایاں کرنا لازمی ترجیح ہے۔')}
                     </p>
 
                     <div className="space-y-3 pt-2">
@@ -1157,7 +1157,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ہول سیل بلنگ میں ادویات کے سامنے ٹی پی فیصد (TP %) اور ٹی پی ریٹ کالم نمایاں کریں۔
+                            {tr4('Highlight the TP % and TP Rate columns next to medicines in wholesale billing.', 'ہول سیل بلنگ میں ادویات کے سامنے ٹی پی فیصد (TP %) اور ٹی پی ریٹ کالم نمایاں کریں۔')}
                           </p>
                         </div>
                         <input
@@ -1180,7 +1180,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ہول سیل اور ایجنسی بکنگ میں ہر آئٹم پر الگ اضافی رعایت درج کرنے کی اجازت دیں۔
+                            {tr4('Allow entering a separate additional discount per item in wholesale and agency booking.', 'ہول سیل اور ایجنسی بکنگ میں ہر آئٹم پر الگ اضافی رعایت درج کرنے کی اجازت دیں۔')}
                           </p>
                         </div>
                         <input
@@ -1203,7 +1203,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ہول سیل ڈلیوری چالان اور بل میں بیچ نمبر اور ایکسپائری کی ترسیل لازمی دکھائیں۔
+                            {tr4('Always show batch number and expiry on wholesale delivery challans and bills.', 'ہول سیل ڈلیوری چالان اور بل میں بیچ نمبر اور ایکسپائری کی ترسیل لازمی دکھائیں۔')}
                           </p>
                         </div>
                         <input
@@ -1226,7 +1226,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ہول سیل کارٹ میں کارٹن و پیکنگ یونٹ تبدیل کرنے کی سہولت دکھائیں۔
+                            {tr4('Show the carton / packing unit selector in the wholesale cart.', 'ہول سیل کارٹ میں کارٹن و پیکنگ یونٹ تبدیل کرنے کی سہولت دکھائیں۔')}
                           </p>
                         </div>
                         <input
@@ -1249,7 +1249,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            دوا کے ساتھ گودام یا ڈسٹری بیوشن ریک کا مقام نمایاں کریں۔
+                            {tr4('Highlight the warehouse / distribution rack location with the medicine.', 'دوا کے ساتھ گودام یا ڈسٹری بیوشن ریک کا مقام نمایاں کریں۔')}
                           </p>
                         </div>
                         <input
@@ -1272,7 +1272,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            ہول سیل و ایجنسی بکنگ میں ہر دوا کی اصل خریداری قیمت چھپی ہوئی (••••••) رہے گی، آئی آئیکون (👁️) دبا کر خریداری لاگت و منافع دیکھا جا سکے گا۔
+                            {tr4('The actual purchase price stays hidden (••••••) in wholesale and agency booking; press the eye icon (👁️) to view purchase cost and profit.', 'ہول سیل و ایجنسی بکنگ میں ہر دوا کی اصل خریداری قیمت چھپی ہوئی (••••••) رہے گی، آئی آئیکون (👁️) دبا کر خریداری لاگت و منافع دیکھا جا سکے گا۔')}
                           </p>
                         </div>
                         <input
@@ -1311,11 +1311,11 @@ export const StoreSettingsPage: React.FC = () => {
                             <span className="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none font-bold text-xs text-slate-400">%</span>
                           </div>
                           <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                            {posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}% تک رعایت کی اجازت ہے
+                            {tr4(`Discount up to ${posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}% allowed`, `${posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}% تک رعایت کی اجازت ہے`)}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                          ہول سیل بکنگ یا ایجنسی ڈلیوری کے دوران کیشئر یا بکنگ ایجنٹ اس حد سے زیادہ رعایت بل پر لاگو نہیں کر سکتا۔
+                          {tr4('During wholesale booking or agency delivery, the cashier or booking agent cannot apply a discount above this cap on the bill.', 'ہول سیل بکنگ یا ایجنسی ڈلیوری کے دوران کیشئر یا بکنگ ایجنٹ اس حد سے زیادہ رعایت بل پر لاگو نہیں کر سکتا۔')}
                         </p>
                       </div>
 
@@ -1325,7 +1325,7 @@ export const StoreSettingsPage: React.FC = () => {
                           <span>Wholesale Zero-Default Rule (ہول سیل میں بھی بنیادی رعایت 0% رہے گی):</span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                          پرائسنگ رول میں فیصد سیٹ ہونے کے باوجود بل بناتے وقت ڈیفالٹ ڈسکاؤنٹ 0% ہی کھلے گا تاکہ غلطی سے رعایت نہ جائے، بکنگ ایجنٹ صرف ضرورت کے وقت ایڈمن کی مقرر کردہ حد ({posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}%) تک رعایت دے سکتا ہے۔
+                          {tr4(`Even when a percentage is set in the pricing rule, billing starts at 0% default discount so no discount goes by mistake; the booking agent may give a discount only when needed, up to the admin-set cap (${posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}%).`, `پرائسنگ رول میں فیصد سیٹ ہونے کے باوجود بل بناتے وقت ڈیفالٹ ڈسکاؤنٹ 0% ہی کھلے گا تاکہ غلطی سے رعایت نہ جائے، بکنگ ایجنٹ صرف ضرورت کے وقت ایڈمن کی مقرر کردہ حد (${posConfig.wholesaleMaxDiscountAllowedPercent ?? 10}%) تک رعایت دے سکتا ہے۔`)}
                         </p>
                       </div>
                     </div>
@@ -1349,7 +1349,7 @@ export const StoreSettingsPage: React.FC = () => {
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                          ہول سیل ایجنسی بکنگ میں بل عموماً ادھار (Khata / Credit) پر جاری ہوتے ہیں، اس لیے یہ آپشن بنیادی طور پر بند (Off) رکھا جاتا ہے تاکہ رقم خود بخود نہ بھرے۔ اگر آپ چاہتے ہیں کہ ہول سیل موڈ میں بھی نقد رقم خود بخود فل ہو تو اسے آن (Enable) کریں۔
+                          {tr4('Wholesale agency bills are usually issued on credit (Khata), so this option stays Off by default and the amount is not auto-filled. Enable it if you want cash to auto-fill in wholesale mode too.', 'ہول سیل ایجنسی بکنگ میں بل عموماً ادھار (Khata / Credit) پر جاری ہوتے ہیں، اس لیے یہ آپشن بنیادی طور پر بند (Off) رکھا جاتا ہے تاکہ رقم خود بخود نہ بھرے۔ اگر آپ چاہتے ہیں کہ ہول سیل موڈ میں بھی نقد رقم خود بخود فل ہو تو اسے آن (Enable) کریں۔')}
                         </p>
                       </div>
                       <input
@@ -1380,7 +1380,7 @@ export const StoreSettingsPage: React.FC = () => {
                     </div>
 
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      ہول سیل اور ایجنسی بلنگ میں بلک مال کی فروخت پر مفت بونس ادویات (مثلاً 10 پیک کے ساتھ 1 مفت) دینے کی پالیسی۔ کسٹمر کو بونس کا کوئی چارج نہیں کیا جاتا، لیکن اسٹاک سے بونس سمیت تمام یونٹس خود بخود کم ہوتے ہیں۔
+                      {tr4('Policy for free bonus medicines on bulk sales in wholesale and agency billing (e.g. 10 packs + 1 free). The customer is not charged for bonus units, but all units including bonus are deducted from stock automatically.', 'ہول سیل اور ایجنسی بلنگ میں بلک مال کی فروخت پر مفت بونس ادویات (مثلاً 10 پیک کے ساتھ 1 مفت) دینے کی پالیسی۔ کسٹمر کو بونس کا کوئی چارج نہیں کیا جاتا، لیکن اسٹاک سے بونس سمیت تمام یونٹس خود بخود کم ہوتے ہیں۔')}
                     </p>
 
                     <div className="space-y-3 pt-1">
@@ -1396,7 +1396,7 @@ export const StoreSettingsPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                            اگر آپ بونس نہیں دینا چاہتے بلکہ صرف فیصد ڈسکاؤنٹ دینا چاہتے ہیں، تو اسے بند (Off) کر دیں۔
+                            {tr4('If you do not want to give bonus units and only want percentage discount, turn this Off.', 'اگر آپ بونس نہیں دینا چاہتے بلکہ صرف فیصد ڈسکاؤنٹ دینا چاہتے ہیں، تو اسے بند (Off) کر دیں۔')}
                           </p>
                         </div>
                         <input
@@ -1420,7 +1420,7 @@ export const StoreSettingsPage: React.FC = () => {
                               )}
                             </div>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                              ہول سیل پی او ایس ٹیبل میں 'Bonus (بونس / مفت)' کالم دکھائیں تاکہ بل بناتے ہوئے مفت ڈبوں کی تعداد درج کی جا سکے۔
+                              {tr4('Show the Bonus (free) column in the wholesale POS table so free pack quantities can be entered while billing.', 'ہول سیل پی او ایس ٹیبل میں \'Bonus (بونس / مفت)\' کالم دکھائیں تاکہ بل بناتے ہوئے مفت ڈبوں کی تعداد درج کی جا سکے۔')}
                             </p>
                           </div>
                           <input
@@ -1699,7 +1699,7 @@ export const StoreSettingsPage: React.FC = () => {
                   </span>
                 </h3>
                 <p className="text-slate-500 dark:text-slate-400 text-xs">
-                  گاہک (Customer) اور ڈاکٹر (Doctor) کو سیلز ہسٹری اور پی او ایس سے براہ راست بھیجے جانے والے واٹس ایپ اور ایس ایم ایس پیغامات کے ٹیمپلیٹ ڈیزائن کریں۔
+                  {tr4('Design the WhatsApp and SMS message templates sent directly to Customers and Doctors from Sales History and POS.', 'گاہک (Customer) اور ڈاکٹر (Doctor) کو سیلز ہسٹری اور پی او ایس سے براہ راست بھیجے جانے والے واٹس ایپ اور ایس ایم ایس پیغامات کے ٹیمپلیٹ ڈیزائن کریں۔')}
                 </p>
               </div>
             </div>
@@ -1987,7 +1987,7 @@ export const StoreSettingsPage: React.FC = () => {
                             invoiceNo: 'SAMPLE-WA-001',
                             date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                             branchName: settings.businessName || 'Life Pharmacy',
-                            itemsList: `1. *Augmentin 625mg* [B-789] x2 = ${settings.currencySymbol || 'Rs.'} 840\n2. *Panadol Extra* [B-102] x1 = ${settings.currencySymbol || 'Rs.'} 180\n3. *Nexum 40mg* [B-331] x1 = ${settings.currencySymbol || 'Rs.'} 450`,
+                            itemsList: `1. *Augmentin 625mg* [B-789] x2 = ${settings.currencySymbol || 'Rs'} 840\n2. *Panadol Extra* [B-102] x1 = ${settings.currencySymbol || 'Rs'} 180\n3. *Nexum 40mg* [B-331] x1 = ${settings.currencySymbol || 'Rs'} 450`,
                             netTotal: '1,470',
                             paidAmount: '1,500',
                             balanceDue: '0',
@@ -2313,7 +2313,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.urduNoteHeading}
                       onChange={e => updateThermalConfig({ urduNoteHeading: e.target.value })}
-                      placeholder="نوٹ:"
+                      placeholder={tr4('e.g. Note:', 'نوٹ:')}
                       className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu font-bold text-sm text-end"
                       dir="rtl"
                     />
@@ -2327,7 +2327,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.urduNoteLine1}
                       onChange={e => updateThermalConfig({ urduNoteLine1: e.target.value })}
-                      placeholder="تبدیلی یا واپسی کے لیے بل اور اصل پیکنگ لازمی ہے۔"
+                      placeholder={tr4('e.g. Bill and original packing are required for exchange or return.', 'تبدیلی یا واپسی کے لیے بل اور اصل پیکنگ لازمی ہے۔')}
                       className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu text-sm text-end"
                       dir="rtl"
                     />
@@ -2341,7 +2341,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.urduNoteLine2}
                       onChange={e => updateThermalConfig({ urduNoteLine2: e.target.value })}
-                      placeholder="فریج والی دوائی تبدیل یا واپس نہیں ہوگی۔"
+                      placeholder={tr4('e.g. Refrigerated medicine cannot be exchanged or returned.', 'فریج والی دوائی تبدیل یا واپس نہیں ہوگی۔')}
                       className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu text-sm text-end"
                       dir="rtl"
                     />
@@ -2355,7 +2355,7 @@ export const StoreSettingsPage: React.FC = () => {
                       type="text"
                       value={thermalConfig.urduNoteLine3 || ''}
                       onChange={e => updateThermalConfig({ urduNoteLine3: e.target.value })}
-                      placeholder="کٹے ہوئے پتے یا کھلی شربت واپس نہیں ہوگی۔"
+                      placeholder={tr4('e.g. Cut strips or opened syrup cannot be returned.', 'کٹے ہوئے پتے یا کھلی شربت واپس نہیں ہوگی۔')}
                       className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu text-sm text-end"
                       dir="rtl"
                     />
@@ -3246,7 +3246,7 @@ export const StoreSettingsPage: React.FC = () => {
                       dir="rtl"
                       value={voucherConfig.titleUr}
                       onChange={e => updateVoucherConfig({ titleUr: e.target.value })}
-                      placeholder="تنخواہ ادائیگی واؤچر"
+                      placeholder={tr4('e.g. Salary Payment Voucher', 'تنخواہ ادائیگی واؤچر')}
                       className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu font-bold text-xs"
                     />
                   </div>
@@ -3511,7 +3511,7 @@ export const StoreSettingsPage: React.FC = () => {
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-900 font-bold">
                       <th className="border border-slate-900 py-1 px-2 text-start">Particulars / Description</th>
-                      <th className="border border-slate-900 py-1 px-2 text-end">Amount ({settings.currencySymbol || 'Rs.'})</th>
+                      <th className="border border-slate-900 py-1 px-2 text-end">Amount ({settings.currencySymbol || 'Rs'})</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3788,7 +3788,7 @@ export const StoreSettingsPage: React.FC = () => {
                       Custom Hex
                     </span>
                     <span className="text-[9px] text-slate-400 block">
-                      اپنی مرضی
+                      {tr4('Custom', 'اپنی مرضی')}
                     </span>
                   </div>
                 </button>
@@ -4011,7 +4011,7 @@ export const StoreSettingsPage: React.FC = () => {
                   type="text"
                   value={settings.businessNameUr}
                   onChange={e => setSettings({ ...settings, businessNameUr: e.target.value })}
-                  placeholder="اپنی فارمیسی کا اردو نام لکھیں (اختیاری)"
+                  placeholder={tr4('Write your pharmacy name in Urdu (optional)', 'اپنی فارمیسی کا اردو نام لکھیں (اختیاری)')}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-urdu font-bold text-end"
                   dir="rtl"
                 />
@@ -4102,7 +4102,7 @@ export const StoreSettingsPage: React.FC = () => {
                   <span>International Multi-Currency & Regional Billing Standards</span>
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  بین الاقوامی کرنسی، ڈیسیمل پوائنٹس اور علاقائی ٹیکس سیٹنگز (UAE VAT, Saudi ZATCA, PKR, USD, EUR, etc.)
+                  {tr4('International currency, decimal points and regional tax settings (UAE VAT, Saudi ZATCA, PKR, USD, EUR, etc.)', 'بین الاقوامی کرنسی، ڈیسیمل پوائنٹس اور علاقائی ٹیکس سیٹنگز (UAE VAT, Saudi ZATCA, PKR, USD, EUR, etc.)')}
                 </p>
               </div>
               <span className="self-start px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
@@ -4117,21 +4117,22 @@ export const StoreSettingsPage: React.FC = () => {
                   🌐 Display & Localization Style (انٹرفیس اور پرنٹ کا انداز)
                 </label>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-bold">
-                  {displayMode === 'international' ? 'Pure International English' : displayMode === 'urdu' ? 'Pure Urdu RTL' : 'Bilingual Pakistan'}
+                  {language === 'ru' ? 'Roman Urdu' : displayMode === 'international' ? 'Pure International English' : displayMode === 'urdu' ? 'Pure Urdu RTL' : 'Bilingual Pakistan'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                اگر آپ سافٹ ویئر بیرونِ ملک (USA, UK, UAE, etc.) استعمال کر رہے ہیں تو 'Pure International English' منتخب کریں تاکہ کسی بھی اسکرین یا سلپ پر کوئی اردو لفظ ظاہر نہ ہو۔
+                {tr4('If you use the software abroad (USA, UK, UAE, etc.), choose Pure International English so no Urdu word appears on any screen or slip.', 'اگر آپ سافٹ ویئر بیرونِ ملک (USA, UK, UAE, etc.) استعمال کر رہے ہیں تو \'Pure International English\' منتخب کریں تاکہ کسی بھی اسکرین یا سلپ پر کوئی اردو لفظ ظاہر نہ ہو۔')}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => {
+                    setLanguage('en');
                     setDisplayMode('international');
                     setSettings(prev => ({ ...prev, displayMode: 'international' }));
                   }}
                   className={`p-3 rounded-xl border text-start transition-all cursor-pointer ${
-                    displayMode === 'international'
+                    displayMode === 'international' && language !== 'ru'
                       ? 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/30'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100'
                   }`}
@@ -4147,6 +4148,7 @@ export const StoreSettingsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setLanguage('en');
                     setDisplayMode('bilingual');
                     setSettings(prev => ({ ...prev, displayMode: 'bilingual' }));
                   }}
@@ -4167,6 +4169,7 @@ export const StoreSettingsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setLanguage('ur');
                     setDisplayMode('urdu');
                     setSettings(prev => ({ ...prev, displayMode: 'urdu' }));
                   }}
@@ -4181,6 +4184,26 @@ export const StoreSettingsPage: React.FC = () => {
                   </div>
                   <div className="text-[10px] text-slate-500 mt-1">
                     تمام مینیو اور رپورٹس مکمل نستعلیق اردو میں۔ دائیں سے بائیں (RTL) لے آؤٹ۔
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLanguage('ru');
+                    setSettings(prev => ({ ...prev, displayMode: 'international' }));
+                  }}
+                  className={`p-3 rounded-xl border text-start transition-all cursor-pointer ${
+                    language === 'ru'
+                      ? 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/30'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="font-black text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <span>🇵🇰</span> Roman Urdu
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-1">
+                    Urdu labels in Latin script (Dawai, Khata, Baqaya) — asan parhai munshi aur cashier ke liye, LTR layout.
                   </div>
                 </button>
               </div>
@@ -4886,7 +4909,7 @@ export const StoreSettingsPage: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  value={settings.currencySymbol || 'Rs.'}
+                  value={settings.currencySymbol || 'Rs'}
                   onChange={e => setSettings({ ...settings, currencySymbol: e.target.value })}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold"
                 />
@@ -5042,7 +5065,7 @@ export const StoreSettingsPage: React.FC = () => {
                   <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                     <span>Automated Scheduled Backup System</span>
                     <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                      خودکار بیک اپ
+                      {tr4('Auto Backup', 'خودکار بیک اپ')}
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -5328,7 +5351,7 @@ export const StoreSettingsPage: React.FC = () => {
                   Clean Slate / Factory Reset for Fresh Customer (نئے کسٹمر کے لیے فریش ری سیٹ)
                 </h3>
                 <p className="text-xs text-rose-600/80 dark:text-rose-300/80">
-                  سافٹ ویئر کو نئے کسٹمر کو ڈیلیور کرنے سے پہلے تمام ڈیمو سیلز، ریوینیو، اور پارٹنرز مکمل صاف کریں
+                  {tr4('Completely clear all demo sales, revenue and partners before delivering the software to a new customer', 'سافٹ ویئر کو نئے کسٹمر کو ڈیلیور کرنے سے پہلے تمام ڈیمو سیلز، ریوینیو، اور پارٹنرز مکمل صاف کریں')}
                 </p>
               </div>
             </div>

@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Building2, ShoppingCart, PackagePlus, RotateCcw, 
   History, Boxes, Users, Truck, Tag, ShieldAlert, 
   Receipt, UserCheck, Wallet, BarChart3, Settings, 
-  LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight
+  LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
@@ -62,7 +62,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
       try { localStorage.setItem('pharmigo_sidebar_collapsed', v ? '0' : '1'); } catch { /* ignore */ }
       return !v;
     });
+    setRailTip(null);
   };
+
+  // Round 11: Branch Fleet card collapsible, persisted per device
+  const [fleetOpen, setFleetOpen] = React.useState<boolean>(() => {
+    try { return localStorage.getItem('pharmigo_branch_fleet_open') !== '0'; } catch { return true; }
+  });
+  const toggleFleet = () => {
+    setFleetOpen(v => {
+      try { localStorage.setItem('pharmigo_branch_fleet_open', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
+  };
+
+  // Round 11: rail tooltip rendered fixed (outside the scrolling nav) so it
+  // is never clipped by overflow-y-auto; z-index sits above page content.
+  const [railTip, setRailTip] = React.useState<{ label: string; top: number } | null>(null);
+  const showRailTip = (label: string) => (e: React.SyntheticEvent<HTMLElement>) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setRailTip({ label, top: r.top + r.height / 2 });
+  };
+  const hideRailTip = () => setRailTip(null);
 
   const isPartnerAllowed = subscriptionService.isPartnerAllowed();
 
@@ -120,21 +141,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const rail = !isDrawer && collapsed;
     return (
     <>
-      {/* Collapse toggle (desktop only) */}
+      {/* Collapse toggle (desktop only) — clearly visible in both modes */}
       {!isDrawer && (
-        <div className={`px-3 pt-3 flex ${rail ? 'justify-center' : 'justify-end'}`}>
+        <div className={`shrink-0 px-3 pt-3 flex ${rail ? 'justify-center' : 'justify-end'}`}>
           <button
             type="button"
             onClick={toggleCollapsed}
+            aria-expanded={!rail}
+            aria-label={rail ? tr4('Expand sidebar', 'سائیڈ بار کھولیں', 'سایډبار خلاص کړئ', 'توسيع الشريط') : tr4('Collapse sidebar', 'سائیڈ بار بند کریں', 'سایډبار بند کړئ', 'طي الشريط')}
             title={rail ? tr4('Expand sidebar', 'سائیڈ بار کھولیں', 'سایډبار خلاص کړئ', 'توسيع الشريط') : tr4('Collapse sidebar', 'سائیڈ بار بند کریں', 'سایډبار بند کړئ', 'طي الشريط')}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800/80 border border-slate-700/50 transition-all cursor-pointer"
+            className={`h-9 ${rail ? 'w-9' : 'px-3'} rounded-xl flex items-center justify-center gap-1.5 text-xs font-black bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-500/70 shadow-sm transition-all cursor-pointer`}
           >
-            {rail ? <ChevronsRight className="w-4 h-4 rtl:rotate-180" /> : <ChevronsLeft className="w-4 h-4 rtl:rotate-180" />}
+            {rail ? <ChevronsRight className="w-5 h-5 rtl:rotate-180" /> : <ChevronsLeft className="w-5 h-5 rtl:rotate-180" />}
+            {!rail && <span>{tr4('Collapse', 'بند کریں', 'بند کړئ', 'طي')}</span>}
           </button>
         </div>
       )}
-      {/* Navigation List with Safe Spacing to avoid Urdu Tab Overlap */}
-      <div className={`flex-1 overflow-y-auto ${rail ? 'px-2' : 'px-3'} py-4 space-y-6 custom-scrollbar`}>
+      {/* Navigation List — scrolls independently (min-h-0 lets it shrink so
+          the Branch Fleet card + footer below never overlap nav items) */}
+      <div
+        onScroll={hideRailTip}
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${rail ? 'px-2' : 'px-3'} py-4 space-y-6 custom-scrollbar`}
+      >
         {navGroups.map((group, gIdx) => (
           <div key={gIdx} className="space-y-1.5">
             {rail ? (
@@ -153,6 +181,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     key={item.id}
                     title={rail ? item.label : undefined}
+                    onMouseEnter={rail ? showRailTip(item.badge ? `${item.label} (${item.badge})` : item.label) : undefined}
+                    onMouseLeave={rail ? hideRailTip : undefined}
+                    onFocus={rail ? showRailTip(item.badge ? `${item.label} (${item.badge})` : item.label) : undefined}
+                    onBlur={rail ? hideRailTip : undefined}
                     onClick={() => {
                       onSelectTab(item.id);
                       if (isDrawer && onCloseMobile) {
@@ -166,9 +198,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     {isActive && <div className="sidebar-indicator-bar" />}
-                    {rail && (
-                      <span className="rail-tooltip">{item.label}{item.badge ? ` (${item.badge})` : ''}</span>
-                    )}
 
                     <div className={`flex items-center ${rail ? '' : 'gap-3 ps-1'} min-w-0`}>
                       <Icon className={`w-4 h-4 flex-shrink-0 transition-all duration-200 group-hover:scale-110 ${
@@ -204,8 +233,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Expiry Early Warning Mini Card in Sidebar */}
       {expiringSoonCount > 0 && (
-        <div 
-          className="mx-3 mb-2 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center gap-2.5 cursor-pointer hover:bg-amber-500/15 transition-all shadow-sm"
+        <div
+          title={rail ? `${expiringSoonCount} ${tr4('Batches expiring within 90 days.', 'بیجز 90 دنوں میں ایکسپائر ہو رہے ہیں۔', 'بیجونه په ۹۰ ورځو کې ختمېږي.', 'تشغيلات تنتهي خلال 90 يوماً.')}` : undefined}
+          onMouseEnter={rail ? showRailTip(`${expiringSoonCount} ${tr4('Batches expiring within 90 days.', 'بیجز 90 دنوں میں ایکسپائر ہو رہے ہیں۔', 'بیجونه په ۹۰ ورځو کې ختمېږي.', 'تشغيلات تنتهي خلال 90 يوماً.')}`) : undefined}
+          onMouseLeave={rail ? hideRailTip : undefined}
+          className={`shrink-0 mx-3 mb-2 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs flex items-center ${rail ? 'justify-center' : 'gap-2.5'} cursor-pointer hover:bg-amber-500/15 transition-all shadow-sm`}
           onClick={() => {
             onSelectTab('reports');
             if (isDrawer && onCloseMobile) onCloseMobile();
@@ -221,38 +253,71 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* Tokari-style Bottom Branch Treasury Wallet Pill (hidden in icon rail) */}
-      {!rail && (
+      {/* Branch Fleet card — normal flow below the scrolling nav (never
+          overlaps nav items), collapsible, compact icon in rail mode */}
+      {rail ? (
+        <div className="shrink-0 flex justify-center mb-3">
+          <button
+            type="button"
+            title={`${tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')} — ${agencies.length || 1} ${tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}`}
+            onMouseEnter={showRailTip(`${tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')} — ${agencies.length || 1} ${tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}`)}
+            onMouseLeave={hideRailTip}
+            onFocus={showRailTip(`${tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')} — ${agencies.length || 1} ${tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}`)}
+            onBlur={hideRailTip}
+            onClick={() => onSelectTab('reports')}
+            className="preserve-dark relative w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/30 text-lime-300 flex items-center justify-center cursor-pointer hover:border-lime-400/60 transition-all shadow-lg"
+          >
+            <Building2 className="w-5 h-5" />
+            {lowStockCount > 0 && <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-amber-400 shadow" />}
+          </button>
+        </div>
+      ) : (
       <div
         onClick={() => {
           onSelectTab('reports');
           if (isDrawer && onCloseMobile) onCloseMobile();
         }}
-        className="preserve-dark mx-3 mb-3 p-3 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/25 text-white cursor-pointer hover:border-lime-400/55 transition-all shadow-lg"
+        className="preserve-dark shrink-0 mx-3 mb-3 p-3 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/25 text-white cursor-pointer hover:border-lime-400/55 transition-all shadow-lg"
       >
         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
           <span>{tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')}</span>
-          <span className="text-lime-400 font-bold">● {tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
-        </div>
-        <div className="mt-1 flex items-baseline justify-between">
-          <span className="text-base font-black tracking-tight tabular-nums">
-            {agencies.length || 1} {tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}
+          <span className="flex items-center gap-1.5">
+            <span className="text-lime-400 font-bold">● {tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
+            <button
+              type="button"
+              aria-expanded={fleetOpen}
+              aria-label={fleetOpen ? tr4('Collapse Branch Fleet card', 'برانچ کارڈ بند کریں', 'کارت بند کړئ', 'طي بطاقة الفروع') : tr4('Expand Branch Fleet card', 'برانچ کارڈ کھولیں', 'کارت خلاص کړئ', 'توسيع بطاقة الفروع')}
+              title={fleetOpen ? tr4('Collapse', 'بند کریں', 'بند کړئ', 'طي') : tr4('Expand', 'کھولیں', 'خلاص کړئ', 'توسيع')}
+              onClick={(e) => { e.stopPropagation(); toggleFleet(); }}
+              className="p-1 rounded-lg text-slate-300 hover:text-lime-300 hover:bg-white/10 border border-white/15 transition-all cursor-pointer"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${fleetOpen ? '' : '-rotate-90 rtl:rotate-90'}`} />
+            </button>
           </span>
-          <span className="text-[10px] font-mono text-emerald-300">
-            {lowStockCount} {tr4('low SKU', 'کم اسٹاک', 'کم درمل', 'نقص مخزون')}
-          </span>
         </div>
-        <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-lime-400 to-emerald-400 transition-all duration-700"
-            style={{ width: `${Math.max(18, 100 - Math.min(80, lowStockCount * 4))}%` }}
-          />
-        </div>
+        {fleetOpen && (
+          <>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="text-base font-black tracking-tight tabular-nums">
+                {agencies.length || 1} {tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}
+              </span>
+              <span className="text-[10px] font-mono text-emerald-300">
+                {lowStockCount} {tr4('low SKU', 'کم اسٹاک', 'کم درمل', 'نقص مخزون')}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-lime-400 to-emerald-400 transition-all duration-700"
+                style={{ width: `${Math.max(18, 100 - Math.min(80, lowStockCount * 4))}%` }}
+              />
+            </div>
+          </>
+        )}
       </div>
       )}
 
       {/* Footer Profile & Explicit Logout */}
-      <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/40">
+      <div className="shrink-0 p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/40">
         <div className={`flex items-center ${rail ? 'flex-col gap-2' : 'justify-between'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-xs font-black text-slate-950 shadow" title={rail ? user.fullName : undefined}>
@@ -270,6 +335,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             onClick={logout}
             title={tr4("Logout", "لاگ آؤٹ", "بهر وتل", "خروج")}
+            onMouseEnter={rail ? showRailTip(tr4("Logout", "لاگ آؤٹ", "بهر وتل", "خروج")) : undefined}
+            onMouseLeave={rail ? hideRailTip : undefined}
+            onFocus={rail ? showRailTip(tr4("Logout", "لاگ آؤٹ", "بهر وتل", "خروج")) : undefined}
+            onBlur={rail ? hideRailTip : undefined}
             className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
@@ -294,6 +363,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
         )}
       </div>
+
+      {/* Rail tooltip — fixed position, rendered outside the scrollable nav
+          so overflow never clips it; z-index above page content */}
+      {rail && railTip && (
+        <div
+          role="tooltip"
+          className="fixed z-[100] pointer-events-none whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold bg-slate-900 dark:bg-[#0b100e] text-emerald-50 border border-amber-400/40 shadow-2xl"
+          style={{
+            top: railTip.top,
+            transform: 'translateY(-50%)',
+            ...(isRTL ? { right: 86 } : { left: 86 }),
+          }}
+        >
+          {railTip.label}
+        </div>
+      )}
     </>
     );
   };
@@ -315,9 +400,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer Content */}
-          <aside className="glass-sidebar relative z-50 w-72 max-w-[85vw] flex flex-col h-full shadow-2xl animate-in slide-in-from-start duration-200 select-none">
+          <aside className="glass-sidebar relative z-50 w-72 max-w-[85vw] flex flex-col h-full min-h-0 overflow-hidden shadow-2xl animate-in slide-in-from-start duration-200 select-none">
             {/* Drawer Header */}
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
+            <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
               <div className="flex items-center gap-2">
                 <div 
                   className={`w-8 h-8 rounded-xl text-white font-black text-base flex items-center justify-center shadow-md transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}

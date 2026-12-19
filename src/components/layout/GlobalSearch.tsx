@@ -22,6 +22,9 @@ const KIND_ICON = {
   supplier: <Truck className="w-3.5 h-3.5 text-cyan-400" />
 };
 
+export { isGlobalSearchShortcut } from '../../utils/shortcuts.ts';
+import { isGlobalSearchShortcut } from '../../utils/shortcuts.ts';
+
 export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ onNavigate }) => {
   const { tr4 } = useLanguage();
   const [query, setQuery] = React.useState('');
@@ -31,15 +34,24 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
   const boxRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
+    // Round 11: capture phase on document so the shortcut fires even
+    // when focus sits in the POS search box or another input whose
+    // handlers might swallow the bubble-phase event. preventDefault
+    // also stops the browser's own Ctrl+K address-bar search.
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (isGlobalSearchShortcut(e)) {
         e.preventDefault();
-        inputRef.current?.focus();
+        e.stopPropagation();
         setOpen(true);
+        const input = inputRef.current;
+        if (input) {
+          input.focus();
+          input.select();
+        }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, []);
 
   React.useEffect(() => {
@@ -101,7 +113,7 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
         : tr4('Supplier', 'سپلائر', 'سپلائر', 'مورد');
 
   return (
-    <div ref={boxRef} className="relative hidden md:block w-56 lg:w-72 shrink-0">
+    <div ref={boxRef} className="relative hidden sm:block w-44 md:w-56 lg:w-72 shrink-0">
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60 focus-within:border-emerald-500/60 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
         <Search className="w-4 h-4 text-slate-400 shrink-0" />
         <input

@@ -27,7 +27,7 @@ export const DEFAULT_THERMAL_SLIP_CONFIG: ThermalSlipConfig = {
   fbrServicesFee: 0,
   enableFbrQrCode: false,
   fbrQrPayloadType: "url",
-  fbrNoticeText: "Verify this invoice through FBR TaxAsaan MobileApp or SMS at 9966 and win exciting prizes in draw",
+  fbrNoticeText: "Verify this invoice through FBR TaxAsaan Mobile App or SMS at 9966 and win exciting prizes in draw",
   showBatchNo: true,
   showExpiryDate: false,
   showRackLocation: false,

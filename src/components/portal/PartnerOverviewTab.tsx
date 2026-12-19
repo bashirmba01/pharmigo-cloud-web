@@ -592,11 +592,11 @@ export const PartnerOverviewTab: React.FC<PartnerOverviewTabProps> = ({
             <div className="flex items-center gap-4 text-xs font-medium">
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-sm" />
-                <span className="text-slate-700 dark:text-slate-300">Sales ({settings.currencySymbol || 'Rs.'})</span>
+                <span className="text-slate-700 dark:text-slate-300">Sales ({settings.currencySymbol || 'Rs'})</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-cyan-500 shadow-sm" />
-                <span className="text-slate-700 dark:text-slate-300">Gross Profit ({settings.currencySymbol || 'Rs.'})</span>
+                <span className="text-slate-700 dark:text-slate-300">Gross Profit ({settings.currencySymbol || 'Rs'})</span>
               </div>
             </div>
           </div>

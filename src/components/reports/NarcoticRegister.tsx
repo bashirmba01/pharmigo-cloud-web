@@ -5,7 +5,7 @@ import { NarcoticLog } from '../../types/pharmacy.ts';
 import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope, Plus, X } from 'lucide-react';
 
 export const NarcoticRegister: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, tr4 } = useLanguage();
   const settings = db.getSettings();
   const [logs, setLogs] = useState<NarcoticLog[]>(() => db.getNarcoticLogs());
   const [search, setSearch] = useState('');
@@ -182,8 +182,8 @@ export const NarcoticRegister: React.FC = () => {
                     <User className="w-3.5 h-3.5 text-amber-400" />
                     <span>{log.patientName}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono">
-                    CNIC: {log.patientCnic} • {log.patientPhone}
+                  <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                    CNIC: {log.patientCnic}{log.patientPhone ? ` • ${log.patientPhone}` : ''}
                   </div>
                 </td>
                 <td className="py-3 text-slate-300 font-medium">
@@ -193,6 +193,53 @@ export const NarcoticRegister: React.FC = () => {
             ))}
           </tbody>
         </table>
+
+        {filteredLogs.length === 0 && (
+          <div className="flex flex-col items-center justify-center text-center py-14 px-4 no-print">
+            <div className="w-16 h-16 rounded-3xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center mb-4">
+              <ShieldAlert className="w-8 h-8 text-indigo-400" />
+            </div>
+            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              {logs.length === 0
+                ? tr4('No narcotic dispensing records yet', 'ابھی تک کوئی نارکوٹک اندراج نہیں', 'تر اوسه د نشه یي توکو ثبت نشته', 'لا توجد سجلات صرف مخدرات بعد')
+                : tr4('No records match your search', 'آپ کی تلاش سے کوئی ریکارڈ نہیں ملا', 'ستاسو لټون سره هیڅ ریکارډ ونه موندل شو', 'لا توجد سجلات مطابقة لبحثك')}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 max-w-md leading-relaxed">
+              {logs.length === 0
+                ? tr4(
+                    'Schedule-G and controlled medicines dispensed at the POS are recorded here automatically with prescription, doctor PMDC and patient CNIC. You can also add a manual entry for past dispensing.',
+                    'POS پر دی گئی Schedule-G اور کنٹرولڈ ادویات نسخے، ڈاکٹر PMDC اور مریض CNIC کے ساتھ خودکار طور پر یہاں درج ہوتی ہیں۔ پرانی فراہمی کے لیے دستی اندراج بھی کر سکتے ہیں۔',
+                    'په POS کې ورکړل شوي Schedule-G او کنټرول شوي درمل په اوتومات ډول دلته ثبتېږي. د پخوانیو لپاره لاسي ثبت هم کولی شئ.',
+                    'تُسجل الأدوية الخاضعة للرقابة المصروفة في نقطة البيع هنا تلقائياً مع الوصفة وبيانات المريض. يمكنك أيضاً إضافة إدخال يدوي.'
+                  )
+                : tr4(
+                    'Try a different patient name, CNIC, doctor or medicine — or clear the search to see the full register.',
+                    'کوئی اور مریض نام، CNIC، ڈاکٹر یا دوا آزمائیں — یا مکمل رجسٹر دیکھنے کے لیے تلاش صاف کریں۔',
+                    'بل نوم، CNIC، ډاکټر یا درمل وازمویئ — یا لټون پاک کړئ.',
+                    'جرّب اسماً أو دواءً آخر — أو امسح البحث لعرض السجل الكامل.'
+                  )}
+            </p>
+            {logs.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="mt-4 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{tr4('Add First Entry', 'پہلا اندراج شامل کریں', 'لومړی ثبت اضافه کړئ', 'إضافة أول إدخال')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="mt-4 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-black text-xs transition-all cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>{tr4('Clear Search', 'تلاش صاف کریں', 'لټون پاک کړئ', 'مسح البحث')}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Add Manual Narcotic Log Modal (#46) */}

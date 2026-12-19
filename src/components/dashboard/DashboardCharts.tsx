@@ -89,6 +89,28 @@ const ChartCard: React.FC<{
   </div>
 );
 
+// Nice-number axis: 4-5 ticks computed from the data max so the y-axis
+// autoscales instead of clipping/flattening against a fixed scale.
+export const niceTicks = (maxVal: number, targetTicks = 4): { axisMax: number; ticks: number[] } => {
+  if (!isFinite(maxVal) || maxVal <= 0) return { axisMax: 1, ticks: [0, 1] };
+  const rawStep = maxVal / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+  const axisMax = Math.ceil(maxVal / step) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= axisMax + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
+  return { axisMax, ticks };
+};
+
+const compactAxisMoney = (v: number, settings: StoreSettings): string => {
+  const code = settings.currencyCode || 'PKR';
+  const prefix = code === 'PKR' ? 'Rs ' : `${code} `;
+  const num = v >= 1000000 ? `${trimNum(v / 1000000)}M` : v >= 1000 ? `${trimNum(v / 1000)}k` : `${Math.round(v)}`;
+  return `${prefix}${num}`;
+};
+const trimNum = (n: number) => (Math.round(n * 10) / 10).toString().replace(/\.0$/, '');
+
 // --- 7-day sales area/bar chart ---
 export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSettings; privacyMode: boolean }> = ({
   sales, settings, privacyMode
@@ -102,15 +124,16 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
     [sales]
   );
   const total = values.reduce((a, b) => a + b, 0);
-  const max = Math.max(...values, 1);
-  const W = 560, H = 170, padX = 8, padTop = 14, padBot = 24;
+  const { axisMax: max, ticks } = niceTicks(Math.max(...values, 0));
+  const W = 560, H = 170, padX = 8, padLeft = 54, padTop = 14, padBot = 24;
+  const plotW = W - padLeft - padX;
   const pts = values.map((v, i) => ({
-    x: padX + (i / 6) * (W - padX * 2),
+    x: padLeft + (i / 6) * plotW,
     y: H - padBot - (v / max) * (H - padTop - padBot)
   }));
   const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   const area = `${line} L ${pts[6].x} ${H - padBot} L ${pts[0].x} ${H - padBot} Z`;
-  const barW = (W - padX * 2) / 7;
+  const barW = plotW / 7;
 
   return (
     <ChartCard
@@ -121,7 +144,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
     >
       <div className="flex items-center justify-between mb-1">
         <div className="text-lg font-black text-white kpi-value">
-          {privacyMode ? '••••••' : formatMoney(total, settings)}
+          <span dir="ltr" className="tabular-nums">{privacyMode ? '••••••' : formatMoney(total, settings)}</span>
           <span className="ms-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr4('last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</span>
         </div>
         <div className="flex rounded-lg overflow-hidden border border-slate-700 text-[10px] font-black">
@@ -144,9 +167,17 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
             <stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0.02" />
           </linearGradient>
         </defs>
-        {[0.25, 0.5, 0.75, 1].map(f => (
-          <line key={f} x1={padX} x2={W - padX} y1={H - padBot - f * (H - padTop - padBot)} y2={H - padBot - f * (H - padTop - padBot)} stroke="var(--chart-grid)" strokeDasharray="3 4" />
-        ))}
+        {ticks.map(tv => {
+          const y = H - padBot - (tv / max) * (H - padTop - padBot);
+          return (
+            <g key={tv}>
+              <line x1={padLeft} x2={W - padX} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="3 4" />
+              <text x={padLeft - 6} y={y + 3} textAnchor="end" fontSize="9" fill="var(--chart-label)" fontWeight="700">
+                {privacyMode ? '•••' : compactAxisMoney(tv, settings)}
+              </text>
+            </g>
+          );
+        })}
         {mode === 'area' ? (
           <>
             <path d={area} fill="url(#sales7fill)" className="chart-fade" />
@@ -158,7 +189,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
             return (
               <rect
                 key={i}
-                x={padX + i * barW + barW * 0.18}
+                x={pts[i].x - barW * 0.32}
                 y={H - padBot - bh}
                 width={barW * 0.64}
                 height={Math.max(bh, v > 0 ? 3 : 0)}
@@ -210,12 +241,51 @@ export const expiryBuckets = (batches: MedicineBatch[]) => {
   });
 };
 
+// Next-180-days expiry grouped by calendar month (plus an Expired segment),
+// for the date-bucket timeline strip under the bucket bars.
+export const expiryMonthlyTimeline = (batches: MedicineBatch[]) => {
+  const now = new Date();
+  const months: { key: string; label: string; batches: number; value: number; expired?: boolean }[] = [
+    { key: 'expired', label: 'Expired', batches: 0, value: 0, expired: true }
+  ];
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    months.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      label: d.toLocaleDateString('en-GB', { month: 'short' }),
+      batches: 0,
+      value: 0
+    });
+  }
+  const horizon = new Date(now.getFullYear(), now.getMonth() + 6, 1).getTime();
+  for (const b of batches) {
+    if (!(b.stockQty > 0)) continue;
+    const exp = new Date(b.expiryDate).getTime();
+    if (!isFinite(exp)) continue;
+    const val = (Number(b.salePrice) || 0) * b.stockQty;
+    if (exp <= now.getTime()) {
+      months[0].batches += 1;
+      months[0].value += val;
+    } else if (exp < horizon) {
+      const d = new Date(exp);
+      const seg = months.find(m => m.key === `${d.getFullYear()}-${d.getMonth()}`);
+      if (seg) {
+        seg.batches += 1;
+        seg.value += val;
+      }
+    }
+  }
+  return months;
+};
+
 export const ExpiryTimeline: React.FC<{ batches: MedicineBatch[]; settings: StoreSettings; privacyMode: boolean }> = ({
   batches, settings, privacyMode
 }) => {
   const { tr4 } = useLanguage();
   const buckets = useMemo(() => expiryBuckets(batches), [batches]);
+  const monthly = useMemo(() => expiryMonthlyTimeline(batches), [batches]);
   const max = Math.max(...buckets.map(b => b.batches), 1);
+  const monthMax = Math.max(...monthly.map(m => m.batches), 1);
   const totalBatches = buckets.reduce((s, b) => s + b.batches, 0);
   return (
     <ChartCard
@@ -237,38 +307,95 @@ export const ExpiryTimeline: React.FC<{ batches: MedicineBatch[]; settings: Stor
             <span className="w-20 shrink-0 text-end font-bold text-slate-700 dark:text-slate-300 tabular-nums">
               {b.batches} {tr4('batches', 'بیچ', 'بیچونه', 'دفعات')}
             </span>
-            <span className="hidden sm:block w-24 shrink-0 text-end text-slate-500 dark:text-slate-400 tabular-nums">
+            <span dir="ltr" className="hidden sm:block w-24 shrink-0 text-end text-slate-500 dark:text-slate-400 tabular-nums">
               {privacyMode ? '••••' : formatMoney(b.value, settings)}
             </span>
           </div>
         ))}
+      </div>
+
+      {/* Date-bucket timeline: next 180 days by month, expired highlighted */}
+      <div className="mt-4 pt-3 border-t border-slate-800/70">
+        <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+          {tr4('Next 180 Days by Month', 'اگلے 180 دن ماہ بہ ماہ', 'راتلونکې ۱۸۰ ورځې میاشت په میاشت', 'الـ180 يوماً القادمة شهرياً')}
+        </div>
+        <div className="flex items-end gap-1.5" dir="ltr">
+          {monthly.map(m => (
+            <div key={m.key} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+              <span className={`text-[10px] font-black tabular-nums ${m.expired && m.batches > 0 ? 'text-rose-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                {m.batches}
+              </span>
+              <div
+                className="w-full rounded-t-md chart-bar-grow"
+                title={`${m.label}: ${m.batches} ${tr4('batches', 'بیچ', 'بیچونه', 'دفعات')} • ${privacyMode ? '••••' : formatMoney(m.value, settings)}`}
+                style={{
+                  height: `${Math.max(m.batches > 0 ? 8 : 3, (m.batches / monthMax) * 44)}px`,
+                  background: m.expired
+                    ? 'linear-gradient(180deg,#e11d48,#e11d4888)'
+                    : 'linear-gradient(180deg,#059669,#05966988)',
+                  opacity: m.batches === 0 ? 0.3 : 1
+                }}
+              />
+              <span className={`text-[9px] font-black uppercase ${m.expired && m.batches > 0 ? 'text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                {m.expired ? tr4('Exp.', 'ایکسپائر', 'ختم', 'منتهي') : m.label}
+              </span>
+              <span dir="ltr" className="text-[9px] text-slate-500 dark:text-slate-400 tabular-nums truncate w-full text-center">
+                {privacyMode ? '••••' : formatMoney(m.value, settings)}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     </ChartCard>
   );
 };
 
 // --- Khata ageing (FIFO: payments consume oldest credit first) ---
-export const khataAgeing = (entries: CustomerLedgerEntry[]) => {
+// Reconciled per customer against Customer.currentDue (the dashboard's Total
+// Khata Due source): dues with no matching open ledger debit (opening
+// balances, manual adjustments, imported customers) land in an "Opening"
+// bucket instead of vanishing, and ledger overhang beyond currentDue is
+// trimmed newest-first. Ageing total therefore always equals total khata due.
+export const khataAgeing = (
+  entries: CustomerLedgerEntry[],
+  customers: { id: string; currentDue: number }[] = []
+) => {
   const buckets = [
     { key: 'a7', label: '0-7d', color: '#059669', max: 7 },
     { key: 'a30', label: '8-30d', color: '#65a30d', max: 30 },
     { key: 'a60', label: '31-60d', color: '#d97706', max: 60 },
-    { key: 'a90', label: '60d+', color: '#e11d48', max: Infinity }
+    { key: 'a90', label: '60d+', color: '#e11d48', max: Infinity },
+    { key: 'opening', label: 'Opening', color: '#64748b', max: Infinity }
   ];
   const amounts = buckets.map(() => 0);
+  const entryTime = (e: CustomerLedgerEntry): number => {
+    const raw = e.date || (e as any).createdAt || (e as any).soldAt;
+    const t = new Date(raw).getTime();
+    return isFinite(t) ? t : NaN;
+  };
   const byCustomer = new Map<string, CustomerLedgerEntry[]>();
-  for (const e of entries) {
+  for (const e of entries || []) {
+    if (!e || !e.customerId) continue;
     const list = byCustomer.get(e.customerId) || [];
     list.push(e);
     byCustomer.set(e.customerId, list);
   }
+  const dueByCustomer = new Map<string, number>();
+  for (const c of customers || []) {
+    if (c && c.id) dueByCustomer.set(c.id, Math.max(0, Number(c.currentDue) || 0));
+  }
+  const customerIds = new Set<string>([...byCustomer.keys(), ...dueByCustomer.keys()]);
   const now = Date.now();
-  for (const list of byCustomer.values()) {
-    const sorted = [...list].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  for (const customerId of customerIds) {
+    const sorted = [...(byCustomer.get(customerId) || [])].sort((a, b) => {
+      const ta = entryTime(a), tb = entryTime(b);
+      return (isNaN(ta) ? 0 : ta) - (isNaN(tb) ? 0 : tb);
+    });
     const openDebits: { date: number; remaining: number }[] = [];
     for (const e of sorted) {
-      if ((e.debit || 0) > 0) openDebits.push({ date: new Date(e.date).getTime(), remaining: e.debit });
-      let creditLeft = e.credit || 0;
+      const debit = Number(e.debit) || 0;
+      if (debit > 0) openDebits.push({ date: entryTime(e), remaining: debit });
+      let creditLeft = Number(e.credit) || 0;
       while (creditLeft > 0 && openDebits.length > 0) {
         const first = openDebits[0];
         const take = Math.min(first.remaining, creditLeft);
@@ -277,20 +404,49 @@ export const khataAgeing = (entries: CustomerLedgerEntry[]) => {
         if (first.remaining <= 0.001) openDebits.shift();
       }
     }
+    // Reconcile FIFO open total with the customer's recorded due.
+    if (dueByCustomer.has(customerId)) {
+      const target = dueByCustomer.get(customerId)!;
+      let openTotal = openDebits.reduce((s, d) => s + d.remaining, 0);
+      if (openTotal > target) {
+        // Trim newest debits first (payments recorded on the customer
+        // record but not yet mirrored as ledger credits).
+        let excess = openTotal - target;
+        for (let i = openDebits.length - 1; i >= 0 && excess > 0; i--) {
+          const take = Math.min(openDebits[i].remaining, excess);
+          openDebits[i].remaining -= take;
+          excess -= take;
+        }
+        openTotal = target;
+      } else if (target > openTotal) {
+        // Undated opening balance: due exists without ledger debits.
+        openDebits.push({ date: NaN, remaining: target - openTotal });
+      }
+    }
     for (const d of openDebits) {
+      if (d.remaining <= 0.001) continue;
+      if (isNaN(d.date)) {
+        amounts[buckets.length - 1] += d.remaining;
+        continue;
+      }
       const ageDays = Math.max(0, Math.floor((now - d.date) / 86400000));
-      const idx = buckets.findIndex(b => ageDays <= b.max);
-      amounts[idx === -1 ? buckets.length - 1 : idx] += d.remaining;
+      const idx = buckets.findIndex(b => b.key !== 'opening' && ageDays <= b.max);
+      amounts[idx === -1 ? 3 : idx] += d.remaining;
     }
   }
-  return buckets.map((b, i) => ({ ...b, amount: Math.round(amounts[i]) }));
+  return buckets
+    .map((b, i) => ({ ...b, amount: Math.round(amounts[i]) }))
+    .filter(b => b.key !== 'opening' || b.amount > 0);
 };
 
-export const KhataAgeing: React.FC<{ entries: CustomerLedgerEntry[]; settings: StoreSettings; privacyMode: boolean }> = ({
-  entries, settings, privacyMode
-}) => {
+export const KhataAgeing: React.FC<{
+  entries: CustomerLedgerEntry[];
+  customers?: { id: string; currentDue: number }[];
+  settings: StoreSettings;
+  privacyMode: boolean;
+}> = ({ entries, customers = [], settings, privacyMode }) => {
   const { tr4 } = useLanguage();
-  const buckets = useMemo(() => khataAgeing(entries), [entries]);
+  const buckets = useMemo(() => khataAgeing(entries, customers), [entries, customers]);
   const total = buckets.reduce((s, b) => s + b.amount, 0);
   const max = Math.max(...buckets.map(b => b.amount), 1);
   return (
@@ -303,19 +459,26 @@ export const KhataAgeing: React.FC<{ entries: CustomerLedgerEntry[]; settings: S
       <div className="flex items-end gap-3 h-[118px] pt-2 px-1">
         {buckets.map(b => (
           <div key={b.key} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full">
-            <span className="text-[10px] font-black text-slate-700 dark:text-slate-300 tabular-nums">
+            <span dir="ltr" className="text-[10px] font-black text-slate-700 dark:text-slate-300 tabular-nums">
               {privacyMode ? '••••' : formatMoney(b.amount, settings)}
             </span>
             <div
               className="w-full max-w-[52px] rounded-t-lg chart-bar-grow"
               style={{ height: `${Math.max(b.amount > 0 ? 6 : 2, (b.amount / max) * 78)}%`, background: `linear-gradient(180deg, ${b.color}, ${b.color}88)` }}
             />
-            <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">{b.label}</span>
+            <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">
+              {b.key === 'opening' ? tr4('Opening', 'ابتدائی', 'لومړنی', 'افتتاحي') : b.label}
+            </span>
           </div>
         ))}
       </div>
       <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
         {tr4('Oldest unpaid credit first (FIFO)', 'سب سے پرانا ادھار پہلے (FIFO)', 'تر ټولو زوړ پور لومړی (FIFO)', 'الأقدم أولاً (FIFO)')}
+        {' • '}
+        {tr4('Total due', 'کل بقایا', 'ټول پاتې', 'إجمالي المستحق')}:{' '}
+        <span dir="ltr" className="tabular-nums font-black text-slate-700 dark:text-slate-300">
+          {privacyMode ? '••••' : formatMoney(total, settings)}
+        </span>
       </div>
     </ChartCard>
   );
@@ -344,7 +507,7 @@ export const TopMedicinesBars: React.FC<{
                 <span className="text-amber-600 dark:text-amber-400 font-black me-1">#{i + 1}</span>{item.name}
               </span>
               <span className="shrink-0 text-slate-500 dark:text-slate-400 tabular-nums">
-                {item.unitsSold} {tr4('units', 'یونٹ', 'یونټونه', 'وحدة')} • {privacyMode ? '••••' : formatMoney(item.revenue, settings)}
+                {item.unitsSold} {tr4('units', 'یونٹ', 'یونټونه', 'وحدة')} • <span dir="ltr">{privacyMode ? '••••' : formatMoney(item.revenue, settings)}</span>
               </span>
             </div>
             <div className="h-3 rounded-md bg-slate-800/80 overflow-hidden">
