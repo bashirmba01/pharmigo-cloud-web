@@ -258,7 +258,8 @@ export interface Employee {
   cnic?: string;
   photo?: string;
   username?: string;
-  password?: string;
+  password?: string; // LEGACY (pre-Round 12): migrated to passwordHash on read; never written
+  passwordHash?: string; // Round 12: salted password hash — syncs to cloud (backend keeps *Hash fields)
   role: 'Chief Pharmacist' | 'Dispenser' | 'Counter Sales' | 'Manager' | 'Order Booker / Salesman' | 'Cook / Peon / Office Boy' | 'Security Guard' | 'Delivery Rider' | 'Accountant' | string;
   counterNo?: string;
   counterId?: string;
@@ -534,7 +535,8 @@ export interface AgencyBranch {
   marginPercent?: number;             // Medicine sales margin % if medicine_margin model
   commissionRate?: number;
   username?: string;                  // Dedicated login username for this partner
-  password?: string;                  // Dedicated login password (stored hashed, Round 7)
+  password?: string;                  // LEGACY (pre-Round 12): migrated to passwordHash on read
+  passwordHash?: string;              // Round 12: salted login password hash (syncs to cloud)
   mustChangePassword?: boolean;       // Round 7: change at first login
   counters?: string[];                // Counters active at this branch (e.g. ['Counter 1', 'Counter 2'])
   status?: 'active' | 'suspended' | 'pending';
