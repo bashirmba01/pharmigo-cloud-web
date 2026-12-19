@@ -4,6 +4,7 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { PosTerminal } from '../pos/PosTerminal.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
@@ -231,7 +232,7 @@ export const PartnerAgencyPortal: React.FC = () => {
   const [staffCnic, setStaffCnic] = useState('');
   const [staffPhoto, setStaffPhoto] = useState('');
   const [staffUsername, setStaffUsername] = useState('');
-  const [staffPassword, setStaffPassword] = useState('123');
+  const [staffPassword, setStaffPassword] = useState('');
   const [staffRole, setStaffRole] = useState<string>('Counter Sales');
   const [customRole, setCustomRole] = useState('');
   const [staffCounter, setStaffCounter] = useState('Counter 1');
@@ -712,6 +713,7 @@ export const PartnerAgencyPortal: React.FC = () => {
     const finalRole = staffRole === 'Custom' ? (customRole.trim() || 'General Staff') : staffRole;
     const cleanUsername = staffUsername.trim().toLowerCase();
 
+    const generatedTemp = staffCanLogin && !staffPassword.trim() ? generateTempPassword() : '';
     const newEmp: Employee = {
       id: `emp_${Date.now()}`,
       name: staffName.trim(),
@@ -719,7 +721,8 @@ export const PartnerAgencyPortal: React.FC = () => {
       cnic: staffCnic.trim() || undefined,
       photo: staffPhoto.trim() || undefined,
       username: staffCanLogin ? (cleanUsername || `staff_${Date.now().toString().slice(-4)}`) : undefined,
-      password: staffCanLogin ? (staffPassword.trim() || '123') : undefined,
+      password: staffCanLogin ? (staffPassword.trim() || generatedTemp) : undefined,
+      mustChangePassword: staffCanLogin ? true : undefined,
       role: finalRole,
       partnerType: finalRole.includes('Booker') ? 'Sales Rep / Booker' : 'Staff Cashier',
       counterNo: staffCounter,
@@ -738,13 +741,16 @@ export const PartnerAgencyPortal: React.FC = () => {
     };
 
     db.saveEmployee(newEmp);
+    if (generatedTemp) {
+      alert(`One-time password for ${newEmp.name}: ${generatedTemp}\nYe password sirf ek dafa dikhai de raha hai. Staff pehle login par apna password set karega.`);
+    }
     setShowAddStaffModal(false);
     setStaffName('');
     setStaffPhone('');
     setStaffCnic('');
     setStaffPhoto('');
     setStaffUsername('');
-    setStaffPassword('123');
+    setStaffPassword('');
     setCustomRole('');
     setStaffAddress('');
     setRefreshKey(prev => prev + 1);
@@ -757,7 +763,7 @@ export const PartnerAgencyPortal: React.FC = () => {
     setStaffCnic(emp.cnic || '');
     setStaffPhoto(emp.photo || '');
     setStaffUsername(emp.username || '');
-    setStaffPassword(emp.password || '123');
+    setStaffPassword(''); // blank = keep existing (hashed) password
     setStaffRole(emp.role);
     setCustomRole(emp.role);
     setStaffCounter(emp.counterNo || 'Counter 1');
@@ -783,7 +789,8 @@ export const PartnerAgencyPortal: React.FC = () => {
       cnic: staffCnic.trim() || undefined,
       photo: staffPhoto.trim() || undefined,
       username: staffCanLogin ? (cleanUsername || editingStaff.username || `staff_${Date.now().toString().slice(-4)}`) : undefined,
-      password: staffCanLogin ? (staffPassword.trim() || '123') : undefined,
+      password: staffCanLogin ? (staffPassword.trim() || undefined) : undefined,
+      mustChangePassword: staffCanLogin && staffPassword.trim() ? true : editingStaff.mustChangePassword,
       role: finalRole,
       partnerType: finalRole.includes('Booker') ? 'Sales Rep / Booker' : 'Staff Cashier',
       counterNo: staffCounter,
@@ -2950,7 +2957,7 @@ export const PartnerAgencyPortal: React.FC = () => {
 
                             <td className="p-3">
                               <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-mono text-[11px] font-bold">
-                                🪪 {emp.cnic || '54400-1234567-1'}
+                                🪪 {emp.cnic || '—'}
                               </span>
                             </td>
 
@@ -2977,19 +2984,20 @@ export const PartnerAgencyPortal: React.FC = () => {
                                   <div className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">@{emp.username}</div>
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-[10px] text-slate-700 dark:text-slate-300 font-mono bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
-                                      Pass: {showStaffPasswordMap[emp.id] ? (emp.password || '123') : '••••••••'}
+                                      Pass: {emp.password ? '•••••••• (set)' : 'not set'}
                                     </span>
                                     <button
                                       type="button"
-                                      onClick={() => setShowStaffPasswordMap(prev => ({ ...prev, [emp.id]: !prev[emp.id] }))}
-                                      className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors"
-                                      title={showStaffPasswordMap[emp.id] ? "Hide Password / پاس ورڈ چھپائیں" : "View Password / پاس ورڈ دیکھیں"}
+                                      onClick={() => {
+                                        const temp = generateTempPassword();
+                                        db.updateEmployee({ ...emp, password: temp, mustChangePassword: true });
+                                        alert(`Naya one-time password for ${emp.name}: ${temp}\nStaff pehle login par apna password set karega.`);
+                                        setRefreshKey(prev => prev + 1);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold cursor-pointer"
+                                      title="Reset password (one-time)"
                                     >
-                                      {showStaffPasswordMap[emp.id] ? (
-                                        <EyeOff className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                                      ) : (
-                                        <Eye className="w-3.5 h-3.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" />
-                                      )}
+                                      Reset
                                     </button>
                                   </div>
                                 </div>
@@ -4697,7 +4705,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                             className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 flex items-center gap-2 cursor-pointer transition-all"
                           >
                             {showAllPasswords ? <EyeOff className="w-4 h-4 text-amber-400" /> : <Eye className="w-4 h-4 text-indigo-400" />}
-                            <span>{showAllPasswords ? 'Hide All Passwords' : 'Reveal All Passwords'}</span>
+                            <span>Passwords hashed hain — sirf Reset ho sakta hai</span>
                           </button>
 
                           <button
@@ -4767,7 +4775,6 @@ export const PartnerAgencyPortal: React.FC = () => {
                           </thead>
                           <tbody className="divide-y divide-slate-800/60 font-medium">
                             {branchEmployees.map(emp => {
-                              const isRevealed = showAllPasswords || showStaffPasswordMap[emp.id];
                               return (
                                 <tr key={emp.id} className="hover:bg-slate-900/50 transition-colors">
                                   <td className="p-3">
@@ -4812,15 +4819,20 @@ export const PartnerAgencyPortal: React.FC = () => {
                                     ) : (
                                       <div className="flex items-center gap-1.5">
                                         <span className="font-mono text-white text-xs bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
-                                          {isRevealed ? (emp.password || '123') : '••••••••'}
+                                          {emp.password ? '•••••••• (set)' : 'not set'}
                                         </span>
                                         <button
                                           type="button"
-                                          onClick={() => setShowStaffPasswordMap(prev => ({ ...prev, [emp.id]: !prev[emp.id] }))}
-                                          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                                          title={isRevealed ? "Hide Password" : "View Password"}
+                                          onClick={() => {
+                                            const temp = generateTempPassword();
+                                            db.updateEmployee({ ...emp, password: temp, mustChangePassword: true });
+                                            alert(`Naya one-time password for ${emp.name}: ${temp}\nStaff pehle login par apna password set karega.`);
+                                            setRefreshKey(prev => prev + 1);
+                                          }}
+                                          className="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold cursor-pointer"
+                                          title="Reset password (one-time)"
                                         >
-                                          {isRevealed ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
+                                          Reset
                                         </button>
                                       </div>
                                     )}
@@ -4833,7 +4845,10 @@ export const PartnerAgencyPortal: React.FC = () => {
                                         const updated: Employee = { ...emp, canLogin: !emp.canLogin };
                                         if (updated.canLogin && !updated.username) {
                                           updated.username = emp.name.toLowerCase().replace(/\s+/g, '') + '_staff';
-                                          updated.password = '123';
+                                          const temp = generateTempPassword();
+                                          updated.password = temp;
+                                          updated.mustChangePassword = true;
+                                          alert(`One-time password for ${emp.name}: ${temp}\nStaff pehle login par apna password set karega.`);
                                         }
                                         db.updateEmployee(updated);
                                         sound.playSoftBeep();
@@ -5202,11 +5217,10 @@ export const PartnerAgencyPortal: React.FC = () => {
                     </div>
                     <div>
                       <label className="block font-bold text-slate-300 mb-1">
-                        Login Password / PIN *
+                        Login Password (khali = auto one-time password)
                       </label>
                       <input
-                        type="text"
-                        required={staffCanLogin}
+                        type="password"
                         value={staffPassword}
                         onChange={e => setStaffPassword(e.target.value)}
                         placeholder="e.g. 123"
@@ -7232,10 +7246,10 @@ export const PartnerAgencyPortal: React.FC = () => {
                         Password (پاس ورڈ)
                       </label>
                       <input
-                        type="text"
+                        type="password"
                         value={staffPassword}
                         onChange={e => setStaffPassword(e.target.value)}
-                        placeholder="123"
+                        placeholder="Khali = auto one-time password"
                         className="w-full py-2 px-3 bg-slate-900 border border-slate-700 rounded-xl text-white font-mono font-bold focus:outline-none focus:border-indigo-500"
                       />
                     </div>
