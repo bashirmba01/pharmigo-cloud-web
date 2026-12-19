@@ -13,12 +13,15 @@ import { formatMoney } from '../../utils/money.ts';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
+import { GlobalSearch } from './GlobalSearch.tsx';
+import { NavTab } from './Sidebar.tsx';
 
 interface HeaderProps {
   onOpenMobileMenu?: () => void;
+  onNavigate?: (tab: NavTab) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onNavigate }) => {
   const { language, setLanguage, t, tr4 } = useLanguage();
   const { theme, setTheme } = useTheme();
   const { 
@@ -103,6 +106,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           </p>
         </div>
       </div>
+
+      {/* Global search (Round 8): medicines / customers / suppliers, Ctrl+K */}
+      {onNavigate && <GlobalSearch onNavigate={onNavigate} />}
 
       {/* Right Action Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-2.5 shrink-0">
