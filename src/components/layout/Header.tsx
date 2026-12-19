@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatMoney } from '../../utils/money.ts';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
 import { GlobalSearch } from './GlobalSearch.tsx';
@@ -79,12 +80,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onNavigate }) 
           <Menu className="w-5 h-5" />
         </button>
 
-        <div 
-          className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl text-white font-black text-lg sm:text-xl shadow-lg border border-white/20 shrink-0 transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
-          style={brandStyles.crossInlineStyle}
-        >
-          ✚
-        </div>
+        <BrandLogo
+          settings={settings}
+          baseHeight={40}
+          className="shrink-0"
+          fallback={(
+            <div
+              className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl text-white font-black text-lg sm:text-xl shadow-lg border border-white/20 shrink-0 transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
+              style={brandStyles.crossInlineStyle}
+            >
+              ✚
+            </div>
+          )}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <h1 
