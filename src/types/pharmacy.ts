@@ -447,6 +447,11 @@ export interface StoreSettings {
   businessSubtitle?: string;
   tagline?: string;
   loginHeroImage?: string;
+  // Store logo (Settings → Branding). Data URL (downscaled ≤1024px);
+  // rides settings persistence + cloud sync. Empty = text branding.
+  logoDataUrl?: string;
+  logoScale?: number; // 50–200 (%), default 100
+  logoPosition?: 'left' | 'center';
   brandTheme?: 'emerald' | 'blue' | 'purple' | 'rose' | 'amber' | 'cyan' | 'custom';
   brandCustomColor?: string;
   brandCustomColorEnd?: string;
