@@ -27,3 +27,15 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [logoOut], { stdio: 'inherit' });
+
+const r15Out = join(mkdtempSync(join(tmpdir(), 'pharmigo-r15-tests-')), 'round15.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/round15.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: r15Out,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [r15Out], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/mobile-responsive.test.mjs'], { stdio: 'inherit' });
