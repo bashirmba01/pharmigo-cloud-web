@@ -278,7 +278,7 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className={`preserve-dark min-h-screen w-full flex items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
+    <div className={`min-h-screen w-full flex items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
       isDark
         ? 'bg-[radial-gradient(900px_500px_at_15%_0%,rgba(5,150,105,0.22),transparent_60%),radial-gradient(800px_480px_at_100%_100%,rgba(212,175,55,0.14),transparent_60%),linear-gradient(140deg,#0b100e,#111815_55%,#0a0f0d)]'
         : 'bg-gradient-to-br from-slate-100 via-emerald-50/60 to-amber-50/70'
@@ -290,10 +290,10 @@ export const LoginScreen: React.FC = () => {
         <div className="w-full flex flex-col md:flex-row items-stretch gap-4 md:gap-6">
           
           {/* Left Card: Hero Card with Storefront Photo, Logo & Name */}
-          <div className="login-glass flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between">
+          <div className={`${isDark ? 'login-glass' : 'bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between`}>
           <div className="space-y-2.5 sm:space-y-3 text-center">
             {/* Brand Pill */}
-            <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-white/10 border border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-blue-100">
+            <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-emerald-600/10 dark:bg-white/10 border border-emerald-600/25 dark:border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-emerald-700 dark:text-blue-100">
               <span>✦</span>
               <span className={fontCls}>{tr('SMART PHARMACY ERP', 'اسمارٹ فارمیسی ای آر پی')}</span>
               <span>✦</span>
@@ -310,24 +310,24 @@ export const LoginScreen: React.FC = () => {
             {/* Neon Title */}
             <div>
               <h1 
-                className={`text-2xl sm:text-3xl lg:text-4xl font-black tracking-widest transition-all ${brandStyles.titleGradientClass || 'text-white'}`}
+                className={`text-2xl sm:text-3xl lg:text-4xl font-black tracking-widest transition-all ${brandStyles.titleGradientClass || 'text-slate-900 dark:text-white'}`}
                 style={brandStyles.titleInlineStyle}
               >
                 {brandStyles.brandName}
               </h1>
               <p 
-                className="text-xs sm:text-sm font-bold tracking-wider mt-1 text-emerald-300"
+                className="text-xs sm:text-sm font-bold tracking-wider mt-1 text-emerald-600 dark:text-emerald-600 dark:text-emerald-300"
               >
                 {brandStyles.subtitle}
               </p>
-              <p className="text-xs text-slate-200 mt-1 font-medium">
+              <p className="text-xs text-slate-600 dark:text-slate-200 mt-1 font-medium">
                 {brandStyles.tagline}
               </p>
             </div>
           </div>
 
           {/* Storefront Photo (Hidden on narrow mobile screens to keep login form above the fold) */}
-          <div className="hidden sm:flex my-4 relative rounded-2xl overflow-hidden border border-blue-300/20 shadow-2xl max-h-52 bg-slate-900/80 items-center justify-center">
+          <div className="hidden sm:flex my-4 relative rounded-2xl overflow-hidden border border-slate-300/60 dark:border-blue-300/20 shadow-2xl max-h-52 bg-slate-900/80 items-center justify-center">
             <img
               src={settings.loginHeroImage && settings.loginHeroImage.trim() !== '' ? settings.loginHeroImage : './assets/pharmigo_store_1.jpg'}
               alt={settings.brandName || settings.businessName || 'Pharmigo Storefront'}
@@ -339,19 +339,19 @@ export const LoginScreen: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-t from-[#061533]/80 via-transparent to-transparent pointer-events-none" />
           </div>
 
-          <div className={`text-center text-[10px] sm:text-[11px] text-blue-200/90 font-medium tracking-wide mt-2 sm:mt-0 ${fontCls}`}>
+          <div className={`text-center text-[10px] sm:text-[11px] text-slate-500 dark:text-blue-200/90 font-medium tracking-wide mt-2 sm:mt-0 ${fontCls}`}>
             {tr('Multi-Branch Enterprise • Autonomous Franchises & POS Terminals', 'ملٹی برانچ انٹرپرائز • خودکار فرنچائز اور پی او ایس کاؤنٹرز')}
           </div>
         </div>
 
         {/* Right Card: Credentials Login Card with Compact Branch Selector */}
-        <div className="login-glass w-full md:w-[430px] lg:w-[460px] rounded-3xl p-5 sm:p-6 lg:p-7 flex flex-col justify-between relative">
+        <div className={`${isDark ? 'login-glass' : 'bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} w-full md:w-[430px] lg:w-[460px] rounded-3xl p-5 sm:p-6 lg:p-7 flex flex-col justify-between relative`}>
           {/* Top Action Bar: Theme + Mobile Portal + Language (flex row so never overlaps icon) */}
           <div className="flex items-center justify-between gap-2 mb-3">
             <button
               type="button"
               onClick={() => setTheme(isDark ? 'light' : 'dark')}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600/80 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
               title={isDark ? tr('Switch to Light Theme', 'روشن تھیم آن کریں') : tr('Switch to Dark Theme', 'تاریک تھیم آن کریں')}
             >
               {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-sky-400" />}
@@ -362,17 +362,17 @@ export const LoginScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowMobileModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-700 dark:text-indigo-200 hover:text-indigo-900 dark:hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
                 title={tr('Mobile Portal QR Code & Wi-Fi Address', 'موبائل پورٹل کیو آر کوڈ اور وائی فائی ایڈریس')}
               >
-                <Smartphone className="w-3.5 h-3.5 text-indigo-300" />
+                <Smartphone className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-300" />
                 <span className={`hidden sm:inline ${fontCls}`}>{tr('Mobile Portal', 'موبائل پورٹل')}</span>
               </button>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setShowLoginLangDropdown(v => !v)}
-                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-emerald-400 hover:text-emerald-300 flex items-center justify-center transition-all shadow-sm cursor-pointer"
+                  className="p-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600/80 text-emerald-600 dark:text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-600 dark:text-emerald-300 flex items-center justify-center transition-all shadow-sm cursor-pointer"
                   title={tr('Change Language', 'زبان تبدیل کریں', 'ژبه بدله کړئ', 'تغيير اللغة')}
                   aria-label={tr('Change Language', 'زبان تبدیل کریں', 'ژبه بدله کړئ', 'تغيير اللغة')}
                 >
@@ -381,7 +381,7 @@ export const LoginScreen: React.FC = () => {
                 {showLoginLangDropdown && (
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setShowLoginLangDropdown(false)} />
-                    <div className="absolute end-0 mt-2 w-44 py-1.5 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50">
+                    <div className="absolute end-0 mt-2 w-44 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50">
                       {([
                         { id: 'en', label: 'EN (English)' },
                         { id: 'ur', label: 'اردو (Urdu)' },
@@ -397,7 +397,7 @@ export const LoginScreen: React.FC = () => {
                             setShowLoginLangDropdown(false);
                           }}
                           className={`w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-start cursor-pointer transition-colors ${
-                            language === opt.id ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-200 hover:bg-slate-800'
+                            language === opt.id ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
                           <span>{opt.label}</span>
@@ -420,13 +420,13 @@ export const LoginScreen: React.FC = () => {
               return (
                 <div dir={isEn ? 'ltr' : 'rtl'} className="mb-3.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-lime-400/15 to-emerald-400/15 border border-lime-400/35 text-xs flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className={`text-[10px] font-black uppercase tracking-wider text-lime-300 ${fontCls}`}>
+                    <div className={`text-[10px] font-black uppercase tracking-wider text-lime-700 dark:text-lime-300 ${fontCls}`}>
                       ⚡ {tr('1-Month Personalized Trial Workspace', '1 ماہ کا ذاتی ٹرائل ورک اسپیس')}
                     </div>
-                    <div className="font-bold text-white truncate">
+                    <div className="font-bold text-slate-900 dark:text-white truncate">
                       {customShop || settings.businessName || tr('Pharmacy Portal', 'فارمیسی پورٹل')}
                     </div>
-                    <div className="text-[10px] font-mono text-lime-200/90 mt-0.5">
+                    <div className="text-[10px] font-mono text-lime-800/80 dark:text-lime-200/90 mt-0.5">
                       {tr(
                         'Sign in with the Admin credentials created during trial setup',
                         'ٹرائل سیٹ اپ کے وقت بنائی گئی ایڈمن تفصیلات سے لاگ ان کریں'
@@ -441,26 +441,26 @@ export const LoginScreen: React.FC = () => {
             })()}
             {/* Top Security Icon & Title */}
             <div className="text-center space-y-1 mb-4">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-xl text-emerald-400 mb-2 shadow-md shadow-emerald-500/15">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-xl text-emerald-600 dark:text-emerald-400 mb-2 shadow-md shadow-emerald-500/15">
                 <KeyRound className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <div className={`inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-400 uppercase tracking-wider ${fontCls}`}>
+              <div className={`inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider ${fontCls}`}>
                 {tr('Authorized Personnel Only', 'صرف مجاز عملے کے لیے')}
               </div>
-              <h2 className={`text-xl font-black text-white ${fontCls}`}>
+              <h2 className={`text-xl font-black text-slate-900 dark:text-white ${fontCls}`}>
                 {tr('Portal Sign-In', 'پورٹل سائن اِن')}
               </h2>
             </div>
 
             {/* Branch / Portal Selector (Only visible for Multi-Branch Partner Pack) */}
             {isPartnerAllowed ? (
-              <div className="mb-4 p-3 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                  <span className={`flex items-center gap-1.5 text-emerald-400 ${fontCls}`}>
+              <div className="mb-4 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  <span className={`flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 ${fontCls}`}>
                     <Building2 className="w-3.5 h-3.5" />
                     <span>{tr('Branch / Portal:', 'برانچ / پورٹل:')}</span>
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                     {currentPortal.city}
                   </span>
                 </div>
@@ -469,10 +469,10 @@ export const LoginScreen: React.FC = () => {
                 <select
                   value={selectedPortalId}
                   onChange={e => handlePortalSelect(e.target.value)}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-600 text-white font-bold text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white font-bold text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
                   {portalOptions.map(p => (
-                    <option key={p.id} value={p.id} className="bg-slate-900 text-white py-1">
+                    <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white py-1">
                       {p.type === 'hq' ? tr('🏛️ Central Super Admin & Headquarters', '🏛️ مرکزی ہیڈ آفس و سپر ایڈمن') : `🏢 ${p.code}: ${p.name} (${p.city})`}
                     </option>
                   ))}
@@ -490,7 +490,7 @@ export const LoginScreen: React.FC = () => {
                         className={`whitespace-nowrap px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition-all border ${
                           isSelected
                             ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/20'
-                            : 'bg-slate-900/90 hover:bg-slate-700 text-slate-400 hover:text-white border-slate-700'
+                            : 'bg-white dark:bg-slate-900/90 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border-slate-300 dark:border-slate-700'
                         }`}
                       >
                         {p.shortLabel}
@@ -500,24 +500,24 @@ export const LoginScreen: React.FC = () => {
                 </div>
 
                 {/* Selected Branch Details & Intelligence Pill */}
-                <div className="pt-1.5 space-y-1 text-[10px] text-slate-400 border-t border-slate-700/60">
+                <div className="pt-1.5 space-y-1 text-[10px] text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-700/60">
                   <div className="flex items-center justify-between">
-                    <span className="truncate max-w-[200px] text-slate-200 font-bold">
+                    <span className="truncate max-w-[200px] text-slate-800 dark:text-slate-200 font-bold">
                       {currentPortal.name}
                     </span>
-                    <span className="text-emerald-400 font-semibold font-mono">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
                       {currentPortal.code || 'HQ'}
                     </span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/80 flex items-center justify-between text-xs">
-                <div className={`flex items-center gap-2 text-emerald-400 font-bold ${fontCls}`}>
+              <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between text-xs">
+                <div className={`flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold ${fontCls}`}>
                   <Store className="w-4 h-4" />
                   <span>{tr('Main Pharmacy Store', 'مرکزی میڈیکل اسٹور')}</span>
                 </div>
-                <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 ${fontCls}`}>
+                <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 ${fontCls}`}>
                   {tr('Single Store Admin', 'سنگل اسٹور ایڈمن')}
                 </span>
               </div>
@@ -525,25 +525,25 @@ export const LoginScreen: React.FC = () => {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-3.5 p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs flex items-start gap-2 animate-shake">
+              <div className="mb-3.5 p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2 animate-shake">
                 <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                 <span className="leading-tight">{error}</span>
               </div>
             )}
 
             {/* Round 7 Phase 3: login mode toggle — Password / Staff PIN */}
-            <div className="mb-3.5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-800/70 border border-slate-700/70">
+            <div className="mb-3.5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
               <button
                 type="button"
                 onClick={() => { setLoginMode('password'); setError(''); }}
-                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'password' ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-md shadow-emerald-500/25' : 'text-slate-300 hover:text-white'}`}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'password' ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-md shadow-emerald-500/25' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}`}
               >
                 {tr('Password Login', 'پاس ورڈ لاگ ان')}
               </button>
               <button
                 type="button"
                 onClick={() => { setLoginMode('pin'); setError(''); setPinValue(''); }}
-                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'pin' ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow-md shadow-amber-500/25' : 'text-slate-300 hover:text-white'}`}
+                className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${loginMode === 'pin' ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow-md shadow-amber-500/25' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}`}
               >
                 {tr('Staff PIN Login', 'اسٹاف PIN لاگ ان')}
               </button>
@@ -553,9 +553,9 @@ export const LoginScreen: React.FC = () => {
             {loginMode === 'pin' && (
               <div className="space-y-3.5 text-xs">
                 <div>
-                  <label className={`block text-slate-300 font-bold mb-1.5 ${fontCls}`}>{tr('Select your name', 'اپنا نام منتخب کریں')}</label>
+                  <label className={`block text-slate-600 dark:text-slate-300 font-bold mb-1.5 ${fontCls}`}>{tr('Select your name', 'اپنا نام منتخب کریں')}</label>
                   {pinStaff.length === 0 ? (
-                    <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 text-slate-300">
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                       {tr('No staff found. Admin must add staff and set a PIN first.', 'کوئی اسٹاف نہیں ملا۔ ایڈمن پہلے اسٹاف شامل کرے اور PIN لگائے۔')}
                     </div>
                   ) : (
@@ -565,10 +565,10 @@ export const LoginScreen: React.FC = () => {
                           key={emp.id}
                           type="button"
                           onClick={() => { setPinUsername(emp.username || emp.id); setPinValue(''); setError(''); }}
-                          className={`px-2.5 py-2 rounded-xl border text-start transition-all cursor-pointer ${(emp.username || emp.id) === pinUsername ? 'bg-emerald-500/20 border-emerald-400/70 text-white' : 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-emerald-500/50'}`}
+                          className={`px-2.5 py-2 rounded-xl border text-start transition-all cursor-pointer ${(emp.username || emp.id) === pinUsername ? 'bg-emerald-500/20 border-emerald-400/70 text-slate-900 dark:text-white' : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'}`}
                         >
                           <span className="block font-bold truncate">{emp.name}</span>
-                          <span className="block text-[10px] text-slate-400 truncate">{emp.role}{emp.pinHash ? '' : ` • ${tr('PIN not set', 'PIN نہیں لگا')}`}</span>
+                          <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">{emp.role}{emp.pinHash ? '' : ` • ${tr('PIN not set', 'PIN نہیں لگا')}`}</span>
                         </button>
                       ))}
                     </div>
@@ -577,17 +577,17 @@ export const LoginScreen: React.FC = () => {
 
                 <div className="flex items-center justify-center gap-2 py-1" aria-label={tr('Enter PIN', 'PIN درج کریں')}>
                   {[0, 1, 2, 3, 4, 5].map(i => (
-                    <span key={i} className={`w-3 h-3 rounded-full border ${i < pinValue.length ? 'bg-amber-400 border-amber-300 shadow-[0_0_8px_rgba(212,175,55,0.7)]' : 'border-slate-600 bg-slate-800'}`} />
+                    <span key={i} className={`w-3 h-3 rounded-full border ${i < pinValue.length ? 'bg-amber-400 border-amber-300 shadow-[0_0_8px_rgba(212,175,55,0.7)]' : 'border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800'}`} />
                   ))}
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 max-w-[260px] mx-auto">
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(d => (
-                    <button key={d} type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + d : v))}>{d}</button>
+                    <button key={d} type="button" className="pin-key py-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + d : v))}>{d}</button>
                   ))}
-                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-300 font-bold text-xs cursor-pointer" onClick={() => setPinValue('')}>{tr('Clear', 'صاف کریں')}</button>
-                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + '0' : v))}>0</button>
-                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-300 font-black text-base cursor-pointer" onClick={() => setPinValue(v => v.slice(0, -1))}>⌫</button>
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs cursor-pointer" onClick={() => setPinValue('')}>{tr('Clear', 'صاف کریں')}</button>
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-black text-base cursor-pointer" onClick={() => setPinValue(v => (v.length < 6 ? v + '0' : v))}>0</button>
+                  <button type="button" className="pin-key py-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black text-base cursor-pointer" onClick={() => setPinValue(v => v.slice(0, -1))}>⌫</button>
                 </div>
 
                 <button
@@ -599,8 +599,8 @@ export const LoginScreen: React.FC = () => {
                   <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
                   <span>{isLoading ? tr('Verifying Credentials...', 'تصدیق ہو رہی ہے...') : tr('Login with PIN', 'PIN سے لاگ ان کریں')}</span>
                 </button>
-                <p className={`text-[10px] text-slate-400 text-center ${fontCls}`}>
-                  {tr('3 wrong PINs lock PIN login for 5 minutes. Admin sets PINs from the Staff page.', '3 غلط PIN پر PIN لاگ ان 5 منٹ بند ہو جاتا ہے۔ ایڈمن اسٹاف پیج سے PIN لگاتا ہے۔')}
+                <p className={`text-[10px] text-slate-500 dark:text-slate-400 text-center leading-relaxed ${fontCls}`}>
+                  {tr('After 3 wrong PINs, PIN login locks for 5 minutes. Admin sets PINs from the Staff page.', '3 غلط PIN کے بعد PIN لاگ ان 5 منٹ کے لیے بند ہو جاتا ہے۔ ایڈمن اسٹاف پیج سے PIN لگاتا ہے۔')}
                 </p>
               </div>
             )}
@@ -608,8 +608,8 @@ export const LoginScreen: React.FC = () => {
             {/* Login Form */}
             <form onSubmit={handleSubmit} className={`space-y-3.5 text-xs ${loginMode === 'pin' ? 'hidden' : ''}`}>
               <div>
-                <label className={`block text-slate-300 font-bold mb-1.5 flex items-center gap-1.5 ${fontCls}`}>
-                  <User className="w-3.5 h-3.5 text-emerald-400" />
+                <label className={`block text-slate-600 dark:text-slate-300 font-bold mb-1.5 flex items-center gap-1.5 ${fontCls}`}>
+                  <User className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>{tr('User ID', 'صارف نام / آئی ڈی')}</span>
                 </label>
                 <input
@@ -618,10 +618,10 @@ export const LoginScreen: React.FC = () => {
                   value={username}
                   onChange={e => setUsername(e.target.value)}
                   placeholder={tr('Username or Email (e.g. admin)', 'صارف نام یا ای میل درج کریں')}
-                  className="w-full py-2.5 px-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-400 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                 />
                 {detectedPortalName && (
-                  <div className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 ${fontCls}`}>
+                  <div className={`mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-600 dark:text-emerald-300 ${fontCls}`}>
                     <CheckCircle2 className="w-3 h-3" />
                     <span>{tr('Portal auto-detected', 'پورٹل خود پہچان لیا گیا')}: {detectedPortalName}</span>
                   </div>
@@ -630,8 +630,8 @@ export const LoginScreen: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className={`block text-slate-300 font-bold flex items-center gap-1.5 ${fontCls}`}>
-                    <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                  <label className={`block text-slate-600 dark:text-slate-300 font-bold flex items-center gap-1.5 ${fontCls}`}>
+                    <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{tr('Password', 'پاس ورڈ')}</span>
                   </label>
                   <button
@@ -643,7 +643,7 @@ export const LoginScreen: React.FC = () => {
                       setRecoveryNewPwd('');
                       setRecoveryMsg(null);
                     }}
-                    className={`text-[11px] font-bold text-emerald-400 hover:underline cursor-pointer ${fontCls}`}
+                    className={`text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer ${fontCls}`}
                   >
                     {tr('Forgot ID / Password?', 'آئی ڈی / پاس ورڈ بھول گئے؟')}
                   </button>
@@ -655,12 +655,12 @@ export const LoginScreen: React.FC = () => {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder={tr('Enter password', 'پاس ورڈ درج کریں')}
-                    className="w-full py-2.5 ps-3.5 pe-10 rounded-xl bg-slate-800/90 border border-slate-700 text-white placeholder-slate-500 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
+                    className="w-full py-2.5 ps-3.5 pe-10 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-500 font-medium focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 end-0 pe-3 flex items-center text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute inset-y-0 end-0 pe-3 flex items-center text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -668,8 +668,8 @@ export const LoginScreen: React.FC = () => {
               </div>
 
               {/* Password Protection Security Notice - Direct Login Strictly Disabled */}
-              <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 text-[11px] text-slate-300 ${fontCls}`}>
-                <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-[11px] text-slate-600 dark:text-slate-300 ${fontCls}`}>
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                 <span>{tr('Secure Authentication Required — Enter valid User ID and Password to sign in.', 'محفوظ تصدیق لازم ہے — لاگ ان کے لیے درست صارف نام اور پاس ورڈ درج کریں۔')}</span>
               </div>
 
@@ -683,28 +683,28 @@ export const LoginScreen: React.FC = () => {
               </button>
 
               {/* MBA Software Hub Official Website & Branding */}
-              <div className="pt-3.5 border-t border-slate-700/60 text-center space-y-1.5">
+              <div className="pt-3.5 border-t border-slate-200 dark:border-slate-700/60 text-center space-y-1.5">
                 <div className="flex items-center justify-center gap-2 text-xs">
-                  <span className="font-extrabold text-white flex items-center gap-1">
-                    <span className="text-emerald-400">⚡</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1">
+                    <span className="text-emerald-600 dark:text-emerald-400">⚡</span>
                     <span>MBA SoftHub</span>
                   </span>
-                  <span className="text-slate-600">•</span>
+                  <span className="text-slate-300 dark:text-slate-600">•</span>
                   <a
                     href="https://mbasofthub.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-emerald-400 hover:text-emerald-300 font-black font-mono underline underline-offset-4 decoration-emerald-500/50 hover:decoration-emerald-400 transition-colors cursor-pointer"
+                    className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-600 dark:text-emerald-300 font-black font-mono underline underline-offset-4 decoration-emerald-500/50 hover:decoration-emerald-400 transition-colors cursor-pointer"
                   >
                     mbasofthub.com
                   </a>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] text-slate-300 font-medium" dir="ltr">
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] text-slate-600 dark:text-slate-300 font-medium" dir="ltr">
                   <span className={`whitespace-nowrap ${fontCls}`}>🛡️ {tr('100% Data Guarantee', '100% محفوظ ڈیٹا گارنٹی')}</span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="whitespace-nowrap">WhatsApp: <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:underline font-mono font-bold whitespace-nowrap" dir="ltr">+92 303 7700067</a></span>
+                  <span className="whitespace-nowrap">WhatsApp: <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-300 hover:underline font-mono font-bold whitespace-nowrap" dir="ltr">+92 303 7700067</a></span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="whitespace-nowrap"><a href="mailto:support@mbasofthub.com" className="text-cyan-300 hover:underline whitespace-nowrap" dir="ltr">support@mbasofthub.com</a></span>
+                  <span className="whitespace-nowrap"><a href="mailto:support@mbasofthub.com" className="text-cyan-700 dark:text-cyan-300 hover:underline whitespace-nowrap" dir="ltr">support@mbasofthub.com</a></span>
                 </div>
               </div>
             </form>
@@ -715,25 +715,25 @@ export const LoginScreen: React.FC = () => {
       {/* Password & User ID Recovery Modal */}
       {showRecovery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className={`font-black text-sm text-white flex items-center gap-2 ${fontCls}`}>
-                <KeyRound className="w-4 h-4 text-emerald-400" />
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/35 p-5 shadow-2xl space-y-3.5 text-xs text-slate-700 dark:text-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <h3 className={`font-black text-sm text-slate-900 dark:text-white flex items-center gap-2 ${fontCls}`}>
+                <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>{tr('Recover User ID & Reset Password', 'یوزر آئی ڈی اور پاس ورڈ بحالی')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowRecovery(false)}
-                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 font-bold cursor-pointer"
+                className="px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold cursor-pointer"
               >
                 ×
               </button>
             </div>
 
-            <p className={`text-[11px] text-slate-400 leading-relaxed ${fontCls}`}>
+            <p className={`text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed ${fontCls}`}>
               {tr(
-                <>Admin / Owner: Enter your One-Time Recovery Key (<span className="font-mono text-emerald-300">MBA-REC-...</span>) from signup or your Portal Cloud License Key (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) to reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.</>,
-                <>ایڈمن / اونر: نیا پاس ورڈ لگانے کے لیے سائن اپ والا ریکوری کی (<span className="font-mono text-emerald-300">MBA-REC-...</span>) یا کلاؤڈ لائسنس کی (<span className="font-mono text-emerald-300">MBA-SAAS-PHM-...</span>) درج کریں۔ کیشئر اور اسٹاف اپنے اسٹور ایڈمن سے رابطہ کریں۔</>
+                <>Admin / Owner: Enter your One-Time Recovery Key (<span className="font-mono text-emerald-600 dark:text-emerald-300">MBA-REC-...</span>) from signup or your Portal Cloud License Key (<span className="font-mono text-emerald-600 dark:text-emerald-300">MBA-SAAS-PHM-...</span>) to reset your password. Branch Cashiers &amp; Staff should ask their Store Admin.</>,
+                <>ایڈمن / اونر: نیا پاس ورڈ لگانے کے لیے سائن اپ والا ریکوری کی (<span className="font-mono text-emerald-600 dark:text-emerald-300">MBA-REC-...</span>) یا کلاؤڈ لائسنس کی (<span className="font-mono text-emerald-600 dark:text-emerald-300">MBA-SAAS-PHM-...</span>) درج کریں۔ کیشئر اور اسٹاف اپنے اسٹور ایڈمن سے رابطہ کریں۔</>
               )}
             </p>
 
@@ -745,7 +745,7 @@ export const LoginScreen: React.FC = () => {
                   value={recoveryInput}
                   onChange={e => setRecoveryInput(e.target.value)}
                   placeholder={tr('MBA-REC-... or MBA-SAAS-PHM-...', 'MBA-REC-... یا MBA-SAAS-PHM-...')}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white font-mono"
                 />
                 <button
                   type="submit"
@@ -757,9 +757,9 @@ export const LoginScreen: React.FC = () => {
               </form>
             ) : (
               <form onSubmit={handleSaveRecoveredPwd} className="space-y-2.5">
-                <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between">
-                  <span className={`text-slate-300 ${fontCls}`}>{tr('Verified Admin ID:', 'تصدیق شدہ ایڈمن آئی ڈی:')}</span>
-                  <strong className="font-mono text-emerald-300 text-sm">admin</strong>
+                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between">
+                  <span className={`text-slate-600 dark:text-slate-300 ${fontCls}`}>{tr('Verified Admin ID:', 'تصدیق شدہ ایڈمن آئی ڈی:')}</span>
+                  <strong className="font-mono text-emerald-600 dark:text-emerald-300 text-sm">admin</strong>
                 </div>
                 <div className="relative">
                   <input
@@ -769,12 +769,12 @@ export const LoginScreen: React.FC = () => {
                     value={recoveryNewPwd}
                     onChange={e => setRecoveryNewPwd(e.target.value)}
                     placeholder={tr('New Admin Password (min 4 chars)', 'نیا ایڈمن پاس ورڈ (کم از کم 4 حروف)')}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 pe-10 text-white font-mono"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 pe-10 text-slate-900 dark:text-white font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowRecoveryPwd(v => !v)}
-                    className="absolute inset-y-0 end-2.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute inset-y-0 end-2.5 flex items-center text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                   >
                     {showRecoveryPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -790,16 +790,16 @@ export const LoginScreen: React.FC = () => {
             )}
 
             {recoveryMsg && (
-              <div className={`p-2.5 rounded-xl border text-[11px] font-semibold ${recoveryMsg.ok ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/50 border-rose-500/40 text-rose-300'}`}>
+              <div className={`p-2.5 rounded-xl border text-[11px] font-semibold ${recoveryMsg.ok ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-950/50 border-rose-500/40 text-rose-700 dark:text-rose-300'}`}>
                 {recoveryMsg.text}
               </div>
             )}
 
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
               <span className={fontCls}>{tr('MBA SoftHub Support:', 'ایم بی اے سافٹ ہب سپورٹ:')}</span>
               <div className="flex items-center gap-2 font-bold">
-                <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">+92 303 7700067</a>
-                <a href="mailto:support@mbasofthub.com" className="text-cyan-400 hover:underline">support@mbasofthub.com</a>
+                <a href="https://wa.me/923037700067" target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:underline">+92 303 7700067</a>
+                <a href="mailto:support@mbasofthub.com" className="text-cyan-700 dark:text-cyan-400 hover:underline">support@mbasofthub.com</a>
               </div>
             </div>
           </div>
