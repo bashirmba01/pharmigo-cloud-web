@@ -60,12 +60,18 @@ const FieldOrderBookerPortal = React.lazy(() => import('./components/portal/Fiel
 const PartnerAgencyPortal = React.lazy(() => import('./components/portal/PartnerAgencyPortal.tsx').then(m => ({ default: m.PartnerAgencyPortal })));
 const MultiAgencyDashboard = React.lazy(() => import('./components/portal/MultiAgencyDashboard.tsx').then(m => ({ default: m.MultiAgencyDashboard })));
 
+// Round 8: skeleton loader (KPI cards + chart + table rows) while a lazy route loads
 const RouteFallback: React.FC = () => (
-  <div className="flex h-full min-h-[240px] items-center justify-center p-8">
-    <div className="flex items-center gap-3 text-sm font-bold text-slate-500 dark:text-slate-300">
-      <span className="w-5 h-5 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
-      <span>Loading...</span>
+  <div className="p-4 sm:p-6 lg:p-8 space-y-4 w-full max-w-[1880px] mx-auto" aria-busy="true" aria-label="Loading">
+    <div className="skeleton h-24 rounded-3xl" />
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      {[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-28 rounded-3xl" />)}
     </div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+      <div className="skeleton h-52 rounded-3xl" />
+      <div className="skeleton h-52 rounded-3xl" />
+    </div>
+    <div className="skeleton h-40 rounded-3xl" />
   </div>
 );
 import { CounterSlipNotificationToast } from './components/common/CounterSlipNotificationToast.tsx';
@@ -216,7 +222,7 @@ const AppContent: React.FC = () => {
       />
 
       {/* Top Navigation Header (Fixed) */}
-      <Header onOpenMobileMenu={() => setIsMobileMenuOpen(true)} />
+      <Header onOpenMobileMenu={() => setIsMobileMenuOpen(true)} onNavigate={setCurrentTab} />
 
       {/* Body: Independent Side Tab + Independent Main Page View */}
       <div className="flex-1 flex overflow-hidden min-h-0">
@@ -231,6 +237,7 @@ const AppContent: React.FC = () => {
 
         <main className="flex-1 h-full min-h-0 overflow-y-auto custom-scrollbar bg-slate-100/70 dark:bg-[#0b100e] transition-colors pb-20 lg:pb-6">
           <React.Suspense fallback={<RouteFallback />}>
+          <div key={currentTab} className="page-transition">
           {currentTab === 'dashboard' && <DashboardOverview onNavigate={setCurrentTab} />}
           {currentTab === 'partners' && <MultiAgencyDashboard />}
           {currentTab === 'pos' && <PosTerminal />}
@@ -247,6 +254,7 @@ const AppContent: React.FC = () => {
           {currentTab === 'payroll' && <PayrollSlips />}
           {currentTab === 'reports' && <ReportsCenter />}
           {currentTab === 'settings' && <StoreSettingsPage />}
+          </div>
           </React.Suspense>
         </main>
       </div>
@@ -255,7 +263,7 @@ const AppContent: React.FC = () => {
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 border-t border-slate-200 dark:border-slate-800 backdrop-blur-xl flex items-center justify-around py-1.5 px-2 shadow-2xl">
         <button
           onClick={() => setCurrentTab('dashboard')}
-          className={`flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'dashboard'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -263,11 +271,12 @@ const AppContent: React.FC = () => {
         >
           <LayoutDashboard className="w-5 h-5" />
           <span className="text-[10px] leading-none">{t('nav_dashboard')}</span>
+          {currentTab === 'dashboard' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('pos')}
-          className={`flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'pos'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -275,11 +284,12 @@ const AppContent: React.FC = () => {
         >
           <ShoppingCart className="w-5 h-5" />
           <span className="text-[10px] leading-none">{t('nav_pos')}</span>
+          {currentTab === 'pos' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('inventory')}
-          className={`flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'inventory'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -287,11 +297,12 @@ const AppContent: React.FC = () => {
         >
           <Boxes className="w-5 h-5" />
           <span className="text-[10px] leading-none">{tr4('Stock', 'اسٹاک', 'زېرمه', 'المخزون')}</span>
+          {currentTab === 'inventory' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('staff')}
-          className={`flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'staff'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -299,6 +310,7 @@ const AppContent: React.FC = () => {
         >
           <Users className="w-5 h-5" />
           <span className="text-[10px] leading-none">{t('nav_staff')}</span>
+          {currentTab === 'staff' && <span className="nav-underline" />}
         </button>
 
         <button
