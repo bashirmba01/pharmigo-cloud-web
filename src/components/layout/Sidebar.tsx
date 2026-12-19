@@ -253,7 +253,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop Sidebar (hidden on mobile, visible on md and above) */}
-      <aside className="hidden md:flex w-64 lg:w-72 flex-shrink-0 flex-col h-full min-h-0 border-e border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/60 backdrop-blur-xl select-none transition-colors">
+      <aside className="glass-sidebar hidden md:flex w-64 lg:w-72 flex-shrink-0 flex-col h-full min-h-0 select-none transition-colors">
         {renderNavContent(false)}
       </aside>
 
@@ -267,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer Content */}
-          <aside className="relative z-50 w-72 max-w-[85vw] flex flex-col h-full bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 shadow-2xl animate-in slide-in-from-start duration-200 select-none">
+          <aside className="glass-sidebar relative z-50 w-72 max-w-[85vw] flex flex-col h-full shadow-2xl animate-in slide-in-from-start duration-200 select-none">
             {/* Drawer Header */}
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
               <div className="flex items-center gap-2">
