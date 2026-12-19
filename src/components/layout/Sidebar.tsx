@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Building2, ShoppingCart, PackagePlus, RotateCcw, 
   History, Boxes, Users, Truck, Tag, ShieldAlert, 
   Receipt, UserCheck, Wallet, BarChart3, Settings, 
-  LogOut, AlertTriangle, X 
+  LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
@@ -52,6 +52,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   const brandStyles = getBrandStyles(settings);
+
+  // Round 8: collapsible desktop sidebar (icon rail), persisted per device
+  const [collapsed, setCollapsed] = React.useState<boolean>(() => {
+    try { return localStorage.getItem('pharmigo_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const toggleCollapsed = () => {
+    setCollapsed(v => {
+      try { localStorage.setItem('pharmigo_sidebar_collapsed', v ? '0' : '1'); } catch { /* ignore */ }
+      return !v;
+    });
+  };
 
   const isPartnerAllowed = subscriptionService.isPartnerAllowed();
 
@@ -105,16 +116,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   ];
 
-  const renderNavContent = (isDrawer = false) => (
+  const renderNavContent = (isDrawer = false) => {
+    const rail = !isDrawer && collapsed;
+    return (
     <>
+      {/* Collapse toggle (desktop only) */}
+      {!isDrawer && (
+        <div className={`px-3 pt-3 flex ${rail ? 'justify-center' : 'justify-end'}`}>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            title={rail ? tr4('Expand sidebar', 'سائیڈ بار کھولیں', 'سایډبار خلاص کړئ', 'توسيع الشريط') : tr4('Collapse sidebar', 'سائیڈ بار بند کریں', 'سایډبار بند کړئ', 'طي الشريط')}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800/80 border border-slate-700/50 transition-all cursor-pointer"
+          >
+            {rail ? <ChevronsRight className="w-4 h-4 rtl:rotate-180" /> : <ChevronsLeft className="w-4 h-4 rtl:rotate-180" />}
+          </button>
+        </div>
+      )}
       {/* Navigation List with Safe Spacing to avoid Urdu Tab Overlap */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6 custom-scrollbar">
+      <div className={`flex-1 overflow-y-auto ${rail ? 'px-2' : 'px-3'} py-4 space-y-6 custom-scrollbar`}>
         {navGroups.map((group, gIdx) => (
           <div key={gIdx} className="space-y-1.5">
-            <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 font-mono mb-1 flex items-center gap-1.5">
-              <span className="w-1 h-1 rounded-full bg-emerald-500/70 shadow-[0_0_6px_#10b981]" />
-              <span>{group.title}</span>
-            </div>
+            {rail ? (
+              <div className="mx-2 border-t border-slate-700/50" />
+            ) : (
+              <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 font-mono mb-1 flex items-center gap-1.5">
+                <span className="w-1 h-1 rounded-full bg-emerald-500/70 shadow-[0_0_6px_#10b981]" />
+                <span>{group.title}</span>
+              </div>
+            )}
             <div className="space-y-1.5">
               {group.items.map(item => {
                 const isActive = currentTab === item.id;
@@ -122,39 +152,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 return (
                   <button
                     key={item.id}
+                    title={rail ? item.label : undefined}
                     onClick={() => {
                       onSelectTab(item.id);
                       if (isDrawer && onCloseMobile) {
                         onCloseMobile();
                       }
                     }}
-                    className={`sidebar-tab-item w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold leading-normal group relative cursor-pointer ${
+                    className={`sidebar-tab-item w-full flex items-center ${rail ? 'justify-center px-0' : 'justify-between px-3'} py-2.5 rounded-2xl text-xs font-bold leading-normal group relative cursor-pointer ${
                       isActive
                         ? 'sidebar-tab-active font-extrabold text-white bg-emerald-600 dark:bg-emerald-600 border border-emerald-500 shadow-sm'
                         : 'text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700/80 border border-transparent'
                     }`}
                   >
                     {isActive && <div className="sidebar-indicator-bar" />}
-                    
-                    <div className="flex items-center gap-3 min-w-0 ps-1">
+                    {rail && (
+                      <span className="rail-tooltip">{item.label}{item.badge ? ` (${item.badge})` : ''}</span>
+                    )}
+
+                    <div className={`flex items-center ${rail ? '' : 'gap-3 ps-1'} min-w-0`}>
                       <Icon className={`w-4 h-4 flex-shrink-0 transition-all duration-200 group-hover:scale-110 ${
                         isActive 
                           ? 'text-white' 
                           : 'text-slate-400 dark:text-slate-400 group-hover:text-emerald-500 dark:group-hover:text-emerald-400'
                       }`} />
-                      <span className="truncate">{item.label}</span>
+                      {!rail && <span className="truncate">{item.label}</span>}
                     </div>
 
-                    <div className="flex items-center gap-1.5 ms-2 flex-shrink-0">
-                      {isActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                      )}
-                      {item.badge && (
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shadow-sm ${item.badgeColor || 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
+                    {!rail && (
+                      <div className="flex items-center gap-1.5 ms-2 flex-shrink-0">
+                        {isActive && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                        )}
+                        {item.badge && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shadow-sm ${item.badgeColor || 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {rail && item.badge && (
+                      <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-amber-400 shadow" />
+                    )}
                   </button>
                 );
               })}
@@ -173,14 +212,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }}
         >
           <AlertTriangle className="w-4 h-4 flex-shrink-0 animate-bounce text-amber-500" />
+          {!rail && (
           <div className="text-[11px] font-medium leading-snug">
             <span className="font-bold">{expiringSoonCount}</span>{' '}
             {tr4('Batches expiring within 90 days.', 'بیجز 90 دنوں میں ایکسپائر ہو رہے ہیں۔', 'بیجونه په ۹۰ ورځو کې ختمېږي.', 'تشغيلات تنتهي خلال 90 يوماً.')}
           </div>
+          )}
         </div>
       )}
 
-      {/* Tokari-style Bottom Branch Treasury Wallet Pill */}
+      {/* Tokari-style Bottom Branch Treasury Wallet Pill (hidden in icon rail) */}
+      {!rail && (
       <div
         onClick={() => {
           onSelectTab('reports');
@@ -207,20 +249,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         </div>
       </div>
+      )}
 
       {/* Footer Profile & Explicit Logout */}
       <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/40">
-        <div className="flex items-center justify-between">
+        <div className={`flex items-center ${rail ? 'flex-col gap-2' : 'justify-between'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-xs font-black text-slate-950 shadow">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-xs font-black text-slate-950 shadow" title={rail ? user.fullName : undefined}>
               PH
             </div>
+            {!rail && (
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.fullName}</p>
               <p className="text-[10px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">
                 {user.portalType === 'admin' ? 'SUPER ADMIN' : (user.employeeRole || user.role)}
               </p>
             </div>
+            )}
           </div>
           <button
             onClick={logout}
@@ -232,6 +277,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* MBA Software Hub Branding Watermark */}
+        {!rail && (
         <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[9.5px] text-slate-400 dark:text-slate-500 font-mono">
           <span className="flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400">
             <span className="text-emerald-500">⚡</span>
@@ -246,14 +292,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             mbasofthub.com
           </a>
         </div>
+        )}
       </div>
     </>
-  );
+    );
+  };
 
   return (
     <>
       {/* Desktop Sidebar (hidden on mobile, visible on md and above) */}
-      <aside className="glass-sidebar hidden md:flex w-64 lg:w-72 flex-shrink-0 flex-col h-full min-h-0 select-none transition-colors">
+      <aside className={`glass-sidebar hidden md:flex ${collapsed ? 'w-[76px]' : 'w-64 lg:w-72'} flex-shrink-0 flex-col h-full min-h-0 select-none transition-all duration-200`}>
         {renderNavContent(false)}
       </aside>
 
