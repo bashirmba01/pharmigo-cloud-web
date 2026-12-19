@@ -198,14 +198,18 @@ export const SupplierDirectory: React.FC = () => {
             </div>
 
             <div className="space-y-1 pt-1 text-xs text-slate-400">
-              <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{sup.phone}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Building className="w-3.5 h-3.5 text-slate-500" />
-                <span>Contact: {sup.contactPerson}</span>
-              </div>
+              {sup.phone?.trim() && (
+                <div className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                  <span dir="ltr" className="tabular-nums">{sup.phone}</span>
+                </div>
+              )}
+              {sup.contactPerson?.trim() && (
+                <div className="flex items-center gap-2">
+                  <Building className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Contact: {sup.contactPerson}</span>
+                </div>
+              )}
               {sup.address && (
                 <div className="flex items-center gap-2">
                   <MapPin className="w-3.5 h-3.5 text-slate-500" />
