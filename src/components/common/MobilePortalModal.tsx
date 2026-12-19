@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import { ModalShell } from './ModalShell.tsx';
 
 interface ServerInfo {
   ok: boolean;
@@ -150,9 +151,9 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none">
-      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl text-slate-900 dark:text-white relative max-h-[90dvh] flex flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 pb-3">
+    <ModalShell open onClose={onClose} maxWidthClass="max-w-lg">
+      <div className="relative text-slate-900 dark:text-white select-none">
+        <div className="p-5 sm:p-6 pb-3">
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -296,6 +297,6 @@ export const MobilePortalModal: React.FC<MobilePortalModalProps> = ({ isOpen, on
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

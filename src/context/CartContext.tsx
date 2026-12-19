@@ -6,6 +6,7 @@ import {
   isBatchExpired, pickSellableBatchFEFO, findExpiredCartLines,
   expiredBlockedMessage, type BlockedCartLine
 } from '../utils/fefo.ts';
+import { roundMoney } from '../utils/currency.ts';
 
 interface CartContextType {
   items: CartItem[];
@@ -490,11 +491,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   };
 
-  // Totals
-  const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-  const percentageDiscount = (subtotal * discountPercent) / 100;
-  const discountAmount = Math.min(subtotal, percentageDiscount + manualDiscountRs);
-  const totalAmount = Math.max(0, subtotal - discountAmount);
+  // Totals — Round 15 (D1): every money figure is rounded to 2dp so
+  // float tails (e.g. 59.400001525878906) never reach inputs/displays.
+  const subtotal = roundMoney(items.reduce((sum, item) => sum + item.lineTotal, 0));
+  const percentageDiscount = roundMoney((subtotal * discountPercent) / 100);
+  const discountAmount = roundMoney(Math.min(subtotal, percentageDiscount + roundMoney(manualDiscountRs)));
+  const totalAmount = roundMoney(Math.max(0, subtotal - discountAmount));
   const isNarcoticPresent = items.some(i => i.isNarcotic);
   const totalItemsCount = items.reduce((sum, i) => sum + i.quantity, 0);
 

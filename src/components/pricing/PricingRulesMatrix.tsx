@@ -76,7 +76,7 @@ export const PricingRulesMatrix: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
                     {rule.mode === 'mrp_minus_disc' ? 'Discount Percentage (%)' : 'Margin Percentage (%)'}

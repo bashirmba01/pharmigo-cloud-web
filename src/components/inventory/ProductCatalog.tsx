@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { sound } from '../../services/soundService.ts';
 import { BulkProductImportModal } from './BulkProductImportModal.tsx';
+import { ModalShell, ConfirmModal } from '../common/ModalShell.tsx';
 import { exportProductsToCsv, downloadCsvFile } from '../../utils/csvParser.ts';
 
 export const ProductCatalog: React.FC = () => {
@@ -222,9 +223,28 @@ export const ProductCatalog: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
+  // Round 15 (D14): saving an already-expired batch needs explicit
+  // confirmation — expired stock is blocked at POS and usually means a
+  // wrong date was typed.
+  const [expiredSaveConfirm, setExpiredSaveConfirm] = useState<{ label: string; run: () => void } | null>(null);
+  const isExpiredDate = (iso?: string) => !!iso && analyzeBatchExpiry(iso).status === 'expired';
+
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProduct.name || !newProduct.salt) return;
+    const openingExpiry = (newProduct as any).openingExpiry as string | undefined;
+    const openingQtyCheck = Number((newProduct as any).openingQty) || 0;
+    if (openingQtyCheck > 0 && isExpiredDate(openingExpiry)) {
+      setExpiredSaveConfirm({
+        label: `Opening batch expiry ${openingExpiry} guzar chuki hai (expired). Kya aap phir bhi ye expired stock save karna chahte hain? POS par ye batch bik nahi sakega.`,
+        run: () => doCreateProduct(),
+      });
+      return;
+    }
+    doCreateProduct();
+  };
+
+  const doCreateProduct = () => {
 
     const mrpVal = Number(newProduct.mrp) || 0;
     const tpPct = Number(newProduct.tpPercent) !== undefined ? Number(newProduct.tpPercent) : 15;
@@ -305,6 +325,18 @@ export const ProductCatalog: React.FC = () => {
 
   const handleAddBatch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedProductForBatch || !newBatch.batchNo) return;
+    if (isExpiredDate(newBatch.expiryDate)) {
+      setExpiredSaveConfirm({
+        label: `Batch ${newBatch.batchNo} ki expiry ${newBatch.expiryDate} guzar chuki hai (expired). Kya aap phir bhi ye expired batch save karna chahte hain? POS par ye batch bik nahi sakega.`,
+        run: () => doAddBatch(),
+      });
+      return;
+    }
+    doAddBatch();
+  };
+
+  const doAddBatch = () => {
     if (!selectedProductForBatch || !newBatch.batchNo) return;
 
     const targetBranch = newBatch.agencyId || (effectiveBranch === 'all' ? 'central' : effectiveBranch);
@@ -461,7 +493,7 @@ export const ProductCatalog: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+        <div className="flex flex-wrap items-center gap-2 pb-1">
           <Filter className="w-4 h-4 text-slate-400 ms-1 flex-shrink-0" />
           {categories.map(cat => {
             const count = categoryCounts[cat] ?? 0;
@@ -899,8 +931,8 @@ export const ProductCatalog: React.FC = () => {
         </div>
       )}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+        <ModalShell open onClose={() => setShowAddModal(false)} maxWidthClass="max-w-xl">
+          <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-black text-slate-900 dark:text-white text-base">{t('add_product')}</h3>
               <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-900 dark:hover:text-white">
@@ -1015,7 +1047,7 @@ export const ProductCatalog: React.FC = () => {
               </div>
 
               {/* Medicine Brand & Salt */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('product_name')} *</label>
                   <input
@@ -1040,7 +1072,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('company_name')}</label>
                   <input
@@ -1166,7 +1198,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('rack_location')}</label>
                   <input
@@ -1204,7 +1236,7 @@ export const ProductCatalog: React.FC = () => {
               </div>
 
               {/* Optional Opening Stock */}
-              <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 grid grid-cols-1 min-[420px]:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Opening Stock (Packs)</label>
                   <input
@@ -1245,13 +1277,13 @@ export const ProductCatalog: React.FC = () => {
               </button>
             </form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* --- ADD BATCH MODAL --- */}
       {showBatchModal && selectedProductForBatch && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+        <ModalShell open onClose={() => setShowBatchModal(false)} maxWidthClass="max-w-lg">
+          <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white text-base">Add New Batch / نیا بیچ شامل کریں</h3>
@@ -1263,7 +1295,7 @@ export const ProductCatalog: React.FC = () => {
             </div>
 
             <form onSubmit={handleAddBatch} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('batch_no')} *</label>
                   <input
@@ -1305,7 +1337,7 @@ export const ProductCatalog: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('mfg_date')}</label>
                   <input
@@ -1337,7 +1369,7 @@ export const ProductCatalog: React.FC = () => {
                   <span className="text-[10px] text-slate-400">Bonus adds to total inventory</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Purchased Quantity (Packs) *</label>
                     <input
@@ -1525,13 +1557,13 @@ export const ProductCatalog: React.FC = () => {
               </button>
             </form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* --- EDIT PRODUCT MODAL --- */}
       {showEditProductModal && editingProduct && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+        <ModalShell open onClose={() => { setShowEditProductModal(false); setEditingProduct(null); }} maxWidthClass="max-w-xl">
+          <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-black text-slate-900 dark:text-white text-base">Edit Medicine Details (دوائی میں ترمیم کریں)</h3>
               <button 
@@ -1602,7 +1634,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Medicine Name *</label>
                   <input
@@ -1625,7 +1657,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Company / Manufacturer *</label>
                   <input
@@ -1659,7 +1691,7 @@ export const ProductCatalog: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Pack Size *</label>
                   <input
@@ -1836,13 +1868,13 @@ export const ProductCatalog: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* --- CATEGORY / CATALOG MANAGEMENT MODAL --- */}
       {showCategoryModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <ModalShell open onClose={() => setShowCategoryModal(false)} maxWidthClass="max-w-md">
+          <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
@@ -1932,7 +1964,7 @@ export const ProductCatalog: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Bulk Excel/CSV Import Wizard Modal */}
@@ -1944,6 +1976,15 @@ export const ProductCatalog: React.FC = () => {
           setBatches(db.getBatches());
         }}
         defaultAgencyId={effectiveBranch === 'all' ? 'ag1' : effectiveBranch}
+      />
+      <ConfirmModal
+        open={!!expiredSaveConfirm}
+        title="Expired Batch — Confirm Karen"
+        message={expiredSaveConfirm?.label || ''}
+        confirmLabel="Phir Bhi Save Karen"
+        cancelLabel="Cancel — Date Theek Karen"
+        onConfirm={() => { const run = expiredSaveConfirm?.run; setExpiredSaveConfirm(null); run?.(); }}
+        onCancel={() => setExpiredSaveConfirm(null)}
       />
     </div>
   );

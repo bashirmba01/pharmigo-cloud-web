@@ -7,6 +7,7 @@ import { Employee, AttendanceRecord, SaleInvoice, AgencyBranch, PartnerDeposit, 
 import { formatMoney } from '../../utils/money.ts';
 import { sound } from '../../services/soundService.ts';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
+import { ModalShell, ConfirmModal } from '../common/ModalShell.tsx';
 import { StaffIdCardModal } from '../print/StaffIdCardModal.tsx';
 import { OfficialLetterheadModal } from '../print/OfficialLetterheadModal.tsx';
 import { 
@@ -139,12 +140,12 @@ export const StaffManagement: React.FC = () => {
     partnerType: 'Staff Cashier' as any,
     counterNo: 'Counter 1',
     agencyId: defaultStaffBranch,
-    salary: '35000',
+    salary: '',
     salaryType: 'monthly' as 'monthly' | 'daily' | 'fixed',
     canLogin: true,
     address: '',
-    monthlySalesTarget: '300000',
-    commissionPercent: '1.5'
+    monthlySalesTarget: '',
+    commissionPercent: ''
   });
 
   // Attendance Branch Filter & History Views
@@ -167,12 +168,12 @@ export const StaffManagement: React.FC = () => {
     partnerType: 'Staff Cashier' as any,
     counterNo: db.getCounters()[0] || 'Counter 1',
     agencyId: defaultStaffBranch,
-    salary: '35000',
+    salary: '',
     salaryType: 'monthly' as 'monthly' | 'daily' | 'fixed',
     canLogin: true,
     address: '',
-    monthlySalesTarget: '300000',
-    commissionPercent: '1.5'
+    monthlySalesTarget: '',
+    commissionPercent: ''
   });
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -257,7 +258,9 @@ export const StaffManagement: React.FC = () => {
     const updatedEmp: Employee = {
       ...editStaffModal.emp,
       name: editStaffForm.name.trim(),
-      phone: editStaffForm.phone.trim() || '0300-1234567',
+      // Round 15 (D11): never invent a phone number — keep the stored
+      // one when the field is blank.
+      phone: editStaffForm.phone.trim() || editStaffModal.emp.phone || '',
       cnic: editStaffForm.cnic.trim() || undefined,
       photo: editStaffForm.photo.trim() || undefined,
       username: editStaffForm.canLogin ? (cleanUsername || undefined) : undefined,
@@ -308,7 +311,7 @@ export const StaffManagement: React.FC = () => {
     const createdEmp: Employee = {
       id: `emp_${Date.now()}`,
       name: newStaff.name.trim(),
-      phone: newStaff.phone.trim() || '0300-1234567',
+      phone: newStaff.phone.trim(),
       cnic: newStaff.cnic.trim() || undefined,
       photo: newStaff.photo.trim() || undefined,
       username: newStaff.canLogin ? cleanUsername : undefined,
@@ -353,22 +356,57 @@ export const StaffManagement: React.FC = () => {
       partnerType: 'Staff Cashier',
       counterNo: db.getCounters()[0] || 'Counter 1',
       agencyId: defaultStaffBranch,
-      salary: '35000',
+      salary: '',
       salaryType: 'monthly',
       canLogin: true,
       address: '',
-      monthlySalesTarget: '300000',
-      commissionPercent: '1.5'
+      monthlySalesTarget: '',
+      commissionPercent: ''
     });
   };
 
+  // Round 15 (D3): in-app confirm/PIN modals replace window.confirm /
+  // window.prompt (suppressed in some browsers -> buttons looked dead).
+  const [deleteStaffTarget, setDeleteStaffTarget] = useState<{ id: string; name: string } | null>(null);
+  const [pinModal, setPinModal] = useState<{ emp: Employee; pin: string; confirmPin: string; error: string; showPin: boolean } | null>(null);
+
   const handleDeleteStaff = (empId: string, name: string) => {
-    if (window.confirm(`Are you sure you want to remove employee "${name}"? / کیا آپ واقعی اس ملازم کو ڈیلیٹ کرنا چاہتے ہیں؟`)) {
-      db.deleteEmployee(empId);
-      refreshAccounts();
-      refreshStats();
+    setDeleteStaffTarget({ id: empId, name });
+  };
+
+  const confirmDeleteStaff = () => {
+    if (!deleteStaffTarget) return;
+    db.deleteEmployee(deleteStaffTarget.id);
+    refreshAccounts();
+    refreshStats();
+    sound.playSuccessChime();
+    showToast(`Removed staff account: ${deleteStaffTarget.name}`);
+    setDeleteStaffTarget(null);
+  };
+
+  const openPinModal = (emp: Employee) => {
+    setPinModal({ emp, pin: '', confirmPin: '', error: '', showPin: false });
+  };
+
+  const submitPinModal = () => {
+    if (!pinModal) return;
+    const pin = pinModal.pin.trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      setPinModal({ ...pinModal, error: 'PIN 4 se 6 digits ka hona chahiye (sirf numbers).' });
+      return;
+    }
+    if (pin !== pinModal.confirmPin.trim()) {
+      setPinModal({ ...pinModal, error: 'Dono PIN match nahi karte — dobara likhen.' });
+      return;
+    }
+    const r = setEmployeePin(pinModal.emp.id, pin);
+    if (r.success) {
       sound.playSuccessChime();
-      showToast(`Removed staff account: ${name}`);
+      showToast(`PIN set ho gaya — ${pinModal.emp.name} ab PIN-pad se login kar sakta hai.`);
+      refreshAccounts();
+      setPinModal(null);
+    } else {
+      setPinModal({ ...pinModal, error: r.message || 'PIN set nahi hua.' });
     }
   };
 
@@ -932,7 +970,7 @@ export const StaffManagement: React.FC = () => {
               </select>
 
               {/* Search Bar */}
-              <div className="relative min-w-[200px] sm:min-w-[240px]">
+              <div className="relative min-w-[160px] sm:min-w-[240px]">
                 <input
                   type="text"
                   placeholder="Search staff, @user, CNIC, phone..."
@@ -1043,7 +1081,7 @@ export const StaffManagement: React.FC = () => {
 
           {/* Staff Table */}
           <div className="overflow-x-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="p-3.5 text-start">Staff Profile (ملازم)</th>
@@ -1150,13 +1188,7 @@ export const StaffManagement: React.FC = () => {
                               <button
                                 type="button"
                                 className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                                onClick={() => {
-                                  const pin = window.prompt(`${emp.name} ke liye 4-6 digit PIN likhen (cashier PIN-pad login ke liye):`);
-                                  if (pin === null) return;
-                                  const r = setEmployeePin(emp.id, pin);
-                                  window.alert(r.success ? 'PIN set ho gaya. Staff ab PIN-pad se login kar sakta hai.' : (r.message || 'PIN set nahi hua.'));
-                                  if (r.success) refreshAccounts();
-                                }}
+                                onClick={() => openPinModal(emp)}
                               >
                                 PIN Set Karen
                               </button>
@@ -1303,7 +1335,7 @@ export const StaffManagement: React.FC = () => {
 
           {/* Payroll Table */}
           <div className="overflow-x-auto rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold">
                 <tr>
                   <th className="p-3.5 text-start">Staff Member</th>
@@ -1531,7 +1563,7 @@ export const StaffManagement: React.FC = () => {
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead>
                   <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                     <th className="pb-2.5 text-start font-bold">Staff Member</th>
@@ -2781,9 +2813,8 @@ export const StaffManagement: React.FC = () => {
 
       {/* MODAL 4: Add New Staff / Create Account */}
       {addStaffModal && (
-        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="shrink-0 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-6 pb-3.5">
+        <ModalShell open onClose={() => setAddStaffModal(false)} maxWidthClass="max-w-lg">
+            <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-5 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                   <UserPlus className="w-5 h-5" />
@@ -2805,8 +2836,8 @@ export const StaffManagement: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateStaff} className="flex flex-col flex-1 min-h-0 text-xs">
-              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 py-4 space-y-4">
+            <form onSubmit={handleCreateStaff} className="text-xs">
+              <div className="px-6 py-4 space-y-4">
               {/* Photo & Preview Card */}
               <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="relative group">
@@ -3004,6 +3035,7 @@ export const StaffManagement: React.FC = () => {
                   </label>
                   <input
                     type="number"
+                    placeholder="e.g. 35000"
                     value={newStaff.salary}
                     onChange={e => setNewStaff(prev => ({ ...prev, salary: e.target.value }))}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
@@ -3031,6 +3063,7 @@ export const StaffManagement: React.FC = () => {
                   </label>
                   <input
                     type="number"
+                    placeholder="e.g. 300000"
                     value={newStaff.monthlySalesTarget}
                     onChange={e => setNewStaff(prev => ({ ...prev, monthlySalesTarget: e.target.value }))}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
@@ -3045,6 +3078,7 @@ export const StaffManagement: React.FC = () => {
                   <input
                     type="number"
                     step="0.1"
+                    placeholder="e.g. 1.5"
                     value={newStaff.commissionPercent}
                     onChange={e => setNewStaff(prev => ({ ...prev, commissionPercent: e.target.value }))}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
@@ -3119,7 +3153,7 @@ export const StaffManagement: React.FC = () => {
               </div>
 
               </div>
-              <div className="shrink-0 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setAddStaffModal(false)}
@@ -3135,17 +3169,15 @@ export const StaffManagement: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* ========================================================================= */}
       {/* MODAL 4B: EDIT STAFF & UPDATE CREDENTIALS                                 */}
       {/* ========================================================================= */}
       {editStaffModal.open && editStaffModal.emp && (
-        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="shrink-0 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-6 pb-3.5">
+        <ModalShell open onClose={() => setEditStaffModal({ open: false, emp: null })} maxWidthClass="max-w-lg">
+            <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 pt-5 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                   <Edit3 className="w-5 h-5" />
@@ -3168,8 +3200,8 @@ export const StaffManagement: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleUpdateStaff} className="flex flex-col flex-1 min-h-0 text-xs">
-              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 py-4 space-y-4">
+            <form onSubmit={handleUpdateStaff} className="text-xs">
+              <div className="px-6 py-4 space-y-4">
               {/* Photo & Preview Card */}
               <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="relative group">
@@ -3466,7 +3498,7 @@ export const StaffManagement: React.FC = () => {
               </div>
 
               </div>
-              <div className="shrink-0 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2.5 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setEditStaffModal({ open: false, emp: null })}
@@ -3482,8 +3514,7 @@ export const StaffManagement: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* ========================================================================= */}
@@ -3621,7 +3652,7 @@ export const StaffManagement: React.FC = () => {
                   {/* SUBTAB 1: STAFF LIST */}
                   {partnerDossierTab === 'staff' && (
                     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold">
                           <tr>
                             <th className="p-3 text-start">Staff Profile</th>
@@ -3749,7 +3780,7 @@ export const StaffManagement: React.FC = () => {
                   {/* SUBTAB 2: REMITTANCE SLIPS */}
                   {partnerDossierTab === 'financials' && (
                     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold">
                           <tr>
                             <th className="p-3 text-start">Voucher / Ref</th>
@@ -4316,6 +4347,75 @@ export const StaffManagement: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Round 15 (D3): staff delete confirmation (in-app, not window.confirm) */}
+      <ConfirmModal
+        open={!!deleteStaffTarget}
+        title="Staff Remove Karen?"
+        message={deleteStaffTarget ? <>Kya aap waqai <strong>{deleteStaffTarget.name}</strong> ko remove karna chahte hain? Is staff ka account, payroll slips aur attendance record delete ho jayega. Ye action wapas nahi hoga.</> : ''}
+        confirmLabel="Remove Staff"
+        cancelLabel="Cancel"
+        onConfirm={confirmDeleteStaff}
+        onCancel={() => setDeleteStaffTarget(null)}
+      />
+
+      {/* Round 15 (D3): PIN set modal — masked fields, hash persisted via setEmployeePin */}
+      <ModalShell
+        open={!!pinModal}
+        onClose={() => setPinModal(null)}
+        title={pinModal ? `PIN Set Karen — ${pinModal.emp.name}` : 'PIN Set Karen'}
+        subtitle="Cashier PIN-pad login ke liye 4-6 digit PIN"
+        maxWidthClass="max-w-sm"
+        zIndexClass="z-[110]"
+      >
+        {pinModal && (
+          <div className="px-5 sm:px-6 py-4 space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Naya PIN (4-6 digits)</label>
+              <div className="relative">
+                <input
+                  type={pinModal.showPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={6}
+                  value={pinModal.pin}
+                  onChange={e => setPinModal({ ...pinModal, pin: e.target.value.replace(/\D/g, ''), error: '' })}
+                  placeholder="••••"
+                  className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-sm tracking-[0.3em] focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPinModal({ ...pinModal, showPin: !pinModal.showPin })}
+                  className="absolute inset-y-0 end-2 my-auto p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label={pinModal.showPin ? 'Hide PIN' : 'Show PIN'}
+                >
+                  {pinModal.showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">PIN Dobara Likhen (Confirm)</label>
+              <input
+                type={pinModal.showPin ? 'text' : 'password'}
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={6}
+                value={pinModal.confirmPin}
+                onChange={e => setPinModal({ ...pinModal, confirmPin: e.target.value.replace(/\D/g, ''), error: '' })}
+                placeholder="••••"
+                className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-sm tracking-[0.3em] focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+              />
+            </div>
+            {pinModal.error && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-[11px] font-bold">{pinModal.error}</div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setPinModal(null)} className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer">Cancel</button>
+              <button type="button" onClick={submitPinModal} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer shadow-sm shadow-emerald-500/20">PIN Save Karen</button>
+            </div>
+          </div>
+        )}
+      </ModalShell>
     </div>
   );
 };

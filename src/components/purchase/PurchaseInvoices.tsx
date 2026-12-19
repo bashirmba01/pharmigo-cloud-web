@@ -10,6 +10,8 @@ import {
   Sparkles, FileText, CheckCircle2, ChevronRight, Hash
 } from 'lucide-react';
 import { sound } from '../../services/soundService.ts';
+import { analyzeBatchExpiry } from '../../utils/fefo.ts';
+import { ConfirmModal } from '../common/ModalShell.tsx';
 
 interface PurchaseDraftItem {
   tempId: string;
@@ -238,6 +240,9 @@ export const PurchaseInvoices: React.FC = () => {
     return { itemsCount, totalPacks, totalBonus, totalCost, totalRetail, profitRs, marginPercent };
   }, [draftItems]);
 
+  // Round 15 (D14): expired batches in a purchase need explicit confirmation.
+  const [expiredPurchaseConfirm, setExpiredPurchaseConfirm] = useState<string | null>(null);
+
   // Confirm and Commit Entire Bulk Purchase Invoice
   const handleConfirmBulkPurchase = (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,6 +257,18 @@ export const PurchaseInvoices: React.FC = () => {
       alert(`Batch number is missing for "${invalidBatch.productName}". Please enter a batch number.`);
       return;
     }
+
+    const expiredItems = draftItems.filter(it => analyzeBatchExpiry(it.expiryDate || defaultExpiryDate).status === 'expired');
+    if (expiredItems.length > 0) {
+      setExpiredPurchaseConfirm(
+        `${expiredItems.length} batch(es) ki expiry guzar chuki hai: ${expiredItems.map(it => `${it.productName} (${it.batchNo}, exp ${it.expiryDate})`).join('; ')}. Kya aap phir bhi ye expired stock save karna chahte hain? POS par ye batches bik nahi sakenge.`
+      );
+      return;
+    }
+    commitBulkPurchase();
+  };
+
+  const commitBulkPurchase = () => {
 
     const isCentralOrRetail = destinationAgencyId === 'central' || destinationAgencyId === 'retail_pos';
     const targetAgency = isCentralOrRetail ? null : agencies.find(a => a.id === destinationAgencyId);
@@ -739,7 +756,7 @@ export const PurchaseInvoices: React.FC = () => {
             ) : (
               /* Populated Items Table */
               <div className="overflow-x-auto">
-                <table className="w-full text-[11px] text-start [&_td]:!px-1 [&_th]:!px-1">
+                <table className="w-full min-w-[720px] sticky-first-col text-xs text-start [&_td]:!px-1 [&_th]:!px-1">
                   <thead>
                     <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] bg-slate-50 dark:bg-slate-800/40">
                       <th className="py-2 text-center w-6 font-bold">#</th>
@@ -1017,7 +1034,7 @@ export const PurchaseInvoices: React.FC = () => {
 
           {/* Batches Table */}
           <div className="glass-card modern-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm overflow-x-auto bg-white dark:bg-slate-900">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[640px] sticky-first-col text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Medicine</th>
@@ -1480,7 +1497,7 @@ export const PurchaseInvoices: React.FC = () => {
             </div>
 
             <form onSubmit={handleUpdateBatch} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Batch No *</label>
                   <input
@@ -1533,7 +1550,7 @@ export const PurchaseInvoices: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Mfg Date</label>
                   <input
@@ -1555,7 +1572,7 @@ export const PurchaseInvoices: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Total Stock Quantity (Packs) *</label>
                   <input
@@ -1728,6 +1745,15 @@ export const PurchaseInvoices: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={!!expiredPurchaseConfirm}
+        title="Expired Batch — Confirm Karen"
+        message={expiredPurchaseConfirm || ''}
+        confirmLabel="Phir Bhi Save Karen"
+        cancelLabel="Cancel — Date Theek Karen"
+        onConfirm={() => { setExpiredPurchaseConfirm(null); commitBulkPurchase(); }}
+        onCancel={() => setExpiredPurchaseConfirm(null)}
+      />
     </div>
   );
 };

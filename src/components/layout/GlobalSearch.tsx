@@ -29,8 +29,10 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
   const { tr4 } = useLanguage();
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(false);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
   const [activeIdx, setActiveIdx] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const mobileInputRef = React.useRef<HTMLInputElement>(null);
   const boxRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -43,6 +45,12 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
         e.preventDefault();
         e.stopPropagation();
         setOpen(true);
+        // On phones the inline box is hidden; open the mobile search panel.
+        if (window.innerWidth < 640) {
+          setMobileOpen(true);
+          requestAnimationFrame(() => mobileInputRef.current?.select());
+          return;
+        }
         const input = inputRef.current;
         if (input) {
           input.focus();
@@ -94,15 +102,17 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
     window.dispatchEvent(new CustomEvent('pharmigo_global_search_select', { detail: { kind: r.kind, id: r.id } }));
     onNavigate(r.tab);
     setOpen(false);
+    setMobileOpen(false);
     setQuery('');
     inputRef.current?.blur();
+    mobileInputRef.current?.blur();
   };
 
   const onInputKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx(i => Math.min(results.length - 1, i + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx(i => Math.max(0, i - 1)); }
     else if (e.key === 'Enter' && results[activeIdx]) { e.preventDefault(); choose(results[activeIdx]); }
-    else if (e.key === 'Escape') { setOpen(false); inputRef.current?.blur(); }
+    else if (e.key === 'Escape') { setOpen(false); setMobileOpen(false); inputRef.current?.blur(); mobileInputRef.current?.blur(); }
   };
 
   const kindLabel = (k: SearchResult['kind']) =>
@@ -112,7 +122,67 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
         ? tr4('Customer', 'گاہک', 'پېرودونکی', 'عميل')
         : tr4('Supplier', 'سپلائر', 'سپلائر', 'مورد');
 
+  const resultsList = (
+    <>
+      {results.length === 0 ? (
+        <div className="px-4 py-5 text-xs font-semibold text-slate-500 dark:text-slate-400 text-center">
+          {tr4('Nothing found for', 'کچھ نہیں ملا:', 'هیڅ ونه موندل شو:', 'لا نتائج لـ')} “{query.trim()}”
+        </div>
+      ) : (
+        <div className="max-h-[340px] overflow-y-auto custom-scrollbar p-1.5">
+          {results.map((r, i) => (
+            <button
+              key={`${r.kind}-${r.id}`}
+              type="button"
+              onMouseEnter={() => setActiveIdx(i)}
+              onClick={() => choose(r)}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer transition-colors ${i === activeIdx ? 'bg-emerald-500/15 dark:bg-emerald-500/20' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+            >
+              <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0">{KIND_ICON[r.kind]}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{r.title}</span>
+                {r.sub && <span className="block text-[10px] text-slate-400 truncate">{r.sub}</span>}
+              </span>
+              <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 shrink-0">{kindLabel(r.kind)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
   return (
+    <>
+    {/* Mobile: search collapses to an icon; tapping opens a full-width panel */}
+    <button
+      type="button"
+      onClick={() => { setMobileOpen(true); setOpen(true); requestAnimationFrame(() => mobileInputRef.current?.focus()); }}
+      aria-label={tr4('Search medicine, customer…', 'دوا یا گاہک تلاش کریں…', 'درمل یا پېرودونکی ولټوئ…', 'ابحث عن دواء أو عميل…')}
+      className="sm:hidden p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 cursor-pointer shrink-0"
+    >
+      <Search className="w-4 h-4" />
+    </button>
+    {mobileOpen && (
+      <div className="sm:hidden fixed inset-x-3 top-[4.25rem] z-50 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <input
+            ref={mobileInputRef}
+            value={query}
+            onChange={e => { setQuery(e.target.value); setOpen(true); }}
+            onKeyDown={onInputKey}
+            placeholder={tr4('Search medicine, customer…', 'دوا یا گاہک تلاش کریں…', 'درمل یا پېرودونکی ولټوئ…', 'ابحث عن دواء أو عميل…')}
+            className="w-full bg-transparent text-sm font-semibold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none"
+            aria-label="Global search"
+          />
+          <button type="button" onClick={() => { setMobileOpen(false); setQuery(''); }} aria-label="Close search" className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {query.trim().length >= 2 && resultsList}
+      </div>
+    )}
+
     <div ref={boxRef} className="relative hidden sm:block w-44 md:w-56 lg:w-72 shrink-0">
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/60 focus-within:border-emerald-500/60 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
         <Search className="w-4 h-4 text-slate-400 shrink-0" />
@@ -137,32 +207,10 @@ export const GlobalSearch: React.FC<{ onNavigate: (tab: NavTab) => void }> = ({ 
 
       {open && query.trim().length >= 2 && (
         <div className="absolute start-0 mt-2 w-[340px] max-w-[90vw] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-          {results.length === 0 ? (
-            <div className="px-4 py-5 text-xs font-semibold text-slate-500 dark:text-slate-400 text-center">
-              {tr4('Nothing found for', 'کچھ نہیں ملا:', 'هیڅ ونه موندل شو:', 'لا نتائج لـ')} “{query.trim()}”
-            </div>
-          ) : (
-            <div className="max-h-[340px] overflow-y-auto custom-scrollbar p-1.5">
-              {results.map((r, i) => (
-                <button
-                  key={`${r.kind}-${r.id}`}
-                  type="button"
-                  onMouseEnter={() => setActiveIdx(i)}
-                  onClick={() => choose(r)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-start cursor-pointer transition-colors ${i === activeIdx ? 'bg-emerald-500/15 dark:bg-emerald-500/20' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                >
-                  <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0">{KIND_ICON[r.kind]}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{r.title}</span>
-                    {r.sub && <span className="block text-[10px] text-slate-400 truncate">{r.sub}</span>}
-                  </span>
-                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 shrink-0">{kindLabel(r.kind)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          {resultsList}
         </div>
       )}
     </div>
+    </>
   );
 };

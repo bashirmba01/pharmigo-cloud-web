@@ -468,6 +468,8 @@ export interface StoreSettings {
   act1aTerms: string;
   invoiceOtherTerms: string;
   lowStockAlert: number;
+  /** Round 15 (D9): expiry alert window in days (default 90). */
+  expiryAlertDays?: number;
   defaultPaymentMode: PaymentMode;
   currencySymbol: string;
   currencyCode?: string;

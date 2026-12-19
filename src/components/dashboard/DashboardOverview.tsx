@@ -21,8 +21,9 @@ import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
 import { sound } from '../../services/soundService.ts';
 import {
   Sparkline, MiniBars, Sales7DayChart, ExpiryTimeline, KhataAgeing, TopMedicinesBars,
-  dailyTotals7, expiryBuckets
+  dailyTotals7
 } from './DashboardCharts.tsx';
+import { countExpiryBuckets } from '../../utils/expiryBuckets.ts';
 
 interface DashboardOverviewProps {
   onNavigate: (tab: NavTab) => void;
@@ -358,35 +359,30 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     return allCustomers.reduce((sum, c) => sum + c.currentDue, 0);
   }, [allCustomers]);
 
-  // 3. Stock Health Classification (low-stock based on SKU total qty across batches, not isolated partial batches)
+  // 3. Stock Health Classification — Round 15 (D6): expiry buckets are
+  // the single source (utils/expiryBuckets) so the donut, the timeline
+  // and Reports always agree. Low-stock is a separate SKU dimension and
+  // no longer steals batches out of "Safe" (Safe showed 0% while the
+  // timeline showed a 180d+ batch).
   const stockHealth = useMemo(() => {
-    let safe = 0;
-    let warning = 0;
-    let low = 0;
-    let expired = 0;
+    const alertDays = settings.expiryAlertDays ?? 90;
+    const buckets = countExpiryBuckets(allBatches, b => b.daysUntilExpiry ?? 999, alertDays);
     let totalPacks = 0;
     const skuTotals = new Map<string, number>();
     for (const b of allBatches) {
-      totalPacks += b.stockQty;
+      totalPacks += b.stockQty || 0;
       skuTotals.set(b.productId, (skuTotals.get(b.productId) || 0) + (b.stockQty || 0));
     }
     const lowThresh = settings.lowStockAlert || 15;
+    let low = 0;
+    skuTotals.forEach(total => {
+      if (total > 0 && total <= lowThresh) low++;
+    });
 
-    for (const b of allBatches) {
-      const days = b.daysUntilExpiry || 0;
-      const skuTotal = skuTotals.get(b.productId) ?? b.stockQty;
-      if (days <= 0) {
-        expired++;
-      } else if (days <= 90) {
-        warning++;
-      } else if (skuTotal <= lowThresh) {
-        low++;
-      } else {
-        safe++;
-      }
-    }
-
-    const totalCategories = safe + warning + low + expired || 1;
+    const safe = buckets.d180 + buckets.safe;
+    const warning = buckets.d30 + buckets.d60 + buckets.d90;
+    const expired = buckets.expired;
+    const totalCategories = safe + warning + expired || 1;
     return {
       safe,
       warning,
@@ -395,10 +391,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       totalPacks,
       safePct: Math.round((safe / totalCategories) * 100),
       warningPct: Math.round((warning / totalCategories) * 100),
-      lowPct: Math.round((low / totalCategories) * 100),
+      lowPct: Math.round((low / Math.max(1, skuTotals.size)) * 100),
       expiredPct: Math.round((expired / totalCategories) * 100)
     };
-  }, [allBatches, settings.lowStockAlert]);
+  }, [allBatches, settings.lowStockAlert, settings.expiryAlertDays]);
 
   // 4. Timeframe Graph Series Data Points
   const chartData = useMemo(() => {
@@ -609,17 +605,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const sales = db.getSales();
     const todaySales = sales.filter(s => new Date(s.soldAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) === todayPKT);
     const aajKiSale = todaySales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
-    const expirySoon = allBatches.filter(b => (b.daysUntilExpiry ?? 999) > 0 && (b.daysUntilExpiry ?? 999) <= 90 && b.stockQty > 0).length;
-    const expired = allBatches.filter(b => (b.daysUntilExpiry ?? 999) <= 0 && b.stockQty > 0).length;
+    // Round 15 (D6+D9): single-source buckets + configurable alert window.
+    const alertDays = settings.expiryAlertDays ?? 90;
+    const buckets = countExpiryBuckets(allBatches, b => b.daysUntilExpiry ?? 999, alertDays);
+    const expirySoon = buckets.expiringSoon;
+    const expired = buckets.expired;
     const lenaHai = db.getCustomers().reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
     const denaHai = db.getSuppliers().reduce((sum, s) => sum + Math.max(0, s.currentPayable || 0), 0);
     // Round 8: real 7-day sparkline series per KPI card
     const sales7 = dailyTotals7(sales.filter(s => s.status !== 'returned' && s.status !== 'cancelled').map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 })));
     const credit7 = dailyTotals7(db.getAllLedgerEntries().filter(e => (e.debit || 0) > 0).map(e => ({ at: e.date, amount: e.debit })));
     const outflow7 = dailyTotals7(db.getExpenses().filter(e => e.spentOn).map(e => ({ at: e.spentOn as string, amount: e.amount || 0 })));
-    const expiryBars = expiryBuckets(allBatches).map(b => b.batches);
-    return { aajKiSale, todayCount: todaySales.length, expirySoon, expired, lenaHai, denaHai, sales7, credit7, outflow7, expiryBars };
-  }, [allBatches, refreshKey]);
+    const expiryBars = [buckets.expired, buckets.d30, buckets.d60, buckets.d90, buckets.d180, buckets.safe];
+    return { aajKiSale, todayCount: todaySales.length, expirySoon, expired, lenaHai, denaHai, sales7, credit7, outflow7, expiryBars, alertDays };
+  }, [allBatches, refreshKey, settings.expiryAlertDays]);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 w-full max-w-[1880px] mx-auto select-none">
@@ -717,7 +716,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Aaj ki Sale' : tr4("Today's Sale", 'آج کی سیل', 'د نن پلور', 'مبيعات اليوم')}</span>
             <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.aajKiSale, settings)}</div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black">{privacyMode ? '••••••' : formatMoney(awaisKpis.aajKiSale, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{awaisKpis.todayCount} {isRu ? 'bill aaj' : tr4('bills today', 'بل آج', 'نن بلونه', 'فواتير اليوم')}</div>
           <div className="mt-2"><Sparkline values={awaisKpis.sales7} /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Pichle 7 din' : tr4('Last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</div>
@@ -728,9 +727,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Expiry Alerts' : tr4('Expiry Alerts', 'ایکسپائری الرٹس', 'د ختمېدو خبرداری', 'تنبيهات الصلاحية')}</span>
             <AlertTriangle className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{awaisKpis.expirySoon + awaisKpis.expired}</div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black">{awaisKpis.expirySoon + awaisKpis.expired}</div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {awaisKpis.expirySoon} {isRu ? '90 din me expiry' : tr4('expiring in 90 days', '90 دن میں ایکسپائری', 'په ۹۰ ورځو کې ختمېږي', 'تنتهي خلال 90 يوماً')}
+            {awaisKpis.expirySoon} {isRu ? `${awaisKpis.alertDays} din me expiry` : tr4(`expiring in ${awaisKpis.alertDays} days`, `${awaisKpis.alertDays} دن میں ایکسپائری`, `په ${awaisKpis.alertDays} ورځو کې ختمېږي`, `تنتهي خلال ${awaisKpis.alertDays} يوماً`)}
             {awaisKpis.expired > 0 && <span className="text-rose-400 font-bold"> • {awaisKpis.expired} {isRu ? 'expired' : tr4('expired', 'ایکسپائر ہو چکی', 'ختم شوي', 'منتهية')}</span>}
           </div>
           <div className="mt-2"><MiniBars values={awaisKpis.expiryBars} colors={['#e11d48', '#d97706', '#ca8a04', '#65a30d', '#059669', '#047857']} /></div>
@@ -742,7 +741,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">{isRu ? 'Lena Hai (Khata)' : tr4('Receivable (Khata)', 'لینا ہے (کھاتہ)', 'ترلاسه کول (کھاتہ)', 'المستحق (الذمم)')}</span>
             <Wallet className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.lenaHai, settings)}</div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black">{privacyMode ? '••••••' : formatMoney(awaisKpis.lenaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'grahakon se lena hai' : tr4('due from customers', 'گاہکوں سے لینا ہے', 'له پېرودونکو څخه', 'مستحق من العملاء')}</div>
           <div className="mt-2"><Sparkline values={awaisKpis.credit7} stroke="var(--chart-value)" /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Naya khata — 7 din' : tr4('New credit — 7 days', 'نیا ادھار — 7 دن', 'نوی پور — ۷ ورځې', 'ائتمان جديد — 7 أيام')}</div>
@@ -753,7 +752,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">{isRu ? 'Dena Hai (Supplier)' : tr4('Payable (Suppliers)', 'دینا ہے (سپلائر)', 'ورکول (سپلائر)', 'المستحق (الموردون)')}</span>
             <Truck className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.denaHai, settings)}</div>
+          <div className="kpi-value mt-2 text-xl sm:text-2xl font-black">{privacyMode ? '••••••' : formatMoney(awaisKpis.denaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'suppliers ko dena hai' : tr4('owed to suppliers', 'سپلائرز کو دینا ہے', 'سپلائرز ته ورکول', 'مستحق للموردين')}</div>
           <div className="mt-2"><Sparkline values={awaisKpis.outflow7} stroke="#d97706" /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Kharcha — 7 din' : tr4('Outflow — 7 days', 'اخراجات — 7 دن', 'لګښت — ۷ ورځې', 'المصروفات — 7 أيام')}</div>
@@ -1469,7 +1468,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
 
           {/* Compact Period Footer Metrics inside Sales Revenue Card */}
-          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800/80 text-xs">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800/80 text-xs">
             <div className="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
               <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{tr4('Avg Bill Size', 'اوسط بل رقم', 'د بل اوسط', 'متوسط الفاتورة')}</div>
               <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
@@ -1761,7 +1760,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 className="transition-all duration-700"
               />
 
-              {/* 3. Low Stock (Rose) */}
+              {/* 3. Expired (Rose) — Round 15 (D6): donut segments are
+                  expiry buckets only; reorder is a separate legend row. */}
               <circle
                 cx="90"
                 cy="90"
@@ -1769,7 +1769,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 fill="none"
                 stroke="#e11d48"
                 strokeWidth="16"
-                strokeDasharray={`${(stockHealth.lowPct * 439.8) / 100} 439.8`}
+                strokeDasharray={`${(stockHealth.expiredPct * 439.8) / 100} 439.8`}
                 strokeDashoffset={`-${((stockHealth.safePct + stockHealth.warningPct) * 439.8) / 100}`}
                 className="transition-all duration-700"
               />
@@ -1814,9 +1814,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 dark:bg-slate-800/40">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_6px_#f43f5e]" />
-                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4('Reorder Alert (≤15)', 'ری آرڈر الرٹ (≤15)', 'بیا پېرل (≤15)', 'إعادة الطلب (≤15)')}</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4('Expired', 'ایکسپائر ہو چکی', 'ختم شوي', 'منتهية')}</span>
               </div>
               <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                {stockHealth.expired} {tr4('batches', 'بیجز', 'بیجونه', 'دفعة')} ({stockHealth.expiredPct}%)
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 dark:bg-slate-800/40">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-[0_0_6px_#f97316]" />
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{tr4(`Reorder Alert (≤${settings.lowStockAlert || 15})`, 'ری آرڈر الرٹ', 'بیا پېرل', 'إعادة الطلب')}</span>
+              </div>
+              <span className="font-mono font-bold text-orange-600 dark:text-orange-400">
                 {stockHealth.low} {tr4('items', 'اشیاء', 'توکي', 'صنف')} ({stockHealth.lowPct}%)
               </span>
             </div>
@@ -2324,7 +2334,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
                       Payment Mode (طریقۂ ادائیگی):
                     </label>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {[
                         { id: 'cash' as const, label: '💵 نقد (Cash)' },
                         { id: 'card' as const, label: '💳 کارڈ (Card)' },

@@ -1603,7 +1603,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
       {/* Universal Floating Draggable Robot AI Launcher (Matching Shopigo) */}
       <div
         style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 60 } : undefined}
-        className={`z-50 select-none touch-none ${!dragPos ? 'fixed bottom-24 md:bottom-5 end-4' : ''}`}
+        className={`z-50 select-none touch-none ${!dragPos ? 'fixed bottom-[128px] end-4' : ''}`}
       >
         <button
           type="button"
@@ -1639,7 +1639,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
           className={`fixed z-50 transition-all duration-300 flex flex-col bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden backdrop-blur-md ${
             displayMode === 'drawer'
               ? 'inset-y-0 end-0 w-full sm:w-[460px] border-s'
-              : 'bottom-20 lg:bottom-22 end-4 sm:end-6 w-[94vw] sm:w-[440px] max-h-[82vh] h-[640px] rounded-3xl'
+              : 'bottom-[196px] end-4 sm:end-6 w-[94vw] sm:w-[440px] max-h-[70vh] h-[560px] rounded-3xl'
           }`}
         >
           {/* Header Bar */}

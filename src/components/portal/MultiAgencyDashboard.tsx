@@ -1133,7 +1133,7 @@ export const MultiAgencyDashboard: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="p-3 text-start">Code</th>
@@ -1396,7 +1396,7 @@ export const MultiAgencyDashboard: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="p-3 text-start">Branch / Agency</th>
@@ -1485,7 +1485,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                                     </p>
                                   ) : (
                                     <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-                                      <table className="w-full text-xs text-start">
+                                      <table className="w-full min-w-[600px] text-xs text-start">
                                         <thead className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-semibold border-b border-slate-200 dark:border-slate-800">
                                           <tr>
                                             <th className="p-2.5 text-start">Order Booker</th>
@@ -1571,7 +1571,7 @@ export const MultiAgencyDashboard: React.FC = () => {
 
               {centralDirectBranch && centralDirectBranch.bookers.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-50 dark:bg-slate-900 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-2.5 text-start">HQ Booker</th>
@@ -1638,7 +1638,7 @@ export const MultiAgencyDashboard: React.FC = () => {
 
           {/* Orders Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="p-3 text-start">Order #</th>
@@ -1830,7 +1830,7 @@ export const MultiAgencyDashboard: React.FC = () => {
 
             {/* Indents Table */}
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="p-3 text-start">Indent #</th>
@@ -1999,8 +1999,8 @@ export const MultiAgencyDashboard: React.FC = () => {
               className="space-y-4 text-xs"
             >
               {/* Requested Items Preview */}
-              <div className="border border-slate-800 rounded-2xl overflow-hidden">
-                <table className="w-full text-start">
+              <div className="border border-slate-800 rounded-2xl table-scroll">
+                <table className="w-full min-w-[560px] text-start">
                   <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase font-bold border-b border-slate-800">
                     <tr>
                       <th className="p-2.5 text-start">Medicine</th>
@@ -2208,8 +2208,8 @@ export const MultiAgencyDashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="border border-slate-300 rounded-xl overflow-hidden mt-2">
-                <table className="w-full text-start text-[11px]">
+              <div className="border border-slate-300 rounded-xl table-scroll mt-2">
+                <table className="w-full min-w-[560px] text-start text-xs">
                   <thead className="bg-slate-100 uppercase font-bold border-b border-slate-300 text-[9.5px]">
                     <tr>
                       <th className="p-2 text-start">#</th>
@@ -2308,7 +2308,7 @@ export const MultiAgencyDashboard: React.FC = () => {
 
           {/* Customers Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="p-3 text-start">Client / Store Name</th>
@@ -2411,7 +2411,7 @@ export const MultiAgencyDashboard: React.FC = () => {
 
           {/* Remittances Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="p-3 text-start">Deposit Ref #</th>
@@ -2862,7 +2862,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                     </div>
 
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             <th className="p-2.5 text-start">Counter</th>
@@ -2984,7 +2984,7 @@ export const MultiAgencyDashboard: React.FC = () => {
               {/* Sub-Tab 2: Staff List */}
               {inspectionTab === 'staff' && (
                 <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-2.5 text-start">Name</th>
@@ -3018,7 +3018,7 @@ export const MultiAgencyDashboard: React.FC = () => {
               {/* Sub-Tab 3: Stock List */}
               {inspectionTab === 'stock' && (
                 <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-2.5 text-start">Medicine</th>
@@ -3108,7 +3108,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                     </div>
 
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-950 text-slate-500 uppercase font-semibold">
                           <tr>
                             <th className="p-2.5 text-start">Date</th>
@@ -3163,7 +3163,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-start">
+                    <table className="w-full min-w-[600px] text-xs text-start">
                       <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                         <tr>
                           <th className="p-2.5 text-start">Voucher #</th>

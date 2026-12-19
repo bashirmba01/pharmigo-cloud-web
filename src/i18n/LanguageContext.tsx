@@ -3,7 +3,7 @@ import { en } from './en.ts';
 import { ur } from './ur.ts';
 import { ps } from './ps.ts';
 import { ar } from './ar.ts';
-import { ru } from './ru.ts';
+import { ru, RU_PHRASES } from './ru.ts';
 import { UI_PHRASES, translatePhrase } from './phrases.ts';
 
 export type Language = 'en' | 'ur' | 'ps' | 'ar' | 'ru';
@@ -172,12 +172,15 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // stays as authored (English/Roman), only Urdu script is stripped.
       if (language === 'ru') {
         if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
-          return cleanPureEnglish(rawSource);
+          const cleaned = cleanPureEnglish(rawSource);
+          return RU_PHRASES[cleaned] || cleaned;
         }
         if (/[\u0600-\u06FF]/.test(rawSource)) {
           return reversePhrase(rawSource) || rawSource;
         }
-        return rawSource;
+        // Round 15 (D12): hardcoded English labels -> Roman Urdu.
+        const trimmed = rawSource.trim();
+        return RU_PHRASES[trimmed] || RU_PHRASES[rawSource] || rawSource;
       }
       if (isPureEnglish) {
         if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
@@ -344,7 +347,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const tr4 = (enText: string, urText?: string, psText?: string, arText?: string): string => {
     if (language === 'ru') {
-      return cleanPureEnglish(enText);
+      // Round 15 (D12): Roman Urdu phrase map first, English fallback.
+      const cleaned = cleanPureEnglish(enText);
+      return RU_PHRASES[enText] || RU_PHRASES[cleaned] || cleaned;
     }
     if (language === 'en') {
       return isPureEnglish ? cleanPureEnglish(enText) : enText;
