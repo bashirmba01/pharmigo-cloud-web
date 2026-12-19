@@ -132,7 +132,7 @@ export const NarcoticRegister: React.FC = () => {
           <p className="text-[10px]">Drug Sale License: {settings.drugLicenseNo}</p>
         </div>
 
-        <table className="w-full text-xs text-start">
+        <table className="w-full min-w-[600px] text-xs text-start">
           <thead>
             <tr className="text-slate-400 border-b border-slate-800 text-[11px]">
               <th className="pb-3 text-start font-bold">Date & Time</th>
@@ -253,7 +253,7 @@ export const NarcoticRegister: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleAddManualLog} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Prescription / Rx No *</label>
                   <input
@@ -276,7 +276,7 @@ export const NarcoticRegister: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Doctor Name *</label>
                   <input
@@ -300,7 +300,7 @@ export const NarcoticRegister: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Patient CNIC *</label>
                   <input
@@ -324,7 +324,7 @@ export const NarcoticRegister: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Batch No</label>
                   <input
