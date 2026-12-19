@@ -1589,18 +1589,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         type="button"
                         disabled={blockedOnly}
                         onClick={() => handleSelectProduct(prod)}
-                        title={blockedOnly ? 'Expired stock — sale blocked. Supplier return me bhejen.' : prod.name}
-                        className={`p-3 rounded-2xl bg-white dark:bg-slate-800/90 border text-start transition-all flex flex-col justify-between min-h-[95px] group ${
+                        title={blockedOnly ? `${prod.name} — Expired stock, sale blocked. Supplier return me bhejen.` : prod.name}
+                        className={`p-3 rounded-2xl bg-white dark:bg-slate-800/90 border text-start transition-all flex flex-col justify-between h-full min-h-[124px] group ${
                           blockedOnly
                             ? 'border-rose-300 dark:border-rose-500/50 bg-rose-50 dark:bg-rose-950/30 cursor-not-allowed opacity-90'
                             : 'border-slate-200 hover:border-emerald-500 dark:border-slate-700/80 dark:hover:border-emerald-500 hover:shadow-lg hover:scale-[1.02] cursor-pointer'
                         }`}
                       >
                         <div>
-                          <div className="flex items-start justify-between gap-1">
-                            <span className={`pos-tile-name font-black text-xs line-clamp-1 ${blockedOnly ? 'pos-tile-name-blocked' : ''}`}>
-                              {prod.name}
-                            </span>
+                          {/* Name owns the full tile width on its own row
+                              (2 lines reserved) so the status badge can
+                              never squeeze it into an ellipsis — the
+                              badge sits on the row below the name. */}
+                          <span className={`pos-tile-name block font-black text-xs leading-tight line-clamp-2 break-words min-h-[2rem] ${blockedOnly ? 'pos-tile-name-blocked' : ''}`}>
+                            {prod.name}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1 mt-1 min-h-[1rem]">
                             {blockedOnly ? (
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-600 text-white font-black shrink-0">
                                 EXPIRED — BLOCKED
@@ -1610,15 +1614,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 {sellableStock} in stock
                               </span>
                             )}
+                            {expiredStock > 0 && !blockedOnly && (
+                              <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                                ⚠ {expiredStock} expired — blocked
+                              </span>
+                            )}
                           </div>
                           <p className="pos-tile-sub text-[10px] font-mono truncate mt-0.5">
                             {prod.company || prod.salt}
                           </p>
-                          {expiredStock > 0 && !blockedOnly && (
-                            <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
-                              ⚠ {expiredStock} expired — blocked
-                            </p>
-                          )}
                         </div>
 
                         <div className="flex items-center justify-between pt-2 mt-1 border-t border-slate-100 dark:border-slate-700/50 text-[11px]">
