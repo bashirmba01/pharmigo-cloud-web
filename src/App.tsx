@@ -88,7 +88,38 @@ const AppContent: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const { language, t, tr4 } = useLanguage();
   const isEn = language === 'en';
-  const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
+  // Round 15 (D19): current section persists across reloads — restore
+  // from URL hash first, then localStorage; keep both in sync.
+  const [currentTab, setCurrentTab] = useState<NavTab>(() => {
+    const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
+    try {
+      const fromHash = window.location.hash.replace('#/', '').replace('#', '') as NavTab;
+      if (valid.includes(fromHash)) return fromHash;
+      const saved = localStorage.getItem('pharmigo_current_tab') as NavTab | null;
+      if (saved && valid.includes(saved)) return saved;
+    } catch { /* ignore */ }
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('pharmigo_current_tab', currentTab);
+      const nextHash = `#/${currentTab}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    } catch { /* ignore */ }
+  }, [currentTab]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
+      const fromHash = window.location.hash.replace('#/', '').replace('#', '') as NavTab;
+      if (valid.includes(fromHash)) setCurrentTab(fromHash);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [batches, setBatches] = useState(() => db.getBatches());
   const [settings, setSettings] = useState(() => db.getSettings());
@@ -237,7 +268,7 @@ const AppContent: React.FC = () => {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 h-full min-h-0 overflow-y-auto custom-scrollbar bg-slate-100/70 dark:bg-[#0b100e] transition-colors pb-20 lg:pb-6">
+        <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto overflow-x-clip custom-scrollbar bg-slate-100/70 dark:bg-[#0b100e] transition-colors pb-24 md:pb-6">
           <React.Suspense fallback={<RouteFallback />}>
           <div key={currentTab} className="page-transition">
           {currentTab === 'dashboard' && <DashboardOverview onNavigate={setCurrentTab} />}
@@ -262,65 +293,65 @@ const AppContent: React.FC = () => {
       </div>
 
       {/* Mobile Persistent Bottom Bar (Visible on < md screens) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 border-t border-slate-200 dark:border-slate-800 backdrop-blur-xl flex items-center justify-around py-1.5 px-2 shadow-2xl">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/95 border-t border-slate-200 dark:border-slate-800 backdrop-blur-xl flex items-stretch justify-around px-2 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-2xl">
         <button
           onClick={() => setCurrentTab('dashboard')}
-          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'dashboard'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <LayoutDashboard className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{t('nav_dashboard')}</span>
+          <span className="text-[11px] leading-none">{t('nav_dashboard')}</span>
           {currentTab === 'dashboard' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('pos')}
-          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'pos'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <ShoppingCart className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{t('nav_pos')}</span>
+          <span className="text-[11px] leading-none">{t('nav_pos')}</span>
           {currentTab === 'pos' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('inventory')}
-          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'inventory'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Boxes className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{tr4('Stock', 'اسٹاک', 'زېرمه', 'المخزون')}</span>
+          <span className="text-[11px] leading-none">{tr4('Stock', 'اسٹاک', 'زېرمه', 'المخزون')}</span>
           {currentTab === 'inventory' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setCurrentTab('staff')}
-          className={`relative flex flex-col items-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
+          className={`relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 p-1 rounded-xl transition-colors cursor-pointer ${
             currentTab === 'staff'
               ? 'text-emerald-600 dark:text-emerald-400 font-extrabold'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Users className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{t('nav_staff')}</span>
+          <span className="text-[11px] leading-none">{t('nav_staff')}</span>
           {currentTab === 'staff' && <span className="nav-underline" />}
         </button>
 
         <button
           onClick={() => setIsMobileMenuOpen(true)}
-          className="flex flex-col items-center gap-1 p-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          className="flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 p-1 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
         >
           <Menu className="w-5 h-5" />
-          <span className="text-[10px] leading-none">{tr4('More Menu', 'مزید مینو', 'نور مینو', 'المزيد')}</span>
+          <span className="text-[11px] leading-none">{tr4('More Menu', 'مزید مینو', 'نور مینو', 'المزيد')}</span>
         </button>
       </nav>
 
