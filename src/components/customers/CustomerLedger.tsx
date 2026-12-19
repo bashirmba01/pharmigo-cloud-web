@@ -6,6 +6,11 @@ import { Customer, CustomerType } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { buildDueReminderWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { sound } from '../../services/soundService.ts';
+import { ConfirmModal } from '../common/ModalShell.tsx';
+
+// Round 15 (D20): the system Walk-in customer can never be deleted.
+const isSystemWalkIn = (c: Customer) =>
+  c.id === 'c1' || c.name.trim().toLowerCase().includes('walk-in') || c.name.trim().toLowerCase().includes('walk in');
 import { 
   Users, UserPlus, Phone, MapPin, Wallet, 
   MessageSquare, ArrowDownCircle, History, X, Check, Building2,
@@ -46,12 +51,19 @@ export const CustomerLedger: React.FC = () => {
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [showEditCustomerModal, setShowEditCustomerModal] = useState(false);
 
+  const [deleteCustomerTarget, setDeleteCustomerTarget] = useState<Customer | null>(null);
+
   const handleDeleteCustomer = (c: Customer) => {
-    if (window.confirm(`Are you sure you want to delete customer "${c.name}"? This will permanently remove the khata account.`)) {
-      db.deleteCustomer(c.id);
-      sound.playSuccessChime();
-      setCustomers(db.getCustomers());
-    }
+    if (isSystemWalkIn(c)) return;
+    setDeleteCustomerTarget(c);
+  };
+
+  const confirmDeleteCustomer = () => {
+    if (!deleteCustomerTarget || isSystemWalkIn(deleteCustomerTarget)) return;
+    db.deleteCustomer(deleteCustomerTarget.id);
+    sound.playSuccessChime();
+    setCustomers(db.getCustomers());
+    setDeleteCustomerTarget(null);
   };
 
   const handleSaveEditCustomer = (e: React.FormEvent) => {
@@ -300,24 +312,28 @@ export const CustomerLedger: React.FC = () => {
                 <History className="w-4 h-4" />
               </button>
 
-              <button
-                onClick={() => {
-                  setEditingCustomer({ ...cust });
-                  setShowEditCustomerModal(true);
-                }}
-                title="Edit Customer / گاہک تبدیل کریں"
-                className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/25 text-amber-400 border border-amber-500/20 transition-all cursor-pointer"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
+              {!isSystemWalkIn(cust) && (
+                <>
+                  <button
+                    onClick={() => {
+                      setEditingCustomer({ ...cust });
+                      setShowEditCustomerModal(true);
+                    }}
+                    title="Edit Customer / گاہک تبدیل کریں"
+                    className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/25 text-amber-400 border border-amber-500/20 transition-all cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
 
-              <button
-                onClick={() => handleDeleteCustomer(cust)}
-                title="Delete Customer / گاہک حذف کریں"
-                className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 border border-rose-500/20 transition-all cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+                  <button
+                    onClick={() => handleDeleteCustomer(cust)}
+                    title="Delete Customer / گاہک حذف کریں"
+                    className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 border border-rose-500/20 transition-all cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ))}
@@ -337,13 +353,13 @@ export const CustomerLedger: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
+            <div className="flex-1 overflow-y-auto table-scroll custom-scrollbar">
               {db.getCustomerLedger(selectedCustomer.id).length === 0 ? (
                 <div className="text-center py-10 text-slate-500 text-xs">
                   No historical ledger entries for this customer.
                 </div>
               ) : (
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[520px] sticky-first-col text-xs text-start">
                   <thead>
                     <tr className="text-slate-400 border-b border-slate-800">
                       <th className="pb-2 text-start font-bold">Date</th>
@@ -389,7 +405,7 @@ export const CustomerLedger: React.FC = () => {
       {/* --- RECEIVE PAYMENT MODAL --- */}
       {showPaymentModal && selectedCustomer && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-sm max-h-[92dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <h3 className="font-bold text-white text-base">Receive Khata Payment</h3>
               <button onClick={() => setShowPaymentModal(false)} className="text-slate-400 hover:text-white">
@@ -446,7 +462,7 @@ export const CustomerLedger: React.FC = () => {
       {/* --- ADD CUSTOMER MODAL --- */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <h3 className="font-bold text-white text-base">Register New Customer</h3>
               <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white">
@@ -736,6 +752,15 @@ export const CustomerLedger: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={!!deleteCustomerTarget}
+        title="Customer Delete Karen?"
+        message={deleteCustomerTarget ? <>Kya aap waqai customer <strong>"{deleteCustomerTarget.name}"</strong> delete karna chahte hain? Is ka khata account permanently remove ho jayega.</> : ''}
+        confirmLabel="Delete Customer"
+        cancelLabel="Cancel"
+        onConfirm={confirmDeleteCustomer}
+        onCancel={() => setDeleteCustomerTarget(null)}
+      />
     </div>
   );
 };
