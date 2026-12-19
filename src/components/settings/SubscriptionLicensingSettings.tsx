@@ -415,7 +415,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
           )}
 
           {/* Machine Fingerprint Card */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 to-indigo-950/40 border border-indigo-500/30 space-y-3 text-xs">
+          <div className="p-4 rounded-2xl preserve-dark bg-gradient-to-r from-slate-900 to-indigo-950/40 border border-indigo-500/30 space-y-3 text-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="text-[11px] text-indigo-300 font-extrabold flex items-center gap-1.5 uppercase tracking-wider">
@@ -464,7 +464,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
           </div>
 
           {/* Mobile & Network Web Portal Card */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 to-teal-950/40 border border-teal-500/30 space-y-3 text-xs">
+          <div className="p-4 rounded-2xl preserve-dark bg-gradient-to-r from-slate-900 to-teal-950/40 border border-teal-500/30 space-y-3 text-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <span className="text-[11px] text-teal-300 font-extrabold flex items-center gap-1.5 uppercase tracking-wider">
