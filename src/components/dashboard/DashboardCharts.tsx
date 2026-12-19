@@ -36,7 +36,7 @@ export const dailyTotals7 = (rows: { at: string; amount: number }[]): number[] =
 
 // --- Sparkline (KPI cards) ---
 export const Sparkline: React.FC<{ values: number[]; stroke?: string; height?: number }> = ({
-  values, stroke = '#34d399', height = 30
+  values, stroke = 'var(--chart-line)', height = 30
 }) => {
   const w = 120;
   const h = height;
@@ -78,13 +78,13 @@ export const MiniBars: React.FC<{ values: number[]; colors: string[]; height?: n
 const ChartCard: React.FC<{
   title: string; icon: React.ReactNode; children: React.ReactNode; empty?: boolean; emptyText: string;
 }> = ({ title, icon, children, empty, emptyText }) => (
-  <div className="chart-card preserve-dark rounded-3xl border p-4 sm:p-5">
+  <div className="chart-card rounded-3xl border p-4 sm:p-5">
     <div className="flex items-center gap-2 mb-3">
-      <span className="text-emerald-400">{icon}</span>
-      <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">{title}</h4>
+      <span className="text-emerald-600 dark:text-emerald-400">{icon}</span>
+      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">{title}</h4>
     </div>
     {empty ? (
-      <div className="flex items-center justify-center h-[150px] text-xs text-slate-500 font-semibold text-center px-4">{emptyText}</div>
+      <div className="flex items-center justify-center h-[150px] text-xs text-slate-500 dark:text-slate-400 font-semibold text-center px-4">{emptyText}</div>
     ) : children}
   </div>
 );
@@ -122,7 +122,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
       <div className="flex items-center justify-between mb-1">
         <div className="text-lg font-black text-white kpi-value">
           {privacyMode ? '••••••' : formatMoney(total, settings)}
-          <span className="ms-2 text-[11px] font-semibold text-slate-400">{tr4('last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</span>
+          <span className="ms-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tr4('last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</span>
         </div>
         <div className="flex rounded-lg overflow-hidden border border-slate-700 text-[10px] font-black">
           {(['area', 'bars'] as const).map(m => (
@@ -130,7 +130,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`px-2.5 py-1 cursor-pointer transition-colors ${mode === m ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
+              className={`px-2.5 py-1 cursor-pointer transition-colors ${mode === m ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
             >
               {m === 'area' ? 'Area' : 'Bars'}
             </button>
@@ -140,17 +140,17 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="7 day sales chart">
         <defs>
           <linearGradient id="sales7fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#34d399" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#34d399" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="var(--chart-line)" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0.02" />
           </linearGradient>
         </defs>
         {[0.25, 0.5, 0.75, 1].map(f => (
-          <line key={f} x1={padX} x2={W - padX} y1={H - padBot - f * (H - padTop - padBot)} y2={H - padBot - f * (H - padTop - padBot)} stroke="#1e293b" strokeDasharray="3 4" />
+          <line key={f} x1={padX} x2={W - padX} y1={H - padBot - f * (H - padTop - padBot)} y2={H - padBot - f * (H - padTop - padBot)} stroke="var(--chart-grid)" strokeDasharray="3 4" />
         ))}
         {mode === 'area' ? (
           <>
             <path d={area} fill="url(#sales7fill)" className="chart-fade" />
-            <path d={line} fill="none" stroke="#34d399" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" className="chart-draw" />
+            <path d={line} fill="none" stroke="var(--chart-line)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" className="chart-draw" />
           </>
         ) : (
           values.map((v, i) => {
@@ -173,13 +173,13 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
           <g key={i}>
             <circle
               cx={p.x} cy={p.y} r={hover === i ? 5 : 3}
-              fill="#0b100e" stroke="#34d399" strokeWidth="2"
+              fill="var(--chart-dot-fill)" stroke="var(--chart-line)" strokeWidth="2"
               onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
               style={{ cursor: 'pointer' }}
             />
-            <text x={p.x} y={H - 6} textAnchor="middle" fontSize="10" fill="#94a3b8" fontWeight="700">{days[i].label}</text>
+            <text x={p.x} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--chart-label)" fontWeight="700">{days[i].label}</text>
             {hover === i && (
-              <text x={p.x} y={Math.max(12, p.y - 10)} textAnchor="middle" fontSize="11" fill="#f5d67b" fontWeight="800">
+              <text x={p.x} y={Math.max(12, p.y - 10)} textAnchor="middle" fontSize="11" fill="var(--chart-value)" fontWeight="800">
                 {privacyMode ? '••••' : formatMoney(values[i], settings)}
               </text>
             )}
@@ -193,11 +193,11 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
 // --- Expiry timeline buckets ---
 export const expiryBuckets = (batches: MedicineBatch[]) => {
   const defs = [
-    { key: 'expired', label: 'Expired', color: '#f43f5e', test: (d: number) => d <= 0 },
-    { key: 'd30', label: '1-30d', color: '#f59e0b', test: (d: number) => d > 0 && d <= 30 },
-    { key: 'd60', label: '31-60d', color: '#f5d67b', test: (d: number) => d > 30 && d <= 60 },
-    { key: 'd90', label: '61-90d', color: '#a3e635', test: (d: number) => d > 60 && d <= 90 },
-    { key: 'd180', label: '91-180d', color: '#34d399', test: (d: number) => d > 90 && d <= 180 },
+    { key: 'expired', label: 'Expired', color: '#e11d48', test: (d: number) => d <= 0 },
+    { key: 'd30', label: '1-30d', color: '#d97706', test: (d: number) => d > 0 && d <= 30 },
+    { key: 'd60', label: '31-60d', color: '#ca8a04', test: (d: number) => d > 30 && d <= 60 },
+    { key: 'd90', label: '61-90d', color: '#65a30d', test: (d: number) => d > 60 && d <= 90 },
+    { key: 'd180', label: '91-180d', color: '#059669', test: (d: number) => d > 90 && d <= 180 },
     { key: 'safe', label: '180d+', color: '#059669', test: (d: number) => d > 180 }
   ];
   return defs.map(def => {
@@ -227,17 +227,17 @@ export const ExpiryTimeline: React.FC<{ batches: MedicineBatch[]; settings: Stor
       <div className="space-y-2.5 pt-1">
         {buckets.map(b => (
           <div key={b.key} className="flex items-center gap-2 text-[11px]">
-            <span className="w-14 shrink-0 font-black text-slate-300">{b.label}</span>
+            <span className="w-14 shrink-0 font-black text-slate-700 dark:text-slate-300">{b.label}</span>
             <div className="flex-1 h-4 rounded-md bg-slate-800/80 overflow-hidden">
               <div
                 className="h-full rounded-md chart-bar-grow"
                 style={{ width: `${Math.max(b.batches > 0 ? 4 : 0, (b.batches / max) * 100)}%`, background: `linear-gradient(90deg, ${b.color}99, ${b.color})` }}
               />
             </div>
-            <span className="w-20 shrink-0 text-end font-bold text-slate-300 tabular-nums">
+            <span className="w-20 shrink-0 text-end font-bold text-slate-700 dark:text-slate-300 tabular-nums">
               {b.batches} {tr4('batches', 'بیچ', 'بیچونه', 'دفعات')}
             </span>
-            <span className="hidden sm:block w-24 shrink-0 text-end text-slate-500 tabular-nums">
+            <span className="hidden sm:block w-24 shrink-0 text-end text-slate-500 dark:text-slate-400 tabular-nums">
               {privacyMode ? '••••' : formatMoney(b.value, settings)}
             </span>
           </div>
@@ -250,10 +250,10 @@ export const ExpiryTimeline: React.FC<{ batches: MedicineBatch[]; settings: Stor
 // --- Khata ageing (FIFO: payments consume oldest credit first) ---
 export const khataAgeing = (entries: CustomerLedgerEntry[]) => {
   const buckets = [
-    { key: 'a7', label: '0-7d', color: '#34d399', max: 7 },
-    { key: 'a30', label: '8-30d', color: '#a3e635', max: 30 },
-    { key: 'a60', label: '31-60d', color: '#f59e0b', max: 60 },
-    { key: 'a90', label: '60d+', color: '#f43f5e', max: Infinity }
+    { key: 'a7', label: '0-7d', color: '#059669', max: 7 },
+    { key: 'a30', label: '8-30d', color: '#65a30d', max: 30 },
+    { key: 'a60', label: '31-60d', color: '#d97706', max: 60 },
+    { key: 'a90', label: '60d+', color: '#e11d48', max: Infinity }
   ];
   const amounts = buckets.map(() => 0);
   const byCustomer = new Map<string, CustomerLedgerEntry[]>();
@@ -303,18 +303,18 @@ export const KhataAgeing: React.FC<{ entries: CustomerLedgerEntry[]; settings: S
       <div className="flex items-end gap-3 h-[118px] pt-2 px-1">
         {buckets.map(b => (
           <div key={b.key} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full">
-            <span className="text-[10px] font-black text-slate-300 tabular-nums">
+            <span className="text-[10px] font-black text-slate-700 dark:text-slate-300 tabular-nums">
               {privacyMode ? '••••' : formatMoney(b.amount, settings)}
             </span>
             <div
               className="w-full max-w-[52px] rounded-t-lg chart-bar-grow"
               style={{ height: `${Math.max(b.amount > 0 ? 6 : 2, (b.amount / max) * 78)}%`, background: `linear-gradient(180deg, ${b.color}, ${b.color}88)` }}
             />
-            <span className="text-[10px] font-black text-slate-400">{b.label}</span>
+            <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">{b.label}</span>
           </div>
         ))}
       </div>
-      <div className="mt-2 text-[11px] text-slate-500 font-semibold">
+      <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
         {tr4('Oldest unpaid credit first (FIFO)', 'سب سے پرانا ادھار پہلے (FIFO)', 'تر ټولو زوړ پور لومړی (FIFO)', 'الأقدم أولاً (FIFO)')}
       </div>
     </ChartCard>
@@ -340,10 +340,10 @@ export const TopMedicinesBars: React.FC<{
         {items.map((item, i) => (
           <div key={`${item.name}-${i}`} className="text-[11px]">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="font-bold text-slate-200 truncate">
-                <span className="text-amber-400 font-black me-1">#{i + 1}</span>{item.name}
+              <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                <span className="text-amber-600 dark:text-amber-400 font-black me-1">#{i + 1}</span>{item.name}
               </span>
-              <span className="shrink-0 text-slate-400 tabular-nums">
+              <span className="shrink-0 text-slate-500 dark:text-slate-400 tabular-nums">
                 {item.unitsSold} {tr4('units', 'یونٹ', 'یونټونه', 'وحدة')} • {privacyMode ? '••••' : formatMoney(item.revenue, settings)}
               </span>
             </div>
@@ -352,7 +352,7 @@ export const TopMedicinesBars: React.FC<{
                 className="h-full rounded-md chart-bar-grow"
                 style={{
                   width: `${Math.max(3, (item.revenue / max) * 100)}%`,
-                  background: i === 0 ? 'linear-gradient(90deg,#b45309,#d4af37)' : 'linear-gradient(90deg,#065f46,#34d399)'
+                  background: i === 0 ? 'linear-gradient(90deg,#b45309,#d4af37)' : 'linear-gradient(90deg,#065f46,#059669)'
                 }}
               />
             </div>
