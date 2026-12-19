@@ -44,7 +44,7 @@ const ROMAN_LOGIN: Record<string, string> = {
 };
 
 export const LoginScreen: React.FC = () => {
-  const { login, loginWithPin, resetAdminPassword, establishCloudSession } = useAuth();
+  const { login, loginWithPin, resetAdminPassword, setPasswordWithProof, establishCloudSession } = useAuth();
   const { language, setLanguage } = useLanguage();
   const isEn = language === 'en';
   const isUr = language === 'ur';
@@ -70,6 +70,50 @@ export const LoginScreen: React.FC = () => {
   const [showRecoveryPwd, setShowRecoveryPwd] = useState(false);
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  // Round 12: Set Password flow (account has no password hash on this device)
+  const [setPwdAccount, setSetPwdAccount] = useState<{ id: string; username: string; fullName: string } | null>(null);
+  const [setPwdKey, setSetPwdKey] = useState('');
+  const [setPwdNew, setSetPwdNew] = useState('');
+  const [setPwdConfirm, setSetPwdConfirm] = useState('');
+  const [setPwdShow, setSetPwdShow] = useState(false);
+  const [setPwdBusy, setSetPwdBusy] = useState(false);
+  const [setPwdMsg, setSetPwdMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const hasCloudSession = (() => {
+    try {
+      const t = sessionStorage.getItem('pharmigo_session_token');
+      return !!t && !t.startsWith('local_');
+    } catch { return false; }
+  })();
+
+  const handleSetPassword = async (proofType: 'key' | 'cloud') => {
+    if (!setPwdAccount) return;
+    if (setPwdNew.trim().length < 8) {
+      setSetPwdMsg({ ok: false, text: tr('New password must be at least 8 characters.', 'نیا پاس ورڈ کم از کم 8 حروف کا ہو۔') });
+      return;
+    }
+    if (setPwdNew.trim() !== setPwdConfirm.trim()) {
+      setSetPwdMsg({ ok: false, text: tr('Both passwords do not match.', 'دونوں پاس ورڈ ایک جیسے نہیں ہیں۔') });
+      return;
+    }
+    setSetPwdBusy(true);
+    setSetPwdMsg(null);
+    const res = await setPasswordWithProof(setPwdAccount.id, proofType, setPwdKey, setPwdNew);
+    setSetPwdBusy(false);
+    if (!res.success) {
+      setSetPwdMsg({ ok: false, text: res.message || tr('Could not set password.', 'پاس ورڈ سیٹ نہیں ہوا۔') });
+      return;
+    }
+    const loginRes = login(setPwdAccount.username, setPwdNew.trim(), selectedPortalId);
+    if (loginRes.success) {
+      setSetPwdAccount(null);
+      setSetPwdKey(''); setSetPwdNew(''); setSetPwdConfirm('');
+      setError('');
+    } else {
+      setSetPwdMsg({ ok: true, text: tr('Password set. Please log in with your new password.', 'پاس ورڈ سیٹ ہو گیا۔ نئے پاس ورڈ سے لاگ ان کریں۔') });
+      setPassword('');
+      setSetPwdAccount(null);
+    }
+  };
 
   const handleVerifyRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,7 +315,15 @@ export const LoginScreen: React.FC = () => {
         } catch {}
       }
       if (!res.success) {
-        setError(res.error || tr('Invalid User ID or Password', 'غلط صارف نام یا پاس ورڈ'));
+        // Round 12: password-not-set opens the Set Password flow
+        // instead of dead-ending (cloud snapshot without hash).
+        if ((res as any).code === 'PASSWORD_NOT_SET' && (res as any).account) {
+          setSetPwdAccount((res as any).account);
+          setSetPwdMsg(null);
+          setError('');
+        } else {
+          setError(res.error || tr('Invalid User ID or Password', 'غلط صارف نام یا پاس ورڈ'));
+        }
         setIsLoading(false);
       }
     }, 200);
@@ -531,6 +583,84 @@ export const LoginScreen: React.FC = () => {
               </div>
             )}
 
+            {/* Round 12: Set Password flow — account has no password
+                hash on this device (cloud snapshot). Verify with
+                Recovery/License key or cloud session, then set. */}
+            {setPwdAccount && (
+              <div className="mb-3.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-black text-amber-700 dark:text-amber-300">{tr('Set your password', 'اپنا پاس ورڈ لگائیں')}</p>
+                    <p className="text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      {tr(`Account "${setPwdAccount.fullName}" has no password on this device yet (data came from the cloud). Verify with your Recovery Key or License Key, then set a new password.`, `اکاؤنٹ "${setPwdAccount.fullName}" کا پاس ورڈ اس ڈیوائس پر ابھی سیٹ نہیں ہے (ڈیٹا کلاؤڈ سے آیا ہے)۔ اپنی Recovery Key یا License Key سے تصدیق کر کے نیا پاس ورڈ لگائیں۔`)}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setSetPwdAccount(null)} className="px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold cursor-pointer">×</button>
+                </div>
+                {setPwdMsg && (
+                  <div className={`p-2.5 rounded-xl border ${setPwdMsg.ok ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'}`}>{setPwdMsg.text}</div>
+                )}
+                {!hasCloudSession && (
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr('Recovery Key or License Key', 'Recovery Key یا License Key')}</label>
+                    <input
+                      type={setPwdShow ? 'text' : 'password'}
+                      value={setPwdKey}
+                      onChange={e => setSetPwdKey(e.target.value)}
+                      autoComplete="off"
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:border-amber-400"
+                      placeholder="XXXX-XXXX-XXXX"
+                    />
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr('New password (min 8)', 'نیا پاس ورڈ (کم از کم 8)')}</label>
+                    <input
+                      type={setPwdShow ? 'text' : 'password'}
+                      value={setPwdNew}
+                      onChange={e => setSetPwdNew(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr('Confirm password', 'پاس ورڈ دوبارہ لکھیں')}</label>
+                    <input
+                      type={setPwdShow ? 'text' : 'password'}
+                      value={setPwdConfirm}
+                      onChange={e => setSetPwdConfirm(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={setPwdShow} onChange={e => setSetPwdShow(e.target.checked)} />
+                  {tr('Show key & password', 'Key اور پاس ورڈ دکھائیں')}
+                </label>
+                {hasCloudSession ? (
+                  <button
+                    type="button"
+                    disabled={setPwdBusy}
+                    onClick={() => handleSetPassword('cloud')}
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 disabled:opacity-50 text-slate-950 font-black tracking-wider uppercase shadow-lg cursor-pointer"
+                  >
+                    {setPwdBusy ? tr('Verifying...', 'تصدیق ہو رہی ہے...') : tr('Verify via cloud session & set password', 'Cloud session سے تصدیق کر کے پاس ورڈ لگائیں')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={setPwdBusy || !setPwdKey.trim()}
+                    onClick={() => handleSetPassword('key')}
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 disabled:opacity-50 text-slate-950 font-black tracking-wider uppercase shadow-lg cursor-pointer"
+                  >
+                    {setPwdBusy ? tr('Verifying...', 'تصدیق ہو رہی ہے...') : tr('Verify key & set password', 'Key تصدیق کر کے پاس ورڈ لگائیں')}
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Round 7 Phase 3: login mode toggle — Password / Staff PIN */}
             <div className="mb-3.5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
               <button
@@ -574,6 +704,12 @@ export const LoginScreen: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                {pinUsername && pinStaff.some(e => (e.username || e.id) === pinUsername && !e.pinHash) && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-700 dark:text-amber-300 leading-relaxed">
+                    {tr('This staff member has no PIN yet. Log in with the password first, then set the PIN from the Staff page.', 'اس اسٹاف کا PIN ابھی نہیں لگا۔ پہلے پاس ورڈ سے لاگ ان کریں، پھر Staff پیج سے PIN لگائیں۔')}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-center gap-2 py-1" aria-label={tr('Enter PIN', 'PIN درج کریں')}>
                   {[0, 1, 2, 3, 4, 5].map(i => (

@@ -1,0 +1,17 @@
+// Bundle TS utils with esbuild and run the test suite in Node.
+import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const out = join(mkdtempSync(join(tmpdir(), 'pharmigo-tests-')), 'credentials.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/credentials.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: out,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [out], { stdio: 'inherit' });
