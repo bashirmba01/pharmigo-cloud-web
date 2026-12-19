@@ -712,7 +712,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.aajKiSale, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{awaisKpis.todayCount} {isRu ? 'bill aaj' : tr4('bills today', 'بل آج', 'نن بلونه', 'فواتير اليوم')}</div>
-          <div className="mt-2"><Sparkline values={awaisKpis.sales7} stroke="#34d399" /></div>
+          <div className="mt-2"><Sparkline values={awaisKpis.sales7} /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Pichle 7 din' : tr4('Last 7 days', 'پچھلے 7 دن', 'تېرې ۷ ورځې', 'آخر 7 أيام')}</div>
         </button>
 
@@ -726,7 +726,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             {awaisKpis.expirySoon} {isRu ? '90 din me expiry' : tr4('expiring in 90 days', '90 دن میں ایکسپائری', 'په ۹۰ ورځو کې ختمېږي', 'تنتهي خلال 90 يوماً')}
             {awaisKpis.expired > 0 && <span className="text-rose-400 font-bold"> • {awaisKpis.expired} {isRu ? 'expired' : tr4('expired', 'ایکسپائر ہو چکی', 'ختم شوي', 'منتهية')}</span>}
           </div>
-          <div className="mt-2"><MiniBars values={awaisKpis.expiryBars} colors={['#f43f5e', '#f59e0b', '#f5d67b', '#a3e635', '#34d399', '#059669']} /></div>
+          <div className="mt-2"><MiniBars values={awaisKpis.expiryBars} colors={['#e11d48', '#d97706', '#ca8a04', '#65a30d', '#059669', '#047857']} /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Expiry buckets' : tr4('Expiry buckets', 'ایکسپائری گروپس', 'د ختمېدو ګروپونه', 'مجموعات الصلاحية')}</div>
         </button>
 
@@ -737,7 +737,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.lenaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'grahakon se lena hai' : tr4('due from customers', 'گاہکوں سے لینا ہے', 'له پېرودونکو څخه', 'مستحق من العملاء')}</div>
-          <div className="mt-2"><Sparkline values={awaisKpis.credit7} stroke="#f5d67b" /></div>
+          <div className="mt-2"><Sparkline values={awaisKpis.credit7} stroke="var(--chart-value)" /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Naya khata — 7 din' : tr4('New credit — 7 days', 'نیا ادھار — 7 دن', 'نوی پور — ۷ ورځې', 'ائتمان جديد — 7 أيام')}</div>
         </button>
 
@@ -748,7 +748,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           </div>
           <div className="kpi-value mt-2 text-xl sm:text-2xl font-black text-white">{privacyMode ? '••••••' : formatMoney(awaisKpis.denaHai, settings)}</div>
           <div className="mt-1 text-[11px] text-slate-400">{isRu ? 'suppliers ko dena hai' : tr4('owed to suppliers', 'سپلائرز کو دینا ہے', 'سپلائرز ته ورکول', 'مستحق للموردين')}</div>
-          <div className="mt-2"><Sparkline values={awaisKpis.outflow7} stroke="#f59e0b" /></div>
+          <div className="mt-2"><Sparkline values={awaisKpis.outflow7} stroke="#d97706" /></div>
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{isRu ? 'Kharcha — 7 din' : tr4('Outflow — 7 days', 'اخراجات — 7 دن', 'لګښت — ۷ ورځې', 'المصروفات — 7 أيام')}</div>
         </button>
       </div>
@@ -1191,24 +1191,24 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               <defs>
                 {/* Emerald Neon Gradient */}
                 <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-                  <stop offset="70%" stopColor="#10b981" stopOpacity="0.08" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                  <stop offset="0%" stopColor="var(--chart-line)" stopOpacity="0.35" />
+                  <stop offset="70%" stopColor="var(--chart-line)" stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="var(--chart-line)" stopOpacity="0" />
                 </linearGradient>
 
                 {/* Cyan Neon Gradient */}
                 <linearGradient id="profitGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.35" />
-                  <stop offset="70%" stopColor="#06b6d4" stopOpacity="0.08" />
-                  <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
+                  <stop offset="0%" stopColor="var(--chart-profit)" stopOpacity="0.35" />
+                  <stop offset="70%" stopColor="var(--chart-profit)" stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="var(--chart-profit)" stopOpacity="0" />
                 </linearGradient>
 
                 {/* Glow Filters */}
                 <filter id="emeraldGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#10b981" floodOpacity="0.8" />
+                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#059669" floodOpacity="0.8" />
                 </filter>
                 <filter id="cyanGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#06b6d4" floodOpacity="0.8" />
+                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#0891b2" floodOpacity="0.8" />
                 </filter>
               </defs>
 
@@ -1252,7 +1252,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                     <path
                       d={salesSplinePath}
                       fill="none"
-                      stroke="#10b981"
+                      stroke="var(--chart-line)"
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1263,7 +1263,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                     <path
                       d={profitSplinePath}
                       fill="none"
-                      stroke="#06b6d4"
+                      stroke="var(--chart-profit)"
                       strokeWidth="2.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1276,7 +1276,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                   <defs>
                     <linearGradient id="pharmCapsuleGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#bdf246" />
-                      <stop offset="100%" stopColor="#10b981" />
+                      <stop offset="100%" stopColor="var(--chart-line)" />
                     </linearGradient>
                   </defs>
                   {chartData.map((d, idx) => {
@@ -1367,7 +1367,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         y1={padY}
                         x2={sPt.x}
                         y2={chartHeight - padY}
-                        stroke="#10b981"
+                        stroke="var(--chart-line)"
                         strokeWidth="1.5"
                         strokeDasharray="3 3"
                         className="opacity-70 animate-pulse"
@@ -1380,7 +1380,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         cx={sPt.x}
                         cy={sPt.y}
                         r={isHovered ? 6 : 3.5}
-                        fill="#10b981"
+                        fill="var(--chart-line)"
                         stroke="#022c22"
                         strokeWidth="2"
                         className="transition-all duration-150"
@@ -1393,7 +1393,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         cx={pPt.x}
                         cy={pPt.y}
                         r={isHovered ? 5.5 : 3}
-                        fill="#06b6d4"
+                        fill="var(--chart-profit)"
                         stroke="#083344"
                         strokeWidth="2"
                         className="transition-all duration-150"
@@ -1734,7 +1734,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 cy="90"
                 r="70"
                 fill="none"
-                stroke="#10b981"
+                stroke="var(--chart-line)"
                 strokeWidth="16"
                 strokeDasharray={`${(stockHealth.safePct * 439.8) / 100} 439.8`}
                 strokeDashoffset="0"
@@ -1747,7 +1747,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 cy="90"
                 r="70"
                 fill="none"
-                stroke="#f59e0b"
+                stroke="#d97706"
                 strokeWidth="16"
                 strokeDasharray={`${(stockHealth.warningPct * 439.8) / 100} 439.8`}
                 strokeDashoffset={`-${(stockHealth.safePct * 439.8) / 100}`}
@@ -1760,7 +1760,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                 cy="90"
                 r="70"
                 fill="none"
-                stroke="#f43f5e"
+                stroke="#e11d48"
                 strokeWidth="16"
                 strokeDasharray={`${(stockHealth.lowPct * 439.8) / 100} 439.8`}
                 strokeDashoffset={`-${((stockHealth.safePct + stockHealth.warningPct) * 439.8) / 100}`}
