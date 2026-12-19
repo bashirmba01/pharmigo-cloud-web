@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useAuth, UserSession } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
+import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { 
   AgencyBranch, ProfitShareModel, PartnerRoleType, Employee, Product, 
@@ -376,7 +377,7 @@ export const MultiAgencyDashboard: React.FC = () => {
     setEquityPercent(ag.equityPercent?.toString() || '25');
     setMarginPercent(ag.marginPercent?.toString() || '16');
     setUsername(ag.username || ag.code.toLowerCase());
-    setPassword(ag.password || 'admin');
+    setPassword(''); // blank = keep existing (hashed) password
     setCountersInput((ag.counters || ['Counter 1']).join(', '));
     setAgencyColor(ag.color || 'emerald');
     setNotes(ag.notes || '');
@@ -391,6 +392,7 @@ export const MultiAgencyDashboard: React.FC = () => {
     const mgPct = parseFloat(marginPercent) || 16;
     const parsedCounters = countersInput.split(',').map(c => c.trim()).filter(Boolean);
 
+    const generatedAgencyTemp = !editingAgency && !password.trim() ? generateTempPassword() : '';
     const savedAgency: AgencyBranch = {
       id: agencyId,
       name: agencyName.trim(),
@@ -407,7 +409,8 @@ export const MultiAgencyDashboard: React.FC = () => {
       equityPercent: eqPct,
       marginPercent: mgPct,
       username: username.trim().toLowerCase(),
-      password: password.trim() || 'admin',
+      password: password.trim() || (editingAgency ? undefined : generatedAgencyTemp),
+      mustChangePassword: editingAgency ? (password.trim() ? true : editingAgency.mustChangePassword) : true,
       counters: parsedCounters.length > 0 ? parsedCounters : ['Counter 1'],
       status: 'active',
       dateJoined: editingAgency?.dateJoined || new Date().toISOString().split('T')[0],
@@ -415,6 +418,9 @@ export const MultiAgencyDashboard: React.FC = () => {
     };
 
     db.saveAgency(savedAgency);
+    if (generatedAgencyTemp) {
+      alert(`Agency one-time password: ${generatedAgencyTemp}\nPartner pehle login par apna password set karega.`);
+    }
     setShowAddPartnerModal(false);
     setRefreshKey(prev => prev + 1);
   };
