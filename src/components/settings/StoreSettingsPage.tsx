@@ -11,6 +11,8 @@ import {
 } from '../../utils/whatsapp.ts';
 import { SubscriptionLicensingSettings } from './SubscriptionLicensingSettings.tsx';
 import { BRAND_COLOR_PRESETS, getBrandStyles } from '../../utils/brandTheme.ts';
+import { downscaleImageToDataUrl, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { 
   Settings, Save, Download, Upload, Check, Volume2, Monitor, Plus, Trash2, Pencil, 
   Printer, QrCode, Shield, FileText, Sliders, RefreshCw, Sparkles, Building2, 
@@ -53,6 +55,8 @@ export const StoreSettingsPage: React.FC = () => {
   const [resetStatus, setResetStatus] = useState<string | null>(null);
   const heroFileInputRef = React.useRef<HTMLInputElement>(null);
   const [imageUploadStatus, setImageUploadStatus] = useState<string | null>(null);
+  const logoFileInputRef = React.useRef<HTMLInputElement>(null);
+  const [logoStatus, setLogoStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [newAdminPwd, setNewAdminPwd] = useState('');
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -127,6 +131,27 @@ export const StoreSettingsPage: React.FC = () => {
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      // Validates type/size and downscales large images to max 1024px
+      const dataUrl = await downscaleImageToDataUrl(file);
+      setSettings(prev => ({ ...prev, logoDataUrl: dataUrl }));
+      setLogoStatus({ ok: true, text: 'Logo load ho gaya! "Save All Settings" dabayen taake POS billing, receipts aur header par lag jaye. (Logo loaded — click Save to apply everywhere.)' });
+    } catch (err) {
+      setLogoStatus({ ok: false, text: err instanceof Error ? err.message : 'Logo upload nahi hua.' });
+    }
+    setTimeout(() => setLogoStatus(null), 6000);
+  };
+
+  const handleRemoveLogo = () => {
+    setSettings(prev => ({ ...prev, logoDataUrl: '' }));
+    setLogoStatus({ ok: true, text: 'Logo hata diya — Save karne par text branding wapas aa jayegi. (Logo removed — Save to revert to text branding.)' });
+    setTimeout(() => setLogoStatus(null), 5000);
   };
 
   const handleResetHeroImage = () => {
@@ -3602,12 +3627,18 @@ export const StoreSettingsPage: React.FC = () => {
                 return (
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-slate-900/90 border border-slate-800">
                     <div className="flex items-center gap-3">
-                      <div 
-                        className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl font-black text-white shadow-lg transition-all ${previewStyles.crossBgClass} ${previewStyles.crossShadowClass}`}
-                        style={previewStyles.crossInlineStyle}
-                      >
-                        ✚
-                      </div>
+                      <BrandLogo
+                        settings={settings}
+                        baseHeight={48}
+                        fallback={(
+                          <div
+                            className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl font-black text-white shadow-lg transition-all ${previewStyles.crossBgClass} ${previewStyles.crossShadowClass}`}
+                            style={previewStyles.crossInlineStyle}
+                          >
+                            ✚
+                          </div>
+                        )}
+                      />
                       <div>
                         <div className="flex items-center gap-2">
                           <h4 
@@ -3726,6 +3757,98 @@ export const StoreSettingsPage: React.FC = () => {
               >
                 Copy to Store & Bill Name ➔
               </button>
+            </div>
+
+            {/* Store Logo Upload + Scale (POS billing / receipts / header) */}
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <label className="block text-slate-700 dark:text-slate-300 font-bold">
+                🖼️ Store Logo — POS Billing, Receipts & Header (لوگو اپ لوڈ اور سائز)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="shrink-0 w-full sm:w-56 h-28 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center p-3 overflow-hidden">
+                  {settings.logoDataUrl ? (
+                    <img
+                      src={settings.logoDataUrl}
+                      alt="Store logo preview"
+                      style={{ height: `${logoHeightPx(48, settings.logoScale)}px`, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
+                      draggable={false}
+                    />
+                  ) : (
+                    <span className="text-[10px] text-slate-400 font-semibold text-center">No logo — text branding shown<br />(کوئی لوگو نہیں)</span>
+                  )}
+                </div>
+                <div className="flex-1 space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={handleLogoUpload}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoFileInputRef.current?.click()}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> Logo Upload (PNG/JPG/WebP)
+                    </button>
+                    {settings.logoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveLogo}
+                        className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-[11px] border border-rose-500/30 flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove Logo
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Bari image bhi chalegi — upload par khud 1024px tak chhoti ho jati hai, PNG transparency mehfooz rehti hai. (Large images auto-shrink to 1024px; PNG transparency is kept.)
+                  </p>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Logo Scale (سائز)</span>
+                      <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">{clampLogoScale(settings.logoScale)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={LOGO_SCALE_MIN}
+                      max={LOGO_SCALE_MAX}
+                      step={5}
+                      value={clampLogoScale(settings.logoScale)}
+                      onChange={e => setSettings({ ...settings, logoScale: clampLogoScale(Number(e.target.value)) })}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                      aria-label="Logo scale percent"
+                    />
+                    <div className="flex justify-between text-[9px] text-slate-400 font-semibold">
+                      <span>{LOGO_SCALE_MIN}% chhota</span><span>100% normal</span><span>{LOGO_SCALE_MAX}% bara</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Receipt Position:</span>
+                    {(['left', 'center'] as const).map(pos => (
+                      <button
+                        key={pos}
+                        type="button"
+                        onClick={() => setSettings({ ...settings, logoPosition: pos })}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+                          (settings.logoPosition || 'center') === pos
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {pos === 'left' ? 'Left (بائیں)' : 'Center (درمیان)'}
+                      </button>
+                    ))}
+                  </div>
+                  {logoStatus && (
+                    <p className={`text-[11px] font-semibold ${logoStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {logoStatus.text}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Brand Color Theme Palette Selector */}
