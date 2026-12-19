@@ -18,7 +18,8 @@ import {
   DEFAULT_VOUCHER_CONFIG
 } from './seedData.ts';
 import { idb } from './indexedDbService.ts';
-import { apiUrl, getTenantDomain } from '../utils/apiConfig.ts';
+import { apiUrl, getTenantDomain, authHeaders } from '../utils/apiConfig.ts';
+import { hashPassword, isHashedPassword, generateTempPassword } from '../utils/passwordHash.ts';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'pharmigo_products',
@@ -175,7 +176,7 @@ class PharmacyDbService {
   async initDatabaseSync(): Promise<void> {
     if (typeof window === 'undefined') return;
     try {
-      const res = await fetch(apiUrl('/api/db/sync'));
+      const res = await fetch(apiUrl('/api/db/sync'), { headers: authHeaders() });
       let serverDb: Record<string, any> = {};
       if (res.ok) {
         const json = await res.json();
@@ -240,7 +241,7 @@ class PharmacyDbService {
           for (const [table, data] of Object.entries(missingOnServer)) {
             fetch(apiUrl('/api/db/update'), {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: authHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({ table, data, senderId: (window as any).__pharmigo_clientId || 'init' })
             }).catch(() => {});
           }
@@ -282,7 +283,7 @@ class PharmacyDbService {
       if (Object.keys(dump).length > 0) {
         await fetch(apiUrl('/api/db/sync'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(dump)
         });
       }
@@ -495,7 +496,7 @@ class PharmacyDbService {
         const senderId = (window as any).__pharmigo_clientId || '';
         fetch(apiUrl('/api/db/update'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ table: key, data: val, senderId })
         }).catch(() => {});
       }
@@ -535,7 +536,7 @@ class PharmacyDbService {
     window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: STORAGE_KEYS.PRODUCTS, data: list } }));
     fetch(apiUrl('/api/db/update'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ table: STORAGE_KEYS.PRODUCTS, data: list })
     }).catch(() => {});
   }
@@ -608,7 +609,7 @@ class PharmacyDbService {
 
     fetch(apiUrl('/api/db/update'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ table: STORAGE_KEYS.PRODUCTS, data: currentList })
     }).catch(() => {});
 
@@ -1065,6 +1066,16 @@ class PharmacyDbService {
   }
 
   createSale(sale: SaleInvoice): SaleInvoice {
+    // Round 7 HARD BLOCK: an expired batch can never be sold. Rechecked at
+    // checkout because a batch can expire while it sits in the cart.
+    const todayStr = new Date().toISOString().split('T')[0];
+    for (const item of sale.items || []) {
+      const batch = item.batchId ? this.getBatchById(item.batchId) : undefined;
+      const exp = batch?.expiryDate || (item as any).expiryDate;
+      if (exp && exp < todayStr) {
+        throw new Error(`Expired medicine blocked: "${item.productName}" (Batch ${item.batchNo || batch?.batchNo || ''}, expiry ${exp}) cannot be sold. / ایکسپائر شدہ دوائی فروخت نہیں ہو سکتی۔`);
+      }
+    }
     if (!sale.status) {
       sale.status = 'completed';
     }
@@ -1923,7 +1934,17 @@ class PharmacyDbService {
   }
 
   saveEmployees(employees: Employee[]): void {
-    this.setItem(STORAGE_KEYS.EMPLOYEES, employees);
+    // Round 7: passwords are stored hashed only. A blank/undefined password
+    // in an edit payload means "keep the existing stored credential".
+    const existing = this.getEmployees();
+    const secured = employees.map(emp => {
+      const prev = existing.find(e => e.id === emp.id);
+      if (!emp.password) {
+        return prev?.password ? { ...emp, password: prev.password } : emp;
+      }
+      return isHashedPassword(emp.password) ? emp : { ...emp, password: hashPassword(emp.password) };
+    });
+    this.setItem(STORAGE_KEYS.EMPLOYEES, secured);
   }
 
   addEmployee(employee: Employee): void {
@@ -2646,10 +2667,17 @@ class PharmacyDbService {
   saveAgency(agency: AgencyBranch): void {
     const list = this.getAgencies();
     const idx = list.findIndex(a => a.id === agency.id);
+    // Round 7: agency passwords hashed at rest; blank keeps existing.
+    const secured: AgencyBranch = { ...agency };
+    if (!secured.password && idx >= 0 && list[idx].password) {
+      secured.password = list[idx].password;
+    } else if (secured.password && !isHashedPassword(secured.password)) {
+      secured.password = hashPassword(secured.password);
+    }
     if (idx >= 0) {
-      list[idx] = agency;
+      list[idx] = secured;
     } else {
-      list.push(agency);
+      list.push(secured);
     }
     this.setItem(STORAGE_KEYS.AGENCIES, list);
   }
@@ -3623,12 +3651,37 @@ class PharmacyDbService {
     Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
       data[key] = this.getItem(key, null);
     });
+    // Round 7: backups never carry credentials. Password fields are
+    // redacted; restore keeps the live stored credential instead.
+    const redact = (rows: any) => Array.isArray(rows)
+      ? rows.map(r => (r && typeof r === 'object' && 'password' in r) ? { ...r, password: '__REDACTED__' } : r)
+      : rows;
+    data[STORAGE_KEYS.EMPLOYEES] = redact(data[STORAGE_KEYS.EMPLOYEES]);
+    data[STORAGE_KEYS.AGENCIES] = redact(data[STORAGE_KEYS.AGENCIES]);
     return JSON.stringify(data, null, 2);
   }
 
   importBackup(jsonStr: string): boolean {
     try {
       const data = JSON.parse(jsonStr);
+      // Round 7: a redacted placeholder must never overwrite a real
+      // stored credential on restore.
+      const mergeCreds = (incoming: any, current: any[]) => {
+        if (!Array.isArray(incoming)) return incoming;
+        return incoming.map((r: any) => {
+          if (r && r.password === '__REDACTED__') {
+            const cur = (current || []).find((c: any) => c.id === r.id);
+            return cur?.password ? { ...r, password: cur.password } : { ...r, password: undefined };
+          }
+          return r;
+        });
+      };
+      if (data[STORAGE_KEYS.EMPLOYEES] !== undefined) {
+        data[STORAGE_KEYS.EMPLOYEES] = mergeCreds(data[STORAGE_KEYS.EMPLOYEES], this.getEmployees());
+      }
+      if (data[STORAGE_KEYS.AGENCIES] !== undefined) {
+        data[STORAGE_KEYS.AGENCIES] = mergeCreds(data[STORAGE_KEYS.AGENCIES], this.getAgencies());
+      }
       Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
         if (data[key] !== undefined) {
           this.setItem(key, data[key]);
@@ -3686,6 +3739,9 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.CUSTOMERS, freshCustomers);
 
     // 5. Reset Employees (Keep 1 active Admin Manager)
+    // Round 7: no default password — a one-time password is generated and
+    // returned in the reset message for the person performing the reset.
+    const factoryTempPassword = generateTempPassword();
     const freshEmployees: Employee[] = [
       {
         id: 'emp1',
@@ -3699,7 +3755,8 @@ class PharmacyDbService {
         cashHandoverSettled: 0,
         joinDate: new Date().toISOString().slice(0, 10),
         username: 'admin',
-        password: '123',
+        password: hashPassword(factoryTempPassword),
+        mustChangePassword: true,
         agencyId: 'central',
         agencyName: 'Main Branch / Central HQ',
         isActive: true
@@ -3726,16 +3783,16 @@ class PharmacyDbService {
       allData[STORAGE_KEYS.BATCHES] = [];
       fetch(apiUrl('/api/db/sync'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(allData)
       }).catch(() => {});
 
-      fetch(apiUrl('/api/lan-sync/reset'), { method: 'POST' }).catch(() => {});
+      fetch(apiUrl('/api/lan-sync/reset'), { method: 'POST', headers: authHeaders() }).catch(() => {});
 
       window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'all', action: 'factory_reset' } }));
     }
 
-    return { success: true, message: 'Database reset successfully for fresh client! All sales, inventory, and analytics reset to 0.' };
+    return { success: true, message: `Database reset successfully for fresh client! Admin one-time password (change at first login): ${factoryTempPassword}` };
   }
 
   // --- CATEGORIES & CATALOG MANAGEMENT ---
