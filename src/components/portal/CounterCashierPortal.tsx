@@ -362,7 +362,7 @@ export const CounterCashierPortal: React.FC = () => {
             {/* Receipts Table */}
             <div className="bg-white dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-md dark:shadow-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
                   <thead className="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="p-3 text-start">Invoice / Token #</th>
