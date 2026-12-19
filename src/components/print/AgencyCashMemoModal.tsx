@@ -19,7 +19,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
   onClose
 }) => {
   const { isPureEnglish, language } = useLanguage();
-  const isPureEnglishMode = isPureEnglish || (language === 'en' && settings.currencyCode !== 'PKR') || (Boolean(settings.currencyCode) && !['PKR', 'Rs', 'Rs.'].includes(settings.currencyCode!));
+  const isPureEnglishMode = isPureEnglish || (language === 'en' && settings.currencyCode !== 'PKR') || (Boolean(settings.currencyCode) && !['PKR', 'Rs', 'Rs'].includes(settings.currencyCode!));
   const [printMode, setPrintMode] = useState<'a4' | 'thermal'>(settings.defaultPrintFormat || 'a4');
   const memoRef = useRef<HTMLDivElement>(null);
   const cfg: ThermalSlipConfig = settings.thermalSlip || DEFAULT_THERMAL_SLIP_CONFIG;
