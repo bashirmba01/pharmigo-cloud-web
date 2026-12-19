@@ -359,7 +359,7 @@ export const PartnerOverviewTab: React.FC<PartnerOverviewTabProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in-50 slide-in-from-bottom-2 duration-300">
       {/* 1. Top Executive Welcome & Quick Action Bar */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-700/80 p-6 lg:p-7 shadow-2xl text-white">
+      <div className="preserve-dark relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-700/80 p-6 lg:p-7 shadow-2xl text-white">
         <div className="absolute top-0 end-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 start-1/3 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -697,7 +697,7 @@ export const PartnerOverviewTab: React.FC<PartnerOverviewTabProps> = ({
             {/* Hover Tooltip Overlay */}
             {hoveredPoint && (
               <div
-                className="absolute z-20 pointer-events-none -translate-x-1/2 -translate-y-full px-3 py-2 rounded-xl bg-slate-900 text-white border border-slate-700 shadow-2xl text-[11px] space-y-0.5"
+                className="absolute z-20 pointer-events-none -translate-x-1/2 -translate-y-full preserve-dark px-3 py-2 rounded-xl bg-slate-900 text-white border border-slate-700 shadow-2xl text-[11px] space-y-0.5"
                 style={{
                   left: `${(hoveredPoint.x / chartWidth) * 100}%`,
                   top: `${(hoveredPoint.y / chartHeight) * 100 - 10}%`
@@ -806,7 +806,7 @@ export const PartnerOverviewTab: React.FC<PartnerOverviewTabProps> = ({
       </div>
 
       {/* 5. Real-time Branch Vault Cash & HQ Remittance Station */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border-2 border-emerald-500/40 shadow-2xl relative overflow-hidden group">
+      <div className="preserve-dark p-5 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border-2 border-emerald-500/40 shadow-2xl relative overflow-hidden group">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-black">
