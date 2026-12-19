@@ -267,6 +267,8 @@ export interface Employee {
   salary: number;
   salaryType?: 'monthly' | 'daily' | 'fixed';
   canLogin?: boolean;
+  mustChangePassword?: boolean; // Round 7: one-time password must be changed at first login
+  pinHash?: string; // Round 7 Phase 3: hashed 4-digit cashier PIN for PIN-pad login (never plaintext)
   address?: string;
   emergencyPhone?: string;
   monthlySalesTarget?: number;
@@ -532,7 +534,8 @@ export interface AgencyBranch {
   marginPercent?: number;             // Medicine sales margin % if medicine_margin model
   commissionRate?: number;
   username?: string;                  // Dedicated login username for this partner
-  password?: string;                  // Dedicated login password
+  password?: string;                  // Dedicated login password (stored hashed, Round 7)
+  mustChangePassword?: boolean;       // Round 7: change at first login
   counters?: string[];                // Counters active at this branch (e.g. ['Counter 1', 'Counter 2'])
   status?: 'active' | 'suspended' | 'pending';
   dateJoined?: string;
