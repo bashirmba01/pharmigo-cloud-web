@@ -20,13 +20,13 @@ export interface BrandColorPreset {
 export const BRAND_COLOR_PRESETS: Record<Exclude<BrandThemeId, 'custom'>, BrandColorPreset> = {
   emerald: {
     id: 'emerald',
-    name: 'Emerald Teal (Signature)',
-    nameUr: 'زمردی سبز (ڈیفالٹ)',
-    primaryHex: '#10b981',
-    secondaryHex: '#14b8a6',
+    name: 'Awais Emerald & Gold (Signature)',
+    nameUr: 'زمردی اور سنہری (ڈیفالٹ)',
+    primaryHex: '#059669',
+    secondaryHex: '#d4af37',
     textAccentHex: '#34d399',
-    gradientClass: 'from-emerald-500 via-teal-400 to-cyan-400',
-    crossBgClass: 'from-emerald-600 to-teal-400',
+    gradientClass: 'from-emerald-400 via-teal-300 to-amber-300',
+    crossBgClass: 'from-emerald-600 to-amber-500',
     shadowClass: 'shadow-emerald-500/25',
     badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
     borderClass: 'border-emerald-500/30'
