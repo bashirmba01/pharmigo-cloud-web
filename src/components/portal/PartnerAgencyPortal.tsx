@@ -933,16 +933,23 @@ export const PartnerAgencyPortal: React.FC = () => {
       digitalProvider: 'JazzCash / Card'
     } : undefined;
 
-    const completed = db.completePendingSale(selectedPendingBill.id, {
-      paymentMode: billPaymentMode,
-      paidAmount: paidAmt,
-      changeAmount: changeAmt,
-      discountAmount: discountDeduction,
-      totalAmount: finalTotal,
-      cashierId: user.id,
-      cashierName: `${user.fullName} (${currentAgency.name} Cashier)`,
-      splitDetails: splitDet
-    });
+    let completed: SaleInvoice | null = null;
+    try {
+      completed = db.completePendingSale(selectedPendingBill.id, {
+        paymentMode: billPaymentMode,
+        paidAmount: paidAmt,
+        changeAmount: changeAmt,
+        discountAmount: discountDeduction,
+        totalAmount: finalTotal,
+        cashierId: user.id,
+        cashierName: `${user.fullName} (${currentAgency.name} Cashier)`,
+        splitDetails: splitDet
+      });
+    } catch (err: any) {
+      // Round 11: settlement re-validates batch expiry.
+      alert(err?.message || 'Sale blocked: expired medicine cannot be sold.');
+      return;
+    }
 
     if (completed) {
       sound.playSuccessChime();
@@ -1549,11 +1556,12 @@ export const PartnerAgencyPortal: React.FC = () => {
 
           {/* Language Switcher */}
           <button
-            onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
+            onClick={() => setLanguage(language === 'en' ? 'ru' : language === 'ru' ? 'ur' : 'en')}
+            title="Language: English → Roman Urdu → اردو"
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
           >
             <Globe className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-            <span className="uppercase font-mono">{language}</span>
+            <span className="font-mono">{language === 'ru' ? 'Roman' : language === 'ur' ? 'اردو' : language.toUpperCase()}</span>
           </button>
 
           <div className="hidden sm:block text-end ps-2 border-s border-slate-200 dark:border-slate-800">
@@ -5976,7 +5984,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                   Remittance Amount ({settings.currencySymbol || 'PKR'}) / رقم درج کریں <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute inset-y-0 start-0 ps-3.5 flex items-center text-emerald-400 font-mono font-bold text-xs">{settings.currencySymbol || 'Rs.'}</span>
+                  <span className="absolute inset-y-0 start-0 ps-3.5 flex items-center text-emerald-400 font-mono font-bold text-xs">{settings.currencySymbol || 'Rs'}</span>
                   <input
                     type="number"
                     required
@@ -6172,7 +6180,7 @@ export const PartnerAgencyPortal: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Bonus ({settings.currencySymbol || 'Rs.'})</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Bonus ({settings.currencySymbol || 'Rs'})</label>
                   <input
                     type="number"
                     min="0"
@@ -6182,7 +6190,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Deductions ({settings.currencySymbol || 'Rs.'})</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Deductions ({settings.currencySymbol || 'Rs'})</label>
                   <input
                     type="number"
                     min="0"
@@ -6702,7 +6710,7 @@ export const PartnerAgencyPortal: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-500 dark:text-slate-400 mb-1 text-[11px]">Discount ({settings.currencySymbol || 'Rs.'})</label>
+                    <label className="block text-slate-500 dark:text-slate-400 mb-1 text-[11px]">Discount ({settings.currencySymbol || 'Rs'})</label>
                     <input
                       type="number"
                       value={customDiscountRs || ''}
@@ -6836,7 +6844,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                       </div>
 
                       <div className="relative">
-                        <span className="absolute start-3 top-2.5 font-mono font-bold text-slate-400 text-xs">{settings.currencySymbol || 'Rs.'}</span>
+                        <span className="absolute start-3 top-2.5 font-mono font-bold text-slate-400 text-xs">{settings.currencySymbol || 'Rs'}</span>
                         <input
                           ref={tenderedInputRef}
                           type="number"
@@ -6877,7 +6885,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                               : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
-                          {settings.currencySymbol || 'Rs.'} {amt}
+                          {settings.currencySymbol || 'Rs'} {amt}
                         </button>
                       ))}
                     </div>
@@ -7492,7 +7500,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                         )}
                       </div>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs.'}</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-slate-400">{settings.currencySymbol || 'Rs'}</span>
                         <input
                           type="number"
                           step="any"
@@ -7736,7 +7744,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Trade Price TP ({settings.currencySymbol || 'Rs.'}) *</label>
+                  <label className="block font-bold text-slate-300 mb-1">Trade Price TP ({settings.currencySymbol || 'Rs'}) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -7749,7 +7757,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Retail Price MRP ({settings.currencySymbol || 'Rs.'}) *</label>
+                  <label className="block font-bold text-slate-300 mb-1">Retail Price MRP ({settings.currencySymbol || 'Rs'}) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -7865,9 +7873,9 @@ export const PartnerAgencyPortal: React.FC = () => {
 
               {/* Handover Amount with Quick Percentage Buttons */}
               <div className="space-y-2">
-                <label className="block text-slate-300 font-bold">Amount to Deposit into Till ({settings.currencySymbol || 'Rs.'}) / رقم برائے جمع ٹل *</label>
+                <label className="block text-slate-300 font-bold">Amount to Deposit into Till ({settings.currencySymbol || 'Rs'}) / رقم برائے جمع ٹل *</label>
                 <div className="relative">
-                  <span className="absolute start-3.5 top-2.5 text-slate-500 font-bold font-mono">{settings.currencySymbol || 'Rs.'}</span>
+                  <span className="absolute start-3.5 top-2.5 text-slate-500 font-bold font-mono">{settings.currencySymbol || 'Rs'}</span>
                   <input
                     type="number"
                     min="1"
