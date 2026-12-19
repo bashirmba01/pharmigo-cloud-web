@@ -4,6 +4,20 @@ import {
   CashSubmission, PartnerDeposit, SalaryPayment, BookerSettlementRecord, StockIndentOrder, ThermalSlipConfig, A4MemoConfig, PosTableConfig, VoucherConfig 
 } from '../types/pharmacy.ts';
 
+/**
+ * Round 15 (D18): new tenants are provisioned with this placeholder
+ * Drug Sale License value. It is a marker only — print surfaces must
+ * treat it as "not set" (see realDrugLicense) and never print it, and
+ * no fabricated license number may be substituted anywhere.
+ */
+export const DRUG_LICENSE_PLACEHOLDER = 'DSL-XXXX-XXXX';
+
+export const realDrugLicense = (value?: string | null): string => {
+  const v = (value || '').trim();
+  if (!v || v === DRUG_LICENSE_PLACEHOLDER) return '';
+  return v;
+};
+
 export const INITIAL_AGENCIES: AgencyBranch[] = [];
 
 export const INITIAL_PARTNER_DEPOSITS: PartnerDeposit[] = [];
@@ -116,7 +130,7 @@ export const DEFAULT_VOUCHER_CONFIG: VoucherConfig = {
   ntn: '',
   paperFormat: 'a4',
   showUrduDeclaration: true,
-  urduDeclarationText: 'مذکورہ بالا رقم میں نے کیش / آن لائن بینک ٹرانسفر کے ذریعے مکمل وصول پائی اور اب کوئی بقایا یا مطالبہ نہیں۔',
+  urduDeclarationText: 'میں تصدیق کرتا/کرتی ہوں کہ مذکورہ بالا رقم میں نے نقد / آن لائن بینک ٹرانسفر کے ذریعے مکمل طور پر وصول پائی ہے، اس واؤچر کے تحت اب میرا کوئی بقایا، دعویٰ یا مطالبہ باقی نہیں رہا، اور یہ وصولی میری مکمل رضامندی سے درج کی گئی ہے۔',
   preparedByTitle: 'Prepared By (اکاؤنٹس / کیشیئر)',
   checkedByTitle: 'Checked By (آڈیٹر / فارماسسٹ)',
   approvedByTitle: 'Approved By (مینجر / پارٹنر)',
@@ -141,10 +155,11 @@ export const INITIAL_SETTINGS: StoreSettings = {
   email: "",
   ntn: "",
   strn: "",
-  drugLicenseNo: "",
+  drugLicenseNo: DRUG_LICENSE_PLACEHOLDER,
   act1aTerms: "Goods supplied are subject to applicable Drug Act/Rules and vendor warranty requirements.",
   invoiceOtherTerms: "1. Goods once sold will not be taken back without original packing and bill. | 2. Fridge items cannot be returned.",
   lowStockAlert: 15,
+  expiryAlertDays: 90,
   defaultPaymentMode: "cash",
   currencyCode: "PKR",
   currencySymbol: "Rs.",
