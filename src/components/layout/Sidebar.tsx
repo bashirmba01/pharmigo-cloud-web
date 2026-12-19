@@ -10,6 +10,7 @@ import {
   LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 
 export type NavTab = 
@@ -404,12 +405,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {/* Drawer Header */}
             <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
               <div className="flex items-center gap-2">
-                <div 
-                  className={`w-8 h-8 rounded-xl text-white font-black text-base flex items-center justify-center shadow-md transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
-                  style={brandStyles.crossInlineStyle}
-                >
-                  ✚
-                </div>
+                <BrandLogo
+                  settings={settings}
+                  baseHeight={32}
+                  className="shrink-0"
+                  fallback={(
+                    <div
+                      className={`w-8 h-8 rounded-xl text-white font-black text-base flex items-center justify-center shadow-md transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
+                      style={brandStyles.crossInlineStyle}
+                    >
+                      ✚
+                    </div>
+                  )}
+                />
                 <div>
                   <span 
                     className={`font-extrabold text-sm block transition-all ${brandStyles.titleGradientClass || 'text-slate-900 dark:text-white'}`}
