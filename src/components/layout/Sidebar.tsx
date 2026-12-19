@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Building2, ShoppingCart, PackagePlus, RotateCcw, 
   History, Boxes, Users, Truck, Tag, ShieldAlert, 
   Receipt, UserCheck, Wallet, BarChart3, Settings, 
-  LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown
+  LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown, RefreshCw
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
 import { BrandLogo } from '../common/BrandLogo.tsx';
@@ -54,6 +54,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const brandStyles = getBrandStyles(settings);
 
+  // Mobile drawer: Escape closes it (backdrop tap + route select already do).
+  React.useEffect(() => {
+    if (!isMobileOpen || !onCloseMobile) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseMobile(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isMobileOpen, onCloseMobile]);
+
   // Round 8: collapsible desktop sidebar (icon rail), persisted per device
   const [collapsed, setCollapsed] = React.useState<boolean>(() => {
     try { return localStorage.getItem('pharmigo_sidebar_collapsed') === '1'; } catch { return false; }
@@ -87,6 +95,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const hideRailTip = () => setRailTip(null);
 
   const isPartnerAllowed = subscriptionService.isPartnerAllowed();
+
+  // Round 15 (D15): manual sync with visible feedback (syncing -> result).
+  const [syncState, setSyncState] = React.useState<{ busy: boolean; message: string; ok: boolean } | null>(null);
+  const handleManualSync = async (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    if (syncState?.busy) return;
+    setSyncState({ busy: true, message: 'Sync ho raha hai…', ok: true });
+    const result = await db.manualSync();
+    setSyncState({ busy: false, message: result.message, ok: result.ok });
+    window.setTimeout(() => setSyncState(prev => (prev && !prev.busy ? null : prev)), 6000);
+  };
 
   const navGroups = [
     {
@@ -283,7 +302,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
           <span>{tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')}</span>
           <span className="flex items-center gap-1.5">
-            <span className="text-lime-400 font-bold">● {tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
+            <button
+              type="button"
+              onClick={handleManualSync}
+              title={tr4('Sync now', 'ابھی سنک کریں', 'اوس هممهاله کړئ', 'مزامنة الآن')}
+              className="flex items-center gap-1 text-lime-400 font-bold hover:text-lime-300 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${syncState?.busy ? 'animate-spin' : ''}`} />
+              <span>{syncState?.busy ? tr4('Syncing…', 'سنک ہو رہا ہے…', 'هممهاله کېږي…', 'جارٍ المزامنة…') : tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
+            </button>
             <button
               type="button"
               aria-expanded={fleetOpen}
@@ -367,6 +394,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Rail tooltip — fixed position, rendered outside the scrollable nav
           so overflow never clips it; z-index above page content */}
+      {/* Round 15 (D15): sync result toast */}
+      {syncState && !syncState.busy && (
+        <div
+          role="status"
+          className={`fixed z-[130] bottom-24 end-4 max-w-[320px] rounded-2xl px-4 py-3 text-xs font-bold shadow-2xl border ${
+            syncState.ok
+              ? 'bg-emerald-600 text-white border-emerald-400/50'
+              : 'bg-rose-600 text-white border-rose-400/50'
+          }`}
+        >
+          {syncState.message}
+        </div>
+      )}
+
       {rail && railTip && (
         <div
           role="tooltip"
@@ -435,7 +476,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <button
                 onClick={onCloseMobile}
-                className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer transition-colors"
+                aria-label={tr4("Close Menu", "مینو بند کریں", "مینو بند کړئ", "إغلاق القائمة")}
+                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer transition-colors"
                 title={tr4("Close Menu", "مینو بند کریں", "مینو بند کړئ", "إغلاق القائمة")}
               >
                 <X className="w-5 h-5" />
