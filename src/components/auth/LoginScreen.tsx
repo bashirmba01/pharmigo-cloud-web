@@ -8,6 +8,7 @@ import {
   Building2, Store, MapPin, CheckCircle2, Globe, Smartphone, Zap, Sun, Moon
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
@@ -351,13 +352,20 @@ export const LoginScreen: React.FC = () => {
               <span>✦</span>
             </div>
 
-            {/* Medical Cross Logo */}
-            <div 
-              className={`w-11 h-11 sm:w-14 sm:h-14 mx-auto rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black text-white shadow-lg transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
-              style={brandStyles.crossInlineStyle}
-            >
-              ✚
-            </div>
+            {/* Store Logo (falls back to Medical Cross when none set) */}
+            <BrandLogo
+              settings={settings}
+              baseHeight={56}
+              block
+              fallback={(
+                <div
+                  className={`w-11 h-11 sm:w-14 sm:h-14 mx-auto rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black text-white shadow-lg transition-all ${brandStyles.crossBgClass} ${brandStyles.crossShadowClass}`}
+                  style={brandStyles.crossInlineStyle}
+                >
+                  ✚
+                </div>
+              )}
+            />
 
             {/* Neon Title */}
             <div>

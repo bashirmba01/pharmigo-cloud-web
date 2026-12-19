@@ -12,6 +12,7 @@ import { Product, MedicineBatch, PaymentMode, SaleInvoice, UnitDispenseType, Cas
 import { DEFAULT_POS_TABLE_CONFIG } from '../../services/seedData.ts';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { 
   Search, Barcode, Trash2, Plus, Minus, 
   ShoppingCart, ShieldAlert, PauseCircle, PlayCircle, 
@@ -1043,6 +1044,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         {/* Cashier & Counter Official Status Dossier Bar */}
         <div className="mb-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
+            <BrandLogo settings={settings} baseHeight={32} className="shrink-0" />
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 flex items-center justify-center font-bold text-xs flex-shrink-0 shadow-sm border border-emerald-500/20">
               {user.photo ? (
                 <img src={user.photo} alt={user.fullName} className="w-full h-full object-cover" />

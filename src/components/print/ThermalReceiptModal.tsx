@@ -4,6 +4,7 @@ import { DEFAULT_THERMAL_SLIP_CONFIG } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
+import { BrandLogo } from '../common/BrandLogo.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { Printer, MessageSquare, X } from 'lucide-react';
 
@@ -84,6 +85,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
             {/* Header: Store Identity & POS No */}
             <div className="text-center space-y-0.5 pb-2">
+              <BrandLogo settings={settings} baseHeight={36} block />
               <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                 {(!invoice.orderType || invoice.orderType === 'retail')
                   ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
