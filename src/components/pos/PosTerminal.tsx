@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { analyzeBatchExpiry } from '../../utils/fefo.ts';
+import { analyzeBatchExpiry, isBatchSellable, isBatchExpired, sortBatchesFEFO, type BlockedCartLine } from '../../utils/fefo.ts';
 import { sound } from '../../services/soundService.ts';
 import { lanSync } from '../../services/lanSync.ts';
 import { Product, MedicineBatch, PaymentMode, SaleInvoice, UnitDispenseType, CashSubmission, AgencyNotification, WALK_IN_CUSTOMER, PosTableConfig } from '../../types/pharmacy.ts';
@@ -116,7 +116,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     patientCnic, setPatientCnic, discountPercent, setDiscountPercent,
     manualDiscountRs, setManualDiscountRs, privacyMode, billingMode, setBillingMode,
     addToCart, removeFromCart, updateQuantity, updateBonusQuantity, changeUnitType, updateCartItem,
-    clearCart, heldCarts, holdCurrentCart, resumeHeldCart, deleteHeldCart,
+    clearCart, cartError, clearCartError, validateCartExpiry, removeExpiredLines,
+    heldCarts, holdCurrentCart, resumeHeldCart, deleteHeldCart,
     subtotal, discountAmount, totalAmount, isNarcoticPresent, totalItemsCount
   } = useCart();
 
@@ -190,6 +191,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [selectedProductForBatch, setSelectedProductForBatch] = useState<Product | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [expiredBlockLines, setExpiredBlockLines] = useState<BlockedCartLine[]>([]);
+  const [showExpiredBlockModal, setShowExpiredBlockModal] = useState(false);
   const [showHeldModal, setShowHeldModal] = useState(false);
   const [showNarcoticModal, setShowNarcoticModal] = useState(false);
   const [showSplitPaymentModal, setShowSplitPaymentModal] = useState(false);
@@ -206,6 +209,30 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const [splitDigital, setSplitDigital] = useState<number>(0);
   const [digitalProvider, setDigitalProvider] = useState<string>('JazzCash / EasyPaisa');
   const [posError, setPosError] = useState<string | null>(null);
+
+  // Round 11: surface cart-level expiry blocks (line mutated after its
+  // batch expired, held basket resumed with expired lines) in the POS
+  // error banner.
+  useEffect(() => {
+    if (cartError) {
+      setPosError(cartError);
+      clearCartError();
+    }
+  }, [cartError, clearCartError]);
+
+  // Round 11 checkout gate: re-validate every cart line against live
+  // batch records before any sale/token is created. Returns true when
+  // the sale may proceed; otherwise opens the blocked-lines dialog.
+  const expiryGatePassed = (): boolean => {
+    const blocked = validateCartExpiry();
+    if (blocked.length > 0) {
+      sound.playErrorAlert();
+      setExpiredBlockLines(blocked);
+      setShowExpiredBlockModal(true);
+      return false;
+    }
+    return true;
+  };
 
   // Cash Submission Modal State
   const [showCashSubmitModal, setShowCashSubmitModal] = useState(false);
@@ -709,6 +736,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setPosError('Please add items to cart before generating token bill.');
       return;
     }
+    if (!expiryGatePassed()) return;
 
     // Narcotic Check
     if (isNarcoticPresent && (!doctorName.trim() || !patientCnic.trim())) {
@@ -832,6 +860,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setPosError('Please add items to cart before checkout.');
       return;
     }
+    if (!expiryGatePassed()) return;
 
     // Narcotic Check
     if (isNarcoticPresent && (!doctorName.trim() || !patientCnic.trim())) {
@@ -963,21 +992,29 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     const paid = parseFloat(billPaidAmount) || finalTotal;
     const change = Math.max(0, paid - finalTotal);
 
-    const completed = db.completePendingSale(selectedPendingBill.id, {
-      paymentMode: billPaymentMode,
-      paidAmount: billPaymentMode === 'credit' ? 0 : paid,
-      changeAmount: billPaymentMode === 'credit' ? 0 : change,
-      discountAmount: finalDiscount,
-      totalAmount: finalTotal,
-      cashierId: user.id,
-      cashierName: user.fullName,
-      cashierCnic: user.cnic || '',
-      splitDetails: billPaymentMode === 'split' ? {
-        cashAmount: billSplitCash,
-        digitalAmount: billSplitDigital,
-        digitalProvider: billDigitalProvider
-      } : undefined
-    });
+    let completed: SaleInvoice | null = null;
+    try {
+      completed = db.completePendingSale(selectedPendingBill.id, {
+        paymentMode: billPaymentMode,
+        paidAmount: billPaymentMode === 'credit' ? 0 : paid,
+        changeAmount: billPaymentMode === 'credit' ? 0 : change,
+        discountAmount: finalDiscount,
+        totalAmount: finalTotal,
+        cashierId: user.id,
+        cashierName: user.fullName,
+        cashierCnic: user.cnic || '',
+        splitDetails: billPaymentMode === 'split' ? {
+          cashAmount: billSplitCash,
+          digitalAmount: billSplitDigital,
+          digitalProvider: billDigitalProvider
+        } : undefined
+      });
+    } catch (err: any) {
+      // Round 11: token settlement re-validates expiry — show the block.
+      sound.playErrorAlert();
+      setPosError(err?.message || 'Sale blocked.');
+      return;
+    }
 
     if (completed) {
       sound.playSuccessChime();
@@ -1030,7 +1067,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </select>
               </div>
               <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                <span>🪪 {user.cnic || '—'}</span>
+                <span dir="ltr" className="whitespace-nowrap font-mono">🪪 {user.cnic || '—'}</span>
                 <span>•</span>
                 <span>🏢 {effectiveAgencyName}</span>
               </div>
@@ -1218,11 +1255,16 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               {/* Search Dropdown Results with Prefix Priority & Arrow/PageUp/PageDown Highlight */}
               {searchResults.length > 0 && (
-                <div className="absolute start-0 end-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                <div className="absolute start-0 end-0 top-full mt-1.5 min-w-[340px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
                   {searchResults.map((prod, idx) => {
                     const isHighlighted = idx === highlightedIndex;
+                    // Sellable stock only (FEFO list excludes expired);
+                    // expired-only products are marked BLOCKED (Round 11).
                     const prodBatches = db.getFefoBatchesForProduct(prod.id);
                     const totalAvailable = prodBatches.reduce((s, b) => s + b.stockQty, 0);
+                    const expiredOnlyStock = totalAvailable <= 0
+                      ? allBatches.filter(b => b.productId === prod.id && b.stockQty > 0 && isBatchExpired(b)).reduce((s, b) => s + b.stockQty, 0)
+                      : 0;
                     const tpPrice = prod.tp || Math.round(prod.salePrice * 0.85 * 100) / 100;
                     return (
                       <button
@@ -1240,9 +1282,14 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           <MedicineImage product={prod} size="sm" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className={`font-black text-xs truncate ${isHighlighted ? 'text-white' : 'text-slate-900 dark:text-white group-hover:text-emerald-500'}`}>
+                              <span title={prod.name} className={`pos-search-name font-black text-xs line-clamp-2 break-words ${isHighlighted ? 'text-white' : 'text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400'}`}>
                                 {prod.name}
                               </span>
+                              {expiredOnlyStock > 0 && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-600 text-white">
+                                  EXPIRED — BLOCKED
+                                </span>
+                              )}
                               {prod.isNarcotic && (
                                 <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${isHighlighted ? 'bg-white/20 text-white' : 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30'}`}>
                                   CONTROLLED
@@ -1252,10 +1299,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 📍 {prod.rackLocation || 'Shelf 1'}
                               </span>
                             </div>
-                            <p className={`text-[11px] truncate font-mono flex items-center gap-1.5 mt-0.5 ${isHighlighted ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                              <span>{prod.salt}</span>
+                            <p title={`${prod.salt || ''} ${prod.company || ''}`} className={`text-[11px] font-mono flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 ${isHighlighted ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-400'}`}>
+                              <span className="break-words">{prod.salt}</span>
                               <span>•</span>
-                              <span>{prod.company}</span>
+                              <span className="break-words">{prod.company}</span>
                               {prod.sku && (
                                 <>
                                   <span>•</span>
@@ -1270,8 +1317,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             <div className={`text-xs font-bold font-mono ${isHighlighted ? 'text-white font-black' : 'text-emerald-600 dark:text-emerald-400'}`}>
                               TP: {formatMoney(tpPrice, settings.currencySymbol)}
                             </div>
-                            <div className={`text-[10px] font-semibold ${isHighlighted ? 'text-emerald-100' : (totalAvailable > 0 ? 'text-slate-500 dark:text-slate-400' : 'text-rose-500')}`}>
-                              Stock: {totalAvailable} packs
+                            <div className={`text-[10px] font-semibold ${isHighlighted ? 'text-emerald-100' : (totalAvailable > 0 ? 'text-slate-600 dark:text-slate-400' : 'text-rose-600 dark:text-rose-400')}`}>
+                              {expiredOnlyStock > 0 ? `Expired: ${expiredOnlyStock} packs` : `Stock: ${totalAvailable} packs`}
                             </div>
                           </div>
                           {totalAvailable === 0 && (
@@ -1528,35 +1575,63 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
                   return productsWithStock.slice(0, 10).map((prod) => {
                     const prodBatches = allBatches.filter(b => b.productId === prod.id);
-                    const totalStock = prodBatches.reduce((s, b) => s + b.stockQty, 0);
+                    // Round 11: sellable stock excludes expired batches.
+                    // A product whose only stock is expired renders as a
+                    // disabled BLOCKED tile, never as green in-stock.
+                    const sellableStock = prodBatches.filter(b => isBatchSellable(b)).reduce((s, b) => s + b.stockQty, 0);
+                    const expiredStock = prodBatches.filter(b => b.stockQty > 0 && isBatchExpired(b)).reduce((s, b) => s + b.stockQty, 0);
+                    const blockedOnly = sellableStock <= 0 && expiredStock > 0;
                     return (
                       <button
                         key={prod.id}
                         type="button"
+                        disabled={blockedOnly}
                         onClick={() => handleSelectProduct(prod)}
-                        className="p-3 rounded-2xl bg-white dark:bg-slate-800/90 border border-slate-200 hover:border-emerald-500 dark:border-slate-700/80 dark:hover:border-emerald-500 text-start transition-all hover:shadow-lg hover:scale-[1.02] cursor-pointer group flex flex-col justify-between min-h-[95px]"
+                        title={blockedOnly ? 'Expired stock — sale blocked. Supplier return me bhejen.' : prod.name}
+                        className={`p-3 rounded-2xl bg-white dark:bg-slate-800/90 border text-start transition-all flex flex-col justify-between min-h-[95px] group ${
+                          blockedOnly
+                            ? 'border-rose-300 dark:border-rose-500/50 bg-rose-50 dark:bg-rose-950/30 cursor-not-allowed opacity-90'
+                            : 'border-slate-200 hover:border-emerald-500 dark:border-slate-700/80 dark:hover:border-emerald-500 hover:shadow-lg hover:scale-[1.02] cursor-pointer'
+                        }`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-1">
-                            <span className="font-black text-xs text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 line-clamp-1">
+                            <span className={`pos-tile-name font-black text-xs line-clamp-1 ${blockedOnly ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400'}`}>
                               {prod.name}
                             </span>
-                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono font-bold shrink-0">
-                              {totalStock} in stock
-                            </span>
+                            {blockedOnly ? (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-600 text-white font-black shrink-0">
+                                EXPIRED — BLOCKED
+                              </span>
+                            ) : (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono font-bold shrink-0">
+                                {sellableStock} in stock
+                              </span>
+                            )}
                           </div>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
+                          <p className="text-[10px] text-slate-600 dark:text-slate-400 font-mono truncate mt-0.5">
                             {prod.company || prod.salt}
                           </p>
+                          {expiredStock > 0 && !blockedOnly && (
+                            <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+                              ⚠ {expiredStock} expired — blocked
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between pt-2 mt-1 border-t border-slate-100 dark:border-slate-700/50 text-[11px]">
-                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className={`font-mono font-bold ${blockedOnly ? 'text-rose-700 dark:text-rose-300 line-through' : 'text-emerald-700 dark:text-emerald-400'}`}>
                             {formatMoney(prod.salePrice, settings)}
                           </span>
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
-                            + Add
-                          </span>
+                          {blockedOnly ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-rose-600/10 text-rose-700 dark:text-rose-300">
+                              Not sellable
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                              + Add
+                            </span>
+                          )}
                         </div>
                       </button>
                     );
@@ -1610,8 +1685,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     ? item.tpPercent 
                     : (item.mrp && item.mrp > 0 ? Math.round(((item.mrp - currentTp) / item.mrp) * 100 * 10) / 10 : 15);
                   const currentDisc = item.discountPercent !== undefined ? item.discountPercent : 0;
+                  const lineExpired = expAnalysis.status === 'expired';
                   return (
-                    <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors group">
+                    <tr key={item.id} className={`transition-colors group ${lineExpired ? 'bg-rose-50 dark:bg-rose-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/30'}`}>
                       {/* Product Name */}
                       <td className="py-2.5 ps-2">
                         <div className="flex items-center gap-2.5">
@@ -1644,6 +1720,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           <span className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-bold border ${expAnalysis.badgeColor}`}>
                             {expAnalysis.badgeTextEn} ({item.expiryDate})
                           </span>
+                          {lineExpired && (
+                            <span className="block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-600 text-white w-fit">
+                              BLOCKED — checkout nahi hoga
+                            </span>
+                          )}
                         </td>
                       )}
 
@@ -2416,53 +2497,125 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 1. Multiple Batches Selection Modal (FEFO Guidance) */}
       {showBatchModal && selectedProductForBatch && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <MedicineImage product={selectedProductForBatch} size="md" />
                 <div>
-                  <h3 className="font-bold text-white text-base">Select Batch (FEFO Prioritized)</h3>
-                  <p className="text-xs text-slate-400">{selectedProductForBatch.name} • {selectedProductForBatch.salt}</p>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base">Select Batch (FEFO Prioritized)</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">{selectedProductForBatch.name} • {selectedProductForBatch.salt}</p>
                 </div>
               </div>
-              <button onClick={() => setShowBatchModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowBatchModal(false)} className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-2 max-h-72 overflow-y-auto">
-              {db.getFefoBatchesForProduct(selectedProductForBatch.id).map((b, idx) => {
-                const exp = analyzeBatchExpiry(b.expiryDate);
-                return (
-                  <button
-                    key={b.id}
-                    onClick={() => handleBatchSelected(b)}
-                    className="w-full text-start p-3.5 rounded-2xl bg-slate-800 hover:bg-emerald-500/10 border border-slate-700 hover:border-emerald-500/40 transition-all flex items-center justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-white text-sm">{b.batchNo}</span>
-                        {idx === 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black border border-emerald-500/30">
-                            Recommended (Earliest Expiry)
-                          </span>
-                        )}
+              {(() => {
+                // Sellable batches first (FEFO), expired batches listed
+                // last as disabled BLOCKED rows (Round 11).
+                const allForProduct = sortBatchesFEFO(allBatches.filter(b => b.productId === selectedProductForBatch.id && b.stockQty > 0));
+                const sellable = allForProduct.filter(b => isBatchSellable(b));
+                const expired = allForProduct.filter(b => !isBatchSellable(b));
+                const ordered = [...sellable, ...expired];
+                if (ordered.length === 0) {
+                  return <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-6">No batches with stock for this medicine.</p>;
+                }
+                return ordered.map((b) => {
+                  const exp = analyzeBatchExpiry(b.expiryDate);
+                  const blocked = !isBatchSellable(b);
+                  const isRecommended = !blocked && sellable[0]?.id === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => handleBatchSelected(b)}
+                      title={blocked ? 'Expired batch — sale blocked' : `Batch ${b.batchNo}`}
+                      className={`w-full text-start p-3.5 rounded-2xl border transition-all flex items-center justify-between ${
+                        blocked
+                          ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/40 cursor-not-allowed opacity-90'
+                          : 'bg-slate-50 dark:bg-slate-800 hover:bg-emerald-500/10 border-slate-200 dark:border-slate-700 hover:border-emerald-500/40 cursor-pointer'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`font-mono font-bold text-sm ${blocked ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-white'}`}>{b.batchNo}</span>
+                          {isRecommended && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-black border border-emerald-500/30">
+                              Recommended (Earliest Expiry)
+                            </span>
+                          )}
+                          {blocked && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                              EXPIRED — BLOCKED
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                          Expiry: <span className={`font-bold ${blocked ? 'text-rose-700 dark:text-rose-300' : 'text-slate-900 dark:text-white'}`}>{b.expiryDate || '—'}</span>
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Expiry: <span className="font-bold text-white">{b.expiryDate}</span>
-                      </p>
-                    </div>
-                    <div className="text-end">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${exp.badgeColor}`}>
-                        {exp.badgeTextEn}
-                      </span>
-                      <div className="text-xs font-bold text-slate-300 mt-1">
-                        Stock: {b.stockQty} packs
+                      <div className="text-end">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${exp.badgeColor}`}>
+                          {exp.badgeTextEn}
+                        </span>
+                        <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1">
+                          Stock: {b.stockQty} packs
+                        </div>
                       </div>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1b. Expired checkout block dialog (Round 11) */}
+      {showExpiredBlockModal && (
+        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border-2 border-rose-400 dark:border-rose-500/60 p-6 shadow-2xl space-y-4" role="alertdialog" aria-modal="true">
+            <div className="flex items-start gap-3">
+              <span className="text-3xl" aria-hidden="true">⛔</span>
+              <div>
+                <h3 className="font-black text-rose-700 dark:text-rose-300 text-base">Expired Dawa — Sale Blocked</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                  Cart me expired batch mojood hai. Expired dawa farokht nahi ho sakti — pehle ye items cart se hatayen, phir checkout karen. In batches ko shelf se hata kar supplier return me bhejen.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2 max-h-56 overflow-y-auto">
+              {expiredBlockLines.map((line, i) => (
+                <div key={i} className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-rose-900 dark:text-rose-100 break-words">{line.productName}</div>
+                    <div className="text-[11px] font-mono text-rose-700 dark:text-rose-300">
+                      Batch {line.batchNo} • Expiry {line.expiryDate}
+                      {line.reason === 'expiry_missing' ? ' • expiry درج nahi' : line.reason === 'batch_missing' ? ' • batch record nahi mila' : ''}
                     </div>
-                  </button>
-                );
-              })}
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black shrink-0">BLOCKED</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => { removeExpiredLines(); setShowExpiredBlockModal(false); setPosError(null); }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
+              >
+                Expired Items Hatayen
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExpiredBlockModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-black cursor-pointer"
+              >
+                Band Karo
+              </button>
             </div>
           </div>
         </div>
@@ -2471,10 +2624,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 2. Held Carts Modal */}
       {showHeldModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="font-bold text-white text-base">{t('held_carts_modal_title')}</h3>
-              <button onClick={() => setShowHeldModal(false)} className="text-slate-400 hover:text-white">
+          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">{t('held_carts_modal_title')}</h3>
+              <button onClick={() => setShowHeldModal(false)} className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -2484,13 +2637,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <p className="text-center text-xs text-slate-500 py-6">No baskets currently on hold.</p>
               ) : (
                 heldCarts.map(cart => (
-                  <div key={cart.id} className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-between gap-3">
+                  <div key={cart.id} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-bold text-white text-xs">{cart.customerName}</div>
-                      <p className="text-[11px] text-slate-400">
+                      <div className="font-bold text-slate-900 dark:text-white text-xs">{cart.customerName}</div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
                         {cart.items.length} items • Held at {new Date(cart.heldAt).toLocaleTimeString()}
                       </p>
-                      <div className="text-xs font-bold text-emerald-400 font-mono mt-1">
+                      <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 font-mono mt-1">
                         {formatMoney(cart.totalAmount, settings.currencySymbol)}
                       </div>
                     </div>
@@ -2519,35 +2672,37 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       {/* 3. Narcotic Prescription Details Modal */}
       {showNarcoticModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-indigo-500/40 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 pb-3 border-b border-slate-800">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-500/40 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <ShieldAlert className="w-6 h-6 text-indigo-400" />
               <div>
-                <h3 className="font-bold text-white text-base">Schedule G Prescription Record</h3>
-                <p className="text-[11px] text-slate-400">Required by Drug Regulatory Authority (DRAP)</p>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">Schedule G Prescription Record</h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Required by Drug Regulatory Authority (DRAP)</p>
               </div>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{t('doctor_name')} *</label>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">{t('doctor_name')} *</label>
                 <input
                   type="text"
                   placeholder="e.g. Tariq Tareen (FCPS)"
                   value={doctorName}
                   onChange={e => setDoctorName(e.target.value)}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
+                  className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">{t('patient_cnic')} *</label>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">{t('patient_cnic')} *</label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  dir="ltr"
                   placeholder="e.g. 54400-1234567-1"
                   value={patientCnic}
                   onChange={e => setPatientCnic(e.target.value)}
-                  className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                  className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono whitespace-nowrap"
                 />
               </div>
 
@@ -2676,7 +2831,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     {tLabel('Counter Cash Handover', 'کاؤنٹر کیش جمع کروائیں')}
                   </h3>
                   <p className="text-[10px] text-slate-400 font-mono">
-                    {user.counterNo || 'Counter 1'} • {user.fullName} (CNIC: {user.cnic || 'N/A'})
+                    {user.counterNo || 'Counter 1'} • {user.fullName} (CNIC: <span dir="ltr" className="whitespace-nowrap font-mono">{user.cnic || 'N/A'}</span>)
                   </p>
                 </div>
               </div>
