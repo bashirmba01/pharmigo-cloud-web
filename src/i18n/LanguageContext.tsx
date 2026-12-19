@@ -22,8 +22,14 @@ export function cleanPureEnglish(text: string): string {
     return ' ' + enPart.trim();
   });
 
-  // Pattern 2: Any parentheses containing Urdu/Arabic (including mixed examples): strip cleanly
-  str = str.replace(/\s*\([^)]*[\u0600-\u06FF][^)]*\)/g, '');
+  // Pattern 2: Any parentheses containing Urdu/Arabic (including mixed examples): strip cleanly.
+  // Space-safe: when the parenthetical is wedged between two word characters
+  // (e.g. 'Authentication(تصدیق)Required'), leave a space so words never glue.
+  str = str.replace(/\s*\([^)]*[\u0600-\u06FF][^)]*\)/g, (match, offset: number, whole: string) => {
+    const before = whole[offset - 1] || '';
+    const after = whole[offset + match.length] || '';
+    return /[A-Za-z0-9]/.test(before) && /[A-Za-z0-9]/.test(after) ? ' ' : '';
+  });
 
   // Pattern 3: English / Urdu: e.g. 'Tokens / ٹوکن بلز' -> 'Tokens'
   str = str.replace(/\s*\/\s*[\u0600-\u06FF][\u0600-\u06FF\s،۔؛!؟-]*/g, ' ');
@@ -34,13 +40,17 @@ export function cleanPureEnglish(text: string): string {
   // Pattern 5: Trailing Urdu after dash, colon, or bullet
   str = str.replace(/\s*[-•:]\s*[\u0600-\u06FF].*$/g, '');
 
-  // Pattern 6: Any remaining Urdu characters mixed with English
+  // Pattern 6: Any remaining Urdu characters mixed with English.
+  // Replace Urdu runs with a space (never '') so Latin words on both sides
+  // cannot glue together ('3غلطwrong' -> '3 wrong', not '3wrong').
   if (/[a-zA-Z]/.test(str) && /[\u0600-\u06FF]/.test(str)) {
-    str = str.replace(/[\u0600-\u06FF]+/g, '');
+    str = str.replace(/[\u0600-\u06FF]+/g, ' ');
   }
 
-  // Cleanup redundant whitespaces
+  // Cleanup redundant whitespaces and space-before-punctuation artifacts
   str = str.replace(/\s{2,}/g, ' ');
+  str = str.replace(/\s+([,.:;!?%])/g, '$1');
+  str = str.replace(/\(\s+/g, '(');
   return str.trim();
 }
 
@@ -72,6 +82,22 @@ interface LanguageContextType {
 }
 
 const translations = { en, ur, ps, ar, ru };
+
+// Reverse UI_PHRASES lookup (Urdu/Pashto/Arabic -> English) so pure-Urdu
+// hardcoded labels still render in English under EN / Roman Urdu modes
+// instead of leaking Urdu script into an English UI.
+let reversePhraseCache: Map<string, string> | null = null;
+const reversePhrase = (text: string): string | null => {
+  if (!reversePhraseCache) {
+    reversePhraseCache = new Map();
+    for (const [enText, set] of Object.entries(UI_PHRASES)) {
+      for (const val of [set.ur, set.ps, set.ar]) {
+        if (val && !reversePhraseCache.has(val.trim())) reversePhraseCache.set(val.trim(), enText);
+      }
+    }
+  }
+  return reversePhraseCache.get(text.trim()) || null;
+};
 const originalTextCache = new WeakMap<Node, string>();
 const lastAppliedTranslationCache = new WeakMap<Node, string>();
 
@@ -148,11 +174,17 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
           return cleanPureEnglish(rawSource);
         }
+        if (/[\u0600-\u06FF]/.test(rawSource)) {
+          return reversePhrase(rawSource) || rawSource;
+        }
         return rawSource;
       }
       if (isPureEnglish) {
         if (/[\u0600-\u06FF]/.test(rawSource) && /[a-zA-Z]/.test(rawSource)) {
           return cleanPureEnglish(rawSource);
+        }
+        if (/[\u0600-\u06FF]/.test(rawSource)) {
+          return reversePhrase(rawSource) || rawSource;
         }
         return rawSource;
       }
