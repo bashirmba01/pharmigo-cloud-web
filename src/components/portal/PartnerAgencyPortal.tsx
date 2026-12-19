@@ -2609,7 +2609,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             <th className="p-3 text-start">Date & Time</th>
@@ -2730,7 +2730,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-3 text-start">Medicine Name</th>
@@ -2919,7 +2919,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 {/* 1. Staff Directory Sub-Tab */}
                 {branchStaffTab === 'directory' && (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-start">
+                    <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="p-3 text-start">Employee Name & Photo</th>
@@ -3526,7 +3526,7 @@ export const PartnerAgencyPortal: React.FC = () => {
 
                     {/* Table of Bills / Slips */}
                     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             <th className="p-3 text-start">Token & Invoice #</th>
@@ -3716,7 +3716,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                     </div>
 
                     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-xs text-start">
+                      <table className="w-full min-w-[600px] text-xs text-start">
                         <thead className="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             <th className="p-2.5 text-start">Deposit Ref #</th>
@@ -3802,7 +3802,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-800">
                       <tr>
                         <th className="p-3 text-start">Category</th>
@@ -3906,7 +3906,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-start">
+                  <table className="w-full min-w-[600px] text-xs text-start">
                     <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-800">
                       <tr>
                         <th className="p-3 text-start">Client / Store Name</th>
@@ -4375,7 +4375,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-start">
+                    <table className="w-full min-w-[600px] text-xs text-start">
                       <thead className="bg-slate-900 text-slate-400 uppercase font-semibold border-b border-slate-800">
                         <tr>
                           <th className="p-3 text-start">Invoice #</th>
@@ -4637,7 +4637,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                       </div>
 
                       <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-start">
+                        <table className="w-full min-w-[600px] text-xs text-start">
                           <thead className="bg-slate-900 text-slate-400 uppercase font-semibold border-b border-slate-800">
                             <tr>
                               <th className="p-3 text-start">Rule Description</th>
@@ -4769,7 +4769,7 @@ export const PartnerAgencyPortal: React.FC = () => {
 
                       {/* Credentials Table */}
                       <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-start">
+                        <table className="w-full min-w-[600px] text-xs text-start">
                           <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold border-b border-slate-800">
                             <tr>
                               <th className="p-3 text-start">Staff Member</th>
@@ -6551,8 +6551,8 @@ export const PartnerAgencyPortal: React.FC = () => {
               </div>
 
               {/* Medicines Items Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-xs text-start">
+              <div className="border border-slate-200 rounded-xl table-scroll">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                     <tr>
                       <th className="p-2.5 text-center w-8">#</th>
@@ -8051,7 +8051,7 @@ export const PartnerAgencyPortal: React.FC = () => {
               </h4>
 
               <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-950 text-slate-400 uppercase font-semibold border-b border-slate-800">
                     <tr>
                       <th className="p-3 text-start">Client / Medical Store</th>
