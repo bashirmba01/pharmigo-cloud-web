@@ -825,8 +825,8 @@ export const CentralWarehouseConsole: React.FC<CentralWarehouseConsoleProps> = (
                       </div>
 
                       {/* Items Overview Table */}
-                      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden text-xs">
-                        <table className="w-full text-start">
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-2xl table-scroll text-xs">
+                        <table className="w-full min-w-[560px] text-start">
                           <thead className="bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                             <tr>
                               <th className="p-2 text-start">Medicine Description</th>
@@ -893,7 +893,7 @@ export const CentralWarehouseConsole: React.FC<CentralWarehouseConsoleProps> = (
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-start">
+                <table className="w-full min-w-[600px] text-xs text-start">
                   <thead className="bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="p-3 text-start">Indent #</th>
@@ -1019,8 +1019,8 @@ export const CentralWarehouseConsole: React.FC<CentralWarehouseConsoleProps> = (
               </div>
 
               {/* Items Verification Grid */}
-              <div className="border border-slate-800 rounded-2xl overflow-hidden">
-                <table className="w-full text-start">
+              <div className="border border-slate-800 rounded-2xl table-scroll">
+                <table className="w-full min-w-[560px] text-start">
                   <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase font-bold border-b border-slate-800">
                     <tr>
                       <th className="p-2.5 text-start">Medicine</th>
@@ -1233,8 +1233,8 @@ export const CentralWarehouseConsole: React.FC<CentralWarehouseConsoleProps> = (
                 </div>
               </div>
 
-              <div className="border border-slate-300 rounded-xl overflow-hidden mt-2">
-                <table className="w-full text-start text-[11px]">
+              <div className="border border-slate-300 rounded-xl table-scroll mt-2">
+                <table className="w-full min-w-[560px] text-start text-xs">
                   <thead className="bg-slate-100 uppercase font-bold border-b border-slate-300 text-[9.5px]">
                     <tr>
                       <th className="p-2 text-start">#</th>
