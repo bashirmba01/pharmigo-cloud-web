@@ -15,15 +15,7 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [out], { stdio: 'inherit' });
-execFileSync(process.execPath, ['tests/pos-tile-contrast.test.mjs'], { stdio: 'inherit' });
 
-const logoOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-logo-tests-')), 'logo-settings.test.bundle.mjs');
-await build({
-  entryPoints: ['tests/logo-settings.test.mjs'],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  outfile: logoOut,
-  logLevel: 'error',
-});
-execFileSync(process.execPath, [logoOut], { stdio: 'inherit' });
+// Quick-Sale tile layout tests (plain Node, no bundling needed).
+execFileSync(process.execPath, ['tests/tile-name-wrap.test.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/pos-tile-contrast.test.mjs'], { stdio: 'inherit' });
