@@ -313,7 +313,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       counterName: activeCounterNo,
       cashierId: user.id,
       cashierName: user.fullName,
-      cashierCnic: user.cnic || '54400-1234567-1',
+      cashierCnic: user.cnic || '',
       amount: amt,
       receivedBy: cashSubmitReceiver,
       timestamp: new Date().toISOString(),
@@ -764,7 +764,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       soldAt: new Date().toISOString(),
       cashierId: user.id,
       cashierName: user.fullName,
-      cashierCnic: user.cnic || '54400-1234567-1',
+      cashierCnic: user.cnic || '',
       counterId: `cnt_${activeCounterNo.replace(/\s+/g, '_').toLowerCase()}`,
       counterNo: activeCounterNo,
       doctorName: doctorName.trim() || undefined,
@@ -776,7 +776,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       agencyName: effectiveAgencyName
     };
 
-    db.createSale(tokenInvoice);
+    try {
+      db.createSale(tokenInvoice);
+    } catch (err: any) {
+      setPosError(err?.message || 'Sale blocked.');
+      return;
+    }
 
     // Create and dispatch real-time notification for Cashier & Branch Partner
     const notif: AgencyNotification = {
@@ -918,7 +923,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       agencyName: effectiveAgencyName
     };
 
-    db.createSale(newInvoice);
+    try {
+      db.createSale(newInvoice);
+    } catch (err: any) {
+      setPosError(err?.message || 'Sale blocked.');
+      return;
+    }
     sound.playSuccessChime();
     tokenModalOpenTimeRef.current = Date.now();
     setLastCompletedInvoice(newInvoice);
@@ -961,7 +971,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       totalAmount: finalTotal,
       cashierId: user.id,
       cashierName: user.fullName,
-      cashierCnic: user.cnic || '54400-1234567-1',
+      cashierCnic: user.cnic || '',
       splitDetails: billPaymentMode === 'split' ? {
         cashAmount: billSplitCash,
         digitalAmount: billSplitDigital,
@@ -1020,7 +1030,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </select>
               </div>
               <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                <span>🪪 {user.cnic || '54400-1234567-1'}</span>
+                <span>🪪 {user.cnic || '—'}</span>
                 <span>•</span>
                 <span>🏢 {effectiveAgencyName}</span>
               </div>
