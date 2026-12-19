@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { analyzeBatchExpiry } from '../../utils/fefo.ts';
+import { matchesExpiryFilter } from '../../utils/expiryBuckets.ts';
 import { Product, MedicineBatch, Customer, Expense, SaleInvoice } from '../../types/pharmacy.ts';
 import { 
   BarChart3, AlertOctagon, TrendingUp, DollarSign, 
@@ -107,6 +108,15 @@ export const ReportsCenter: React.FC = () => {
 
   // Tab 1: Sales Audit Filters
   const [salesCounterFilter, setSalesCounterFilter] = useState<string>('all');
+  // Round 15 (D10): counter options = configured counters ∪ counters
+  // actually present in sales records (never a hardcoded list).
+  const counterOptions = useMemo(() => {
+    const set = new Set<string>();
+    (settings.availableCounters || []).forEach(c => { if (c?.trim()) set.add(c.trim()); });
+    db.getCounters().forEach(c => { if (c?.trim()) set.add(c.trim()); });
+    rawSales.forEach(s => { if (s.counterNo?.trim()) set.add(s.counterNo.trim()); });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rawSales, settings.availableCounters]);
   const [salesTimeframe, setSalesTimeframe] = useState<'all' | 'today' | '7days' | 'month'>('all');
   const [salesSearch, setSalesSearch] = useState<string>('');
 
@@ -232,17 +242,19 @@ export const ReportsCenter: React.FC = () => {
     return list;
   }, [allProducts, batches, invStockFilter, invSearch]);
 
-  // Tab 3: Expiry Filter
+  // Tab 3: Expiry Filter — Round 15 (D6): single-source bucketing;
+  // already-expired batches appear ONLY under "Already Expired".
   const [expiryFilter, setExpiryFilter] = useState<'all' | 'expired' | '30d' | '90d'>('30d');
   const filteredBatches = useMemo(() => {
-    return batches.filter(b => {
-      const exp = analyzeBatchExpiry(b.expiryDate);
-      if (expiryFilter === 'expired') return exp.status === 'expired';
-      if (expiryFilter === '30d') return exp.daysLeft <= 30;
-      if (expiryFilter === '90d') return exp.daysLeft <= 90;
-      return true;
-    });
+    return batches.filter(b => matchesExpiryFilter(analyzeBatchExpiry(b.expiryDate).daysLeft, expiryFilter));
   }, [batches, expiryFilter]);
+  // KPI cards derive from the SAME filtered set as the table rows.
+  const expiryKpis = useMemo(() => ({
+    batches: filteredBatches.length,
+    skus: new Set(filteredBatches.map(b => b.productId)).size,
+    packs: filteredBatches.reduce((s, b) => s + (b.stockQty || 0), 0),
+    value: filteredBatches.reduce((s, b) => s + (b.stockQty || 0) * (b.salePrice || b.mrp || 0), 0),
+  }), [filteredBatches]);
 
   // Tab 4: Valuation Computation
   const totalStockUnits = batches.reduce((s, b) => s + b.stockQty, 0);
@@ -640,7 +652,7 @@ export const ReportsCenter: React.FC = () => {
       </div>
 
       {/* Tabs Switcher Bar */}
-      <div ref={tabBarRef} className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto overflow-y-hidden flex-nowrap no-print custom-scrollbar scroll-smooth">
+      <div ref={tabBarRef} className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto overflow-y-hidden flex-nowrap no-print custom-scrollbar scroll-smooth max-w-full min-w-0 scroll-px-2">
         {[
           { id: 'sales_audit' as const, label: 'Sales & Counter Audit (سیلز و کاؤنٹر)', icon: Receipt },
           { id: 'inventory' as const, label: 'Medicine Stock (اسٹاک انوینٹری)', icon: ShoppingBag },
@@ -699,16 +711,17 @@ export const ReportsCenter: React.FC = () => {
                 />
               </div>
 
-              {/* Counter Filter */}
+              {/* Counter Filter — Round 15 (D10): options come from the
+                  actual counters list (settings + counters seen in sales). */}
               <select
                 value={salesCounterFilter}
                 onChange={e => setSalesCounterFilter(e.target.value)}
                 className="py-1.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
               >
                 <option value="all">📍 All Counters / تمام کاؤنٹرز</option>
-                <option value="Counter 1">📍 Counter 1</option>
-                <option value="Counter 2">📍 Counter 2</option>
-                <option value="Main Desk">📍 Main Desk</option>
+                {counterOptions.map(c => (
+                  <option key={c} value={c}>📍 {c}</option>
+                ))}
               </select>
 
               {/* Timeframe Filter */}
@@ -771,7 +784,7 @@ export const ReportsCenter: React.FC = () => {
 
           {/* Table */}
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Invoice / Token</th>
@@ -931,7 +944,7 @@ export const ReportsCenter: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Medicine Name</th>
@@ -1041,34 +1054,29 @@ export const ReportsCenter: React.FC = () => {
             </button>
           </div>
 
-          {/* Medicine Stock SKU Summary Totals (#75) */}
+          {/* Expiry KPI totals — Round 15 (D6): derived from filteredBatches,
+              the exact set rendered in the table below. */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Filtered SKUs Count</span>
-              <div className="text-lg font-black text-slate-900 dark:text-white font-mono mt-1">{productStockStats.length} SKUs</div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Filtered Batches</span>
+              <div className="text-lg font-black text-slate-900 dark:text-white font-mono mt-1">{expiryKpis.batches} batches</div>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">In Stock SKUs</span>
-              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">
-                {productStockStats.filter(i => i.totalStock > 0).length} SKUs
-              </div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Filtered SKUs</span>
+              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">{expiryKpis.skus} SKUs</div>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Low Stock Alert</span>
-              <div className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
-                {productStockStats.filter(i => i.totalStock > 0 && i.totalStock <= i.product.minStockAlert).length} SKUs
-              </div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Packs At Risk</span>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono mt-1">{expiryKpis.packs.toLocaleString()} packs</div>
             </div>
             <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Total Stock Packs</span>
-              <div className="text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono mt-1">
-                {productStockStats.reduce((s, i) => s + i.totalStock, 0).toLocaleString()} packs
-              </div>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Stock Value At Risk</span>
+              <div className="text-lg font-black text-cyan-600 dark:text-cyan-400 font-mono mt-1">{formatMoney(expiryKpis.value, settings.currencySymbol)}</div>
             </div>
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Medicine</th>
@@ -1151,7 +1159,7 @@ export const ReportsCenter: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Medicine / Batch</th>
@@ -1263,7 +1271,7 @@ export const ReportsCenter: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Expense Title / Note</th>
@@ -1358,7 +1366,7 @@ export const ReportsCenter: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Customer Name</th>
@@ -1499,7 +1507,7 @@ export const ReportsCenter: React.FC = () => {
 
           {/* Search & Payout Filter Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-            <div className="relative flex-1 min-w-[240px] max-w-md">
+            <div className="relative flex-1 min-w-[180px] sm:min-w-[240px] max-w-md">
               <Search className="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -1533,7 +1541,7 @@ export const ReportsCenter: React.FC = () => {
 
           {/* Doctors Table */}
           <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-            <table className="w-full text-xs text-start">
+            <table className="w-full min-w-[600px] text-xs text-start">
               <thead>
                 <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                   <th className="pb-3 text-start font-bold">Doctor / Referral Partner</th>
@@ -1694,8 +1702,8 @@ export const ReportsCenter: React.FC = () => {
                   </div>
 
                   {/* Financial Breakdown Table */}
-                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
-                    <table className="w-full text-xs">
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl table-scroll bg-white dark:bg-slate-900">
+                    <table className="w-full min-w-[600px] text-xs">
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         <tr>
                           <td className="py-2.5 px-3 text-slate-500 font-bold">Total Referred Prescriptions Dispensed</td>
@@ -1965,7 +1973,7 @@ export const ReportsCenter: React.FC = () => {
               </span>
             </div>
             <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
-              <table className="w-full text-xs text-start">
+              <table className="w-full min-w-[600px] text-xs text-start">
                 <thead>
                   <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
                     <th className="pb-3 text-start font-bold">Distributor / Supplier</th>
