@@ -1596,7 +1596,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       >
                         <div>
                           <div className="flex items-start justify-between gap-1">
-                            <span className={`pos-tile-name font-black text-xs line-clamp-1 ${blockedOnly ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400'}`}>
+                            <span className={`pos-tile-name font-black text-xs line-clamp-1 ${blockedOnly ? 'pos-tile-name-blocked' : ''}`}>
                               {prod.name}
                             </span>
                             {blockedOnly ? (
@@ -1609,7 +1609,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="text-[10px] text-slate-600 dark:text-slate-400 font-mono truncate mt-0.5">
+                          <p className="pos-tile-sub text-[10px] font-mono truncate mt-0.5">
                             {prod.company || prod.salt}
                           </p>
                           {expiredStock > 0 && !blockedOnly && (
