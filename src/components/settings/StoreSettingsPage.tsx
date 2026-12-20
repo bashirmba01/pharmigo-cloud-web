@@ -17,6 +17,8 @@ import { clampBrandNameScale, normalizeSlipHeaderMode, BRAND_NAME_SCALE_MIN, BRA
 import { clampSidebarBgVisibility, normalizeSidebarBgMode, resolveSidebarBg, sidebarBgCssVars, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg.ts';
 import { SlipHeader } from '../print/SlipHeader.tsx';
 import { BrandLogo } from '../common/BrandLogo.tsx';
+import { attemptWhatsAppSend, isWhatsAppCloudReady, type WhatsAppSendResult } from '../../utils/whatsappCloud.ts';
+import type { WhatsAppMessageLogEntry } from '../../types/pharmacy.ts';
 import { 
   Settings, Save, Download, Upload, Check, Volume2, Monitor, Plus, Trash2, Pencil, 
   Printer, QrCode, Shield, FileText, Sliders, RefreshCw, Sparkles, Building2, 
@@ -40,6 +42,14 @@ export const StoreSettingsPage: React.FC = () => {
   });
   const [activeTab, setActiveTab] = useState<SettingsTab>('pos_billing');
   const [msgSubTab, setMsgSubTab] = useState<'customer_wa' | 'doctor_wa' | 'customer_sms' | 'doctor_sms'>('customer_wa');
+  // WhatsApp Cloud API card: token input is separate state so the
+  // saved token is never rendered; blank input = keep saved token.
+  const [waTokenInput, setWaTokenInput] = useState('');
+  const [waTestTo, setWaTestTo] = useState('');
+  const [waTestMsg, setWaTestMsg] = useState('Test message from Pharmigo — WhatsApp Alerts check.');
+  const [waTestResult, setWaTestResult] = useState<WhatsAppSendResult | null>(null);
+  const [waSending, setWaSending] = useState(false);
+  const [waLog, setWaLog] = useState<WhatsAppMessageLogEntry[]>(() => db.getWhatsAppLog());
   const [settings, setSettings] = useState<StoreSettings>(() => db.getSettings(isSuperAdmin ? 'central' : (user.agencyId || 'central')));
   const [isSaved, setIsSaved] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -425,6 +435,9 @@ export const StoreSettingsPage: React.FC = () => {
     if (e) e.preventDefault();
     const syncedSettings: StoreSettings = {
       ...settings,
+      // WhatsApp token: a freshly typed token replaces the saved one;
+      // blank input keeps the saved token (never rendered in the UI).
+      waAccessToken: waTokenInput.trim() ? waTokenInput.trim() : settings.waAccessToken,
       thermalSlip: {
         ...(settings.thermalSlip || DEFAULT_THERMAL_SLIP_CONFIG),
         pharmacyName: settings.businessName || settings.thermalSlip?.pharmacyName || '',
@@ -441,6 +454,41 @@ export const StoreSettingsPage: React.FC = () => {
     };
     setSettings(syncedSettings);
     db.saveSettings(syncedSettings, selectedBranch);
+    setWaTokenInput('');
+    setIsSaved(true);
+    setTimeout(() => setIsSaved(false), 3500);
+  };
+
+  // WhatsApp Cloud API test send — uses the form values (typed token
+  // wins, else the saved token) and logs every attempt honestly.
+  const handleWaTestSend = async () => {
+    if (waSending) return;
+    setWaSending(true);
+    setWaTestResult(null);
+    try {
+      const effective: StoreSettings = {
+        ...settings,
+        waAccessToken: waTokenInput.trim() ? waTokenInput.trim() : settings.waAccessToken,
+      };
+      const { result, logEntry } = await attemptWhatsAppSend({
+        settings: effective,
+        toRaw: waTestTo,
+        body: waTestMsg,
+        kind: 'test',
+      });
+      db.appendWhatsAppLog(logEntry);
+      setWaLog(db.getWhatsAppLog());
+      setWaTestResult(result);
+    } finally {
+      setWaSending(false);
+    }
+  };
+
+  const handleWaRemoveToken = () => {
+    const cleared: StoreSettings = { ...settings, waAccessToken: '' };
+    setSettings(cleared);
+    setWaTokenInput('');
+    db.saveSettings(cleared, selectedBranch);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3500);
   };
@@ -2031,6 +2079,171 @@ export const StoreSettingsPage: React.FC = () => {
               <span>Save Templates (محفوظ کریں)</span>
             </button>
           </div>
+
+          {/* WhatsApp Cloud API (Meta) — direct sending, admin only */}
+          {isSuperAdmin ? (
+          <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-emerald-500/30 shadow-sm space-y-4" data-testid="whatsapp-alerts-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h4 className="font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                  <Send className="w-4 h-4 text-emerald-600" />
+                  {tr4('WhatsApp Alerts (Cloud API)', 'واٹس ایپ الرٹس (کلاؤڈ API)')}
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isWhatsAppCloudReady(settings) ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/30'}`}>
+                    {isWhatsAppCloudReady(settings) ? tr4('Ready', 'تیار ہے') : tr4('Not configured', 'سیٹ نہیں ہے')}
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {tr4('Send refill reminders and alerts directly through Meta WhatsApp — no manual wa.me taps. Template messages deliver anytime; plain text only inside the 24h window after the customer replies.', 'ریفِل یاددہانی اور الرٹس براہ راست Meta WhatsApp سے بھیجیں۔ ٹیمپلیٹ پیغام ہر وقت پہنچتا ہے؛ عام ٹیکسٹ صرف گاہک کے جواب کے بعد 24 گھنٹے کے اندر۔')}
+                  {' '}(Meta se token bana kar yahan lagayen — phir refill reminder khud-ba-khud jayega.)
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.waAlertsEnabled)}
+                  onChange={e => setSettings(prev => ({ ...prev, waAlertsEnabled: e.target.checked }))}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+                {tr4('Enable WhatsApp sending', 'واٹس ایپ بھیجنا آن کریں')} (WhatsApp on karen)
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Phone Number ID', 'فون نمبر ID')}</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={settings.waPhoneNumberId || ''}
+                  onChange={e => setSettings(prev => ({ ...prev, waPhoneNumberId: e.target.value }))}
+                  placeholder="1556184207572600"
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Meta app → WhatsApp → API Setup se milega.</p>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Access Token (system user)', 'ایکسیس ٹوکن')}</label>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={waTokenInput}
+                  onChange={e => setWaTokenInput(e.target.value)}
+                  placeholder={settings.waAccessToken ? tr4('Token saved ✓ — leave blank to keep', 'ٹوکن محفوظ ہے ✓ — خالی چھوڑیں تو وہی رہے گا') : tr4('Paste Meta access token', 'Meta ٹوکن یہاں paste کریں')}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {settings.waAccessToken ? 'Token saved ✓ — naya lagana ho to paste karen, warna khali chhor dein.' : 'Business Settings → System Users → Generate token (whatsapp_business_messaging + management).'}
+                </p>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Template name', 'ٹیمپلیٹ کا نام')}</label>
+                <input
+                  type="text"
+                  value={settings.waTemplateName || ''}
+                  onChange={e => setSettings(prev => ({ ...prev, waTemplateName: e.target.value }))}
+                  placeholder="hello_world"
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Test ke liye hello_world; asal reminder ke liye Meta-approved template ka naam.</p>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Template language', 'ٹیمپلیٹ زبان')}</label>
+                <input
+                  type="text"
+                  value={settings.waTemplateLang || 'en_US'}
+                  onChange={e => setSettings(prev => ({ ...prev, waTemplateLang: e.target.value }))}
+                  placeholder="en_US"
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => handleSave()} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md shadow-emerald-500/20 flex items-center gap-2 transition-all cursor-pointer">
+                <Save className="w-4 h-4 stroke-[2.5]" />
+                <span>{tr4('Save WhatsApp Settings', 'واٹس ایپ سیٹنگز محفوظ کریں')}</span>
+              </button>
+              {settings.waAccessToken && (
+                <button type="button" onClick={handleWaRemoveToken} className="px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-300 font-bold text-xs hover:bg-rose-500/10 transition-all cursor-pointer">
+                  {tr4('Remove token', 'ٹوکن ہٹائیں')}
+                </button>
+              )}
+            </div>
+
+            {/* Test send */}
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <h5 className="font-black text-xs text-slate-800 dark:text-slate-100">{tr4('Send test message', 'ٹیسٹ پیغام بھیجیں')} (Test bhejen)</h5>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <input
+                  type="tel"
+                  value={waTestTo}
+                  onChange={e => setWaTestTo(e.target.value)}
+                  placeholder="03001234567"
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <input
+                  type="text"
+                  value={waTestMsg}
+                  onChange={e => setWaTestMsg(e.target.value)}
+                  placeholder={tr4('Test message text', 'ٹیسٹ پیغام')}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button type="button" onClick={handleWaTestSend} disabled={waSending} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer">
+                  <Send className="w-4 h-4" />
+                  <span>{waSending ? tr4('Sending…', 'بھیج رہے ہیں…') : tr4('Send test', 'ٹیسٹ بھیجیں')}</span>
+                </button>
+              </div>
+              {waTestResult && (
+                <div className={`p-3 rounded-xl border text-[11px] font-mono ${waTestResult.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200' : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-200'}`}>
+                  <div>status: {waTestResult.ok ? 'sent' : 'failed'} · provider: {waTestResult.provider} · to: {waTestResult.to || '—'}</div>
+                  {waTestResult.messageId && <div className="break-all">messageId: {waTestResult.messageId}</div>}
+                  {waTestResult.error && <div className="break-words">error: {waTestResult.error}</div>}
+                </div>
+              )}
+            </div>
+
+            {/* Message log */}
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+              <h5 className="font-black text-xs text-slate-800 dark:text-slate-100 mb-2">{tr4('Message log', 'پیغام لاگ')} (Message log — har koshish ka record)</h5>
+              {waLog.length === 0 ? (
+                <p className="text-[11px] text-slate-400">{tr4('No WhatsApp messages attempted yet.', 'ابھی کوئی پیغام نہیں بھیجا گیا۔')}</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px]">
+                    <thead>
+                      <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                        <th className="py-1.5 pe-3 font-black uppercase">Time</th>
+                        <th className="py-1.5 pe-3 font-black uppercase">To</th>
+                        <th className="py-1.5 pe-3 font-black uppercase">Provider</th>
+                        <th className="py-1.5 pe-3 font-black uppercase">Template</th>
+                        <th className="py-1.5 pe-3 font-black uppercase">Kind</th>
+                        <th className="py-1.5 pe-3 font-black uppercase">Status</th>
+                        <th className="py-1.5 font-black uppercase">Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {waLog.slice(0, 20).map(entry => (
+                        <tr key={entry.id} className="border-b border-slate-100 dark:border-slate-800/60 text-slate-700 dark:text-slate-200">
+                          <td className="py-1.5 pe-3 whitespace-nowrap">{new Date(entry.at).toLocaleString()}</td>
+                          <td className="py-1.5 pe-3 font-mono">{entry.to || '—'}</td>
+                          <td className="py-1.5 pe-3">{entry.provider}</td>
+                          <td className="py-1.5 pe-3 font-mono">{entry.template || 'text'}</td>
+                          <td className="py-1.5 pe-3">{entry.kind}</td>
+                          <td className="py-1.5 pe-3"><span className={`px-1.5 py-0.5 rounded-full font-bold ${entry.status === 'sent' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`}>{entry.status}</span></td>
+                          <td className="py-1.5 break-words">{entry.error || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+          ) : (
+          <div className="p-4 rounded-3xl bg-slate-500/10 border border-slate-500/25 text-xs text-slate-600 dark:text-slate-300">
+            {tr4('WhatsApp Alerts (Cloud API) settings are admin-only. Sign in as Admin to configure Meta WhatsApp sending.', 'واٹس ایپ الرٹس کی سیٹنگز صرف ایڈمن کے لیے ہیں۔')}
+          </div>
+          )}
 
           {/* Sub-Tabs: 4 Message Types */}
           <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold">

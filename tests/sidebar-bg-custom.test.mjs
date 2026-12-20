@@ -137,7 +137,7 @@ t('persistence: StoreSettings fields + INITIAL_SETTINGS defaults', () => {
   assert.match(seed, /sidebarBgMode: "default"/);
   assert.match(seed, /sidebarBgVisibility: 100/);
   const db = read('src/services/db.ts');
-  assert.match(db, /backup\.tables\[STORAGE_KEYS\.SETTINGS\] = this\.getSettings\(\)/, 'backup carries full settings incl. sidebar bg fields');
+  assert.match(db, /backup\.tables\[STORAGE_KEYS\.SETTINGS\] = redactWhatsAppTokenForBackup\(this\.getSettings\(\)\)/, 'backup carries full settings incl. sidebar bg fields (WhatsApp token redacted)');
   assert.match(db, /pharmigo_settings_updated/, 'saveSettings broadcasts so the sidebar re-renders live');
 });
 

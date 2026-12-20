@@ -535,6 +535,29 @@ export interface StoreSettings {
   enableVipCustomerLoyaltyPoints?: boolean;
   loyaltyPointsRateRs?: number;
   enableVipNearExpiryExchange?: boolean;
+  // WhatsApp Cloud API alerts (Settings → WhatsApp & SMS → WhatsApp
+  // Alerts card, admin-only). waAccessToken is a Meta system-user
+  // token: masked in the UI, keep-on-empty on save, redacted in
+  // backup exports, preserved across cloud pulls that lack it.
+  waAlertsEnabled?: boolean;
+  waPhoneNumberId?: string;
+  waAccessToken?: string;
+  waTemplateName?: string;
+  waTemplateLang?: string; // default 'en_US'
+}
+
+/** One WhatsApp Cloud API send attempt (message log row). */
+export interface WhatsAppMessageLogEntry {
+  id: string;
+  at: string; // ISO timestamp
+  to: string; // normalized 92XXXXXXXXXX (or raw input when invalid)
+  provider: 'whatsapp-cloud';
+  template: string | null; // template name, null = free-form text
+  kind: 'test' | 'refill' | 'manual';
+  status: 'sent' | 'failed';
+  error: string | null;
+  messageId: string | null;
+  bodyPreview?: string;
 }
 
 export interface NarcoticLog {
