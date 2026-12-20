@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
-import { formatMoney } from '../../utils/money.ts';
+import { formatMoney, isRevenueSale } from '../../utils/money.ts';
+import { analyzeBatchExpiry, parseExpiryDate } from '../../utils/fefo.ts';
 import { EXPIRY_BUCKETS, classifyExpiryDays } from '../../utils/expiryBuckets.ts';
 import { SaleInvoice, MedicineBatch, CustomerLedgerEntry, StoreSettings } from '../../types/pharmacy.ts';
 import { BarChart3, CalendarClock, Wallet, Trophy } from 'lucide-react';
@@ -121,7 +122,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
   const [hover, setHover] = useState<number | null>(null);
   const days = useMemo(() => last7PktDays(), []);
   const values = useMemo(
-    () => dailyTotals7(sales.filter(s => s.status !== 'returned').map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 }))),
+    () => dailyTotals7(sales.filter(s => isRevenueSale(s)).map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 }))),
     [sales]
   );
   const total = values.reduce((a, b) => a + b, 0);
@@ -227,7 +228,7 @@ export const Sales7DayChart: React.FC<{ sales: SaleInvoice[]; settings: StoreSet
 // source shared with the donut + Reports forecast).
 export const expiryBuckets = (batches: MedicineBatch[]) => {
   const daysOf = (b: MedicineBatch) =>
-    b.daysUntilExpiry ?? Math.round((new Date(b.expiryDate).getTime() - Date.now()) / 86400000);
+    b.daysUntilExpiry ?? analyzeBatchExpiry(b.expiryDate).daysLeft;
   return EXPIRY_BUCKETS.map(def => {
     const rows = batches.filter(b => b.stockQty > 0 && classifyExpiryDays(daysOf(b)) === def.key);
     return {
@@ -257,8 +258,9 @@ export const expiryMonthlyTimeline = (batches: MedicineBatch[]) => {
   const horizon = new Date(now.getFullYear(), now.getMonth() + 6, 1).getTime();
   for (const b of batches) {
     if (!(b.stockQty > 0)) continue;
-    const exp = new Date(b.expiryDate).getTime();
-    if (!isFinite(exp)) continue;
+    const expDate = parseExpiryDate(b.expiryDate);
+    if (!expDate) continue;
+    const exp = expDate.getTime();
     const val = (Number(b.salePrice) || 0) * b.stockQty;
     if (exp <= now.getTime()) {
       months[0].batches += 1;
@@ -370,9 +372,11 @@ export const khataAgeing = (
     const t = new Date(raw).getTime();
     return isFinite(t) ? t : NaN;
   };
+  const knownCustomerIds = customers && customers.length > 0 ? new Set(customers.map(c => c.id)) : null;
   const byCustomer = new Map<string, CustomerLedgerEntry[]>();
   for (const e of entries || []) {
     if (!e || !e.customerId) continue;
+    if (knownCustomerIds && !knownCustomerIds.has(e.customerId)) continue;
     const list = byCustomer.get(e.customerId) || [];
     list.push(e);
     byCustomer.set(e.customerId, list);
@@ -381,7 +385,7 @@ export const khataAgeing = (
   for (const c of customers || []) {
     if (c && c.id) dueByCustomer.set(c.id, Math.max(0, Number(c.currentDue) || 0));
   }
-  const customerIds = new Set<string>([...byCustomer.keys(), ...dueByCustomer.keys()]);
+  const customerIds = knownCustomerIds ? new Set<string>(dueByCustomer.keys()) : new Set<string>([...byCustomer.keys(), ...dueByCustomer.keys()]);
   const now = Date.now();
   for (const customerId of customerIds) {
     const sorted = [...(byCustomer.get(customerId) || [])].sort((a, b) => {
@@ -426,13 +430,15 @@ export const khataAgeing = (
         amounts[buckets.length - 1] += d.remaining;
         continue;
       }
-      const ageDays = Math.max(0, Math.floor((now - d.date) / 86400000));
+      const entryKey = pktDay(new Date(d.date).toISOString());
+      const todayKey = pktDay(new Date(now).toISOString());
+      const ageDays = Math.max(0, Math.round((Date.parse(todayKey) - Date.parse(entryKey)) / 86400000));
       const idx = buckets.findIndex(b => b.key !== 'opening' && ageDays <= b.max);
       amounts[idx === -1 ? 3 : idx] += d.remaining;
     }
   }
   return buckets
-    .map((b, i) => ({ ...b, amount: Math.round(amounts[i]) }))
+    .map((b, i) => ({ ...b, amount: Math.round(amounts[i] * 100) / 100 }))
     .filter(b => b.key !== 'opening' || b.amount > 0);
 };
 
