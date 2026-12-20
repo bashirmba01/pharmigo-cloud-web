@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney, cashCollected, digitalCollected, creditOutstanding, isRevenueSale } from '../../utils/money.ts';
 import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney, clampDiscountAmount } from '../../utils/currency.ts';
+import { computeSaleTotals, fbrFeeForSettings } from '../../utils/saleTotals.ts';
 import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { NavTab } from '../layout/Sidebar.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
@@ -168,7 +169,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     // settles the remainder to khata (credit) or is blocked (cash) —
     // it never completes as "paid" with the shortfall vanishing.
     finalDiscount = Math.min(roundMoney(baseAmount), clampDiscountAmount(finalDiscount, baseAmount, settings.maxDiscountAllowedPercent ?? 5));
-    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount + (selectedPendingBill.taxAmount || 0)));
+    const finalTotal = computeSaleTotals({ subtotal: baseAmount, discountAmount: finalDiscount, taxAmount: selectedPendingBill.taxAmount || 0, fbrFee: fbrFeeForSettings(db.getSettings(selectedPendingBill.agencyId)) }).totalAmount;
     const paidParsed = parsePaidAmount(billPaidAmount);
     const paid = paidParsed > 0 ? paidParsed : finalTotal;
     const change = roundMoney(Math.max(0, paid - finalTotal));
@@ -2232,7 +2233,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               let discountDeduction = billCustomDiscountRs > 0
                 ? roundMoney(billCustomDiscountRs)
                 : (billCustomDiscountPercent > 0 ? roundMoney((baseAmount * billCustomDiscountPercent) / 100) : (selectedPendingBill.discountAmount || 0));
-              const finalTotal = roundMoney(Math.max(0, baseAmount - discountDeduction));
+              const finalTotal = computeSaleTotals({ subtotal: baseAmount, discountAmount: discountDeduction, taxAmount: selectedPendingBill.taxAmount || 0, fbrFee: fbrFeeForSettings(db.getSettings(selectedPendingBill.agencyId)) }).totalAmount;
               const tenderedNum = parsePaidAmount(customerTenderedNote);
               const changeDue = roundMoney(Math.max(0, tenderedNum - finalTotal));
               const isShort = tenderedNum > 0 && tenderedNum < finalTotal;
