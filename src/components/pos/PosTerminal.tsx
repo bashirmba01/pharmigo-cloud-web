@@ -22,8 +22,11 @@ import {
   Building2, Truck, Stethoscope, MapPin, UserCheck2,
   Ticket, Clock, ArrowRight, Send, CheckCircle2, RotateCcw,
   SlidersHorizontal, Eye, EyeOff, Settings, Receipt, BookOpen,
-  Sparkles
+  Sparkles, Keyboard
 } from 'lucide-react';
+import { buildStockIndex, stockFor } from '../../utils/posStock.ts';
+import { EmptyState } from '../common/EmptyState.tsx';
+import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { WantBookModal } from './WantBookModal.tsx';
 import { AlternativeMedicinesModal } from './AlternativeMedicinesModal.tsx';
 import { ShiftZReportModal } from './ShiftZReportModal.tsx';
@@ -177,6 +180,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   }, [isSingleShop, isSuperAdmin, branchId, refreshKey]);
 
   const allBatches = useMemo(() => db.getBatches(), [refreshKey]);
+
+  // UI/UX performance: one-pass productId -> stock summary map. The
+  // Quick-Sale grid and search dropdown read O(1) lookups from here
+  // instead of filtering the full batch list per product per render.
+  const stockIndex = useMemo(() => buildStockIndex(allBatches), [allBatches]);
+
+  // Quick-Sale candidates: products with any stock on hand (sellable or
+  // expired-only, which renders as a BLOCKED tile). Memoized so typing
+  // in search / cart edits never recompute the catalog scan.
+  const productsWithStock = useMemo(
+    () => allProducts.filter(p => stockFor(stockIndex, p.id).hasStock),
+    [allProducts, stockIndex]
+  );
   const allCustomers = useMemo(() => {
     const isCentralOrAdmin = isSingleShop || isSuperAdmin || !branchId || branchId === 'all' || branchId === 'central';
     const raw = db.getCustomers(isCentralOrAdmin ? undefined : branchId);
@@ -364,7 +380,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
   const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchItemRefs = useRef<{ [idx: number]: HTMLButtonElement | null }>({});
+  const searchItemRefs = useRef<{ [idx: number]: HTMLElement | null }>({});
+  const discountInputRef = useRef<HTMLInputElement>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const paidAmountInputRef = useRef<HTMLInputElement>(null);
   const qtyInputRefs = useRef<{ [batchId: string]: HTMLInputElement | null }>({});
   const tpInputRefs = useRef<{ [batchId: string]: HTMLInputElement | null }>({});
@@ -400,6 +418,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     let lastKeyTime = Date.now();
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // While any modal is open, POS hotkeys stay out of the way — the
+      // modal owns the keyboard (Esc closes it via ModalShell). This
+      // stops F4 from double-submitting a checkout behind a dialog.
+      const anyModalOpen = showBatchModal || showExpiredBlockModal || showHeldModal || showNarcoticModal
+        || showSplitPaymentModal || showReceiptModal || showTokenModal || showCashSubmitModal
+        || showAlternativesModal || showWantBookModal || showZReportModal || showAutoPoModal
+        || showPendingQueueModal || showShortcuts;
+      if (anyModalOpen) return;
+
       if (e.key === 'F2') {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -409,6 +436,20 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         e.preventDefault();
         if (items.length > 0) holdCurrentCart();
         return;
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        if (heldCarts.length > 0) setShowHeldModal(true);
+        return;
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        discountInputRef.current?.focus();
+        discountInputRef.current?.select();
+        return;
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        paidAmountInputRef.current?.focus();
+        paidAmountInputRef.current?.select();
+        return;
       } else if (e.key === 'F4') {
         e.preventDefault();
         if (isCounterStation) {
@@ -417,6 +458,16 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           handleCheckout();
         }
         return;
+      } else if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        // '?' opens shortcut help — but never while typing in a field
+        // other than the (empty) search box, so it can't eat input.
+        const target = e.target as HTMLElement;
+        const typingElsewhere = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') && target !== searchInputRef.current;
+        if (!typingElsewhere) {
+          e.preventDefault();
+          setShowShortcuts(true);
+          return;
+        }
       }
 
       // Global Hardware Barcode Scanner Listener (captures rapid scanner bursts)
@@ -444,7 +495,21 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [items, totalAmount, paymentMode, allProducts, allBatches, isCounterStation]);
+  }, [items, totalAmount, paymentMode, allProducts, allBatches, isCounterStation, heldCarts.length,
+    showBatchModal, showExpiredBlockModal, showHeldModal, showNarcoticModal, showSplitPaymentModal,
+    showReceiptModal, showTokenModal, showCashSubmitModal, showAlternativesModal, showWantBookModal,
+    showZReportModal, showAutoPoModal, showPendingQueueModal, showShortcuts]);
+
+  // Focus flow: when the receipt modal closes after a completed sale,
+  // put the cursor straight back in search for the next customer.
+  const prevReceiptOpenRef = useRef(false);
+  useEffect(() => {
+    if (prevReceiptOpenRef.current && !showReceiptModal) {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+    prevReceiptOpenRef.current = showReceiptModal;
+  }, [showReceiptModal]);
 
   // Helper to rank search matches: strict prefix priority for medicine names
   const rankProduct = (p: Product, query: string): number => {
@@ -1141,6 +1206,18 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
           {!isCounterStation ? (
             <div className="flex flex-wrap items-center gap-2">
+              {/* Keyboard Shortcuts Help */}
+              <button
+                type="button"
+                onClick={() => setShowShortcuts(true)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                title={tLabel('Keyboard shortcuts (?)', 'کی بورڈ شارٹ کٹس (?)')}
+                aria-label={tLabel('Keyboard shortcuts', 'کی بورڈ شارٹ کٹس')}
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{tLabel('Shortcuts', 'شارٹ کٹس')}</span>
+              </button>
+
               {/* Want Book (Out of stock demands) Button */}
               <button
                 type="button"
@@ -1242,9 +1319,26 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               <input
                 ref={searchInputRef}
                 type="text"
+                role="combobox"
+                aria-expanded={searchResults.length > 0}
+                aria-controls="pos-search-listbox"
+                aria-activedescendant={searchResults.length > 0 ? `pos-search-option-${highlightedIndex}` : undefined}
+                aria-label={tLabel('Search medicine by name, salt or barcode', 'نام، سالٹ یا بارکوڈ سے دوا تلاش کریں')}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 onKeyDown={e => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (searchQuery) {
+                      setSearchQuery('');
+                      setSearchResults([]);
+                      setHighlightedIndex(0);
+                    } else {
+                      e.currentTarget.blur();
+                    }
+                    return;
+                  }
                   if (e.key === 'ArrowDown') {
                     e.preventDefault();
                     e.stopPropagation();
@@ -1341,20 +1435,23 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               {/* Search Dropdown Results with Prefix Priority & Arrow/PageUp/PageDown Highlight */}
               {searchResults.length > 0 && (
-                <div className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
+                <div id="pos-search-listbox" role="listbox" aria-label={tLabel('Medicine suggestions', 'دوا کی تجاویز')} className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
                   {searchResults.map((prod, idx) => {
                     const isHighlighted = idx === highlightedIndex;
                     // Sellable stock only (FEFO list excludes expired);
                     // expired-only products are marked BLOCKED (Round 11).
-                    const prodBatches = db.getFefoBatchesForProduct(prod.id);
-                    const totalAvailable = prodBatches.reduce((s, b) => s + b.stockQty, 0);
-                    const expiredOnlyStock = totalAvailable <= 0
-                      ? allBatches.filter(b => b.productId === prod.id && b.stockQty > 0 && isBatchExpired(b)).reduce((s, b) => s + b.stockQty, 0)
-                      : 0;
+                    // O(1) lookup from the memoized stock index — same
+                    // numbers as the old per-row batch scans.
+                    const stock = stockFor(stockIndex, prod.id);
+                    const totalAvailable = stock.sellable;
+                    const expiredOnlyStock = totalAvailable <= 0 ? stock.expired : 0;
                     const tpPrice = prod.tp || Math.round(prod.salePrice * 0.85 * 100) / 100;
                     return (
-                      <button
+                      <div
                         key={prod.id}
+                        id={`pos-search-option-${idx}`}
+                        role="option"
+                        aria-selected={isHighlighted}
                         ref={el => { searchItemRefs.current[idx] = el; }}
                         onMouseEnter={() => setHighlightedIndex(idx)}
                         onClick={() => handleSelectProduct(prod)}
@@ -1429,14 +1526,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             </span>
                           )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
               )}
               {searchQuery.trim() && searchResults.length === 0 && (
-                <div className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 px-4 py-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {tLabel('Koi dawai nahi mili — naam, salt ya barcode dobara check karen.', 'کوئی دوا نہیں ملی — نام، سالٹ یا بارکوڈ دوبارہ چیک کریں۔')}
+                <div className="absolute start-0 end-0 top-full mt-1.5 w-full min-w-0 sm:min-w-[340px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50">
+                  <EmptyState
+                    compact
+                    icon={<Search className="w-4 h-4" />}
+                    title={tLabel(`"${searchQuery.trim()}" nahi mili`, `"${searchQuery.trim()}" نہیں ملی`)}
+                    hint={tLabel('Naam, salt ya barcode dobara check karen — ya Want Book me demand likh dein.', 'نام، سالٹ یا بارکوڈ دوبارہ چیک کریں — یا وانٹ بک میں مانگ لکھ دیں۔')}
+                  />
                 </div>
               )}
             </div>
@@ -1642,35 +1744,22 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
               {/* Quick Products Grid - Shows only in-stock medicines */}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 mt-3 overflow-y-auto">
-                {(() => {
-                  const productsWithStock = allProducts.filter(p => {
-                    const prodBatches = allBatches.filter(b => b.productId === p.id);
-                    return prodBatches.some(b => b.stockQty > 0);
-                  });
-
-                  if (productsWithStock.length === 0) {
-                    return (
-                      <div className="col-span-full py-8 text-center text-slate-400 space-y-2">
-                        <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xl text-slate-400">
-                          📦
-                        </div>
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          {tLabel('All Medicines Master Catalog: 10,000+ Items with 0 Stock in this branch', 'تمام ادویات کا اسٹاک فی الوقت 0 ہے')}
-                        </p>
-                        <p className="text-[11px] text-slate-400 max-w-md mx-auto">
-                          {tLabel('Only in-stock medicines can be billed at the counter. Use Purchase Invoice to add stock.', 'کاؤنٹر پر صرف وہی ادویات بل ہو سکتی ہیں جن کا اسٹاک موجود ہو۔ اسٹاک شامل کرنے کے لیے پرچیز انوائس یا انوینٹری بیچ استعمال کریں۔')}
-                        </p>
-                      </div>
-                    );
-                  }
-
-                  return productsWithStock.slice(0, 10).map((prod) => {
-                    const prodBatches = allBatches.filter(b => b.productId === prod.id);
+                {productsWithStock.length === 0 ? (
+                  <div className="col-span-full">
+                    <EmptyState
+                      icon="📦"
+                      title={tLabel('All Medicines Master Catalog: 10,000+ Items with 0 Stock in this branch', 'تمام ادویات کا اسٹاک فی الوقت 0 ہے')}
+                      hint={tLabel('Only in-stock medicines can be billed at the counter. Use Purchase Invoice to add stock.', 'کاؤنٹر پر صرف وہی ادویات بل ہو سکتی ہیں جن کا اسٹاک موجود ہو۔ اسٹاک شامل کرنے کے لیے پرچیز انوائس یا انوینٹری بیچ استعمال کریں۔')}
+                    />
+                  </div>
+                ) : productsWithStock.slice(0, 10).map((prod) => {
                     // Round 11: sellable stock excludes expired batches.
                     // A product whose only stock is expired renders as a
                     // disabled BLOCKED tile, never as green in-stock.
-                    const sellableStock = prodBatches.filter(b => isBatchSellable(b)).reduce((s, b) => s + b.stockQty, 0);
-                    const expiredStock = prodBatches.filter(b => b.stockQty > 0 && isBatchExpired(b)).reduce((s, b) => s + b.stockQty, 0);
+                    // Numbers come from the memoized stock index (O(1)).
+                    const stock = stockFor(stockIndex, prod.id);
+                    const sellableStock = stock.sellable;
+                    const expiredStock = stock.expired;
                     const blockedOnly = sellableStock <= 0 && expiredStock > 0;
                     return (
                       <button
@@ -1730,9 +1819,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         </div>
                       </button>
                     );
-                  });
-                })()}
+                  })}
               </div>
+              {productsWithStock.length > 10 && (
+                <p className="mt-2 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {tLabel(`+ ${productsWithStock.length - 10} more in-stock medicines — search ya barcode se add karen (F2).`, `+ ${productsWithStock.length - 10} مزید ادویات اسٹاک میں ہیں — سرچ یا بارکوڈ سے شامل کریں (F2)۔`)}
+                </p>
+              )}
             </div>
           ) : (
             <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
@@ -2295,11 +2388,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <input
+                      ref={discountInputRef}
                       type="number"
                       placeholder="0"
                       min="0"
                       max={activePosConfig.maxDiscountAllowedPercent}
                       step="0.5"
+                      aria-label={tLabel('Invoice discount percent (F7)', 'بل رعایت فیصد (F7)')}
                       value={discountPercent || ''}
                       onChange={e => {
                         const val = parseFloat(e.target.value) || 0;
@@ -3565,6 +3660,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       )}
 
       {/* Want Book (Out of stock customer demand registry) Modal */}
+      <ShortcutsHelp open={showShortcuts} onClose={() => setShowShortcuts(false)} tLabel={tLabel} />
+
       <WantBookModal
         isOpen={showWantBookModal}
         onClose={() => setShowWantBookModal(false)}
