@@ -27,6 +27,7 @@ import { apiUrl, getTenantDomain, authHeaders } from '../utils/apiConfig.ts';
 import { hashPassword, isHashedPassword, generateTempPassword } from '../utils/passwordHash.ts';
 import { normalizeCredentialRecord, normalizeCredentialRows, hasLegacyCredentialField, prepareRowsForSync, redactCredentialsForBackup, mergeRedactedCredentials } from '../utils/credentials.ts';
 import { parseExpiryDate, isBatchSellable, findExpiredCartLines, expiredBlockedMessage } from '../utils/fefo.ts';
+import { getLocalDateKey } from '../utils/dateTime.ts';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'pharmigo_products',
@@ -352,10 +353,75 @@ class PharmacyDbService {
     });
   }
 
+  // Master sweep: single settled-sale side-effects path (khata ledger +
+  // DRAP narcotic log), shared by createSale, completePendingSale and
+  // handleRemoteSale so every terminal records identical books.
+  // Idempotent by invoiceNo: re-running for the same invoice is a no-op.
+  private applySettledSaleSideEffects(sale: SaleInvoice): void {
+    if (sale.status === 'pending_payment' || sale.status === 'cancelled') return;
+    const paid = sale.paidAmount ?? 0;
+    const unpaid = Math.round((sale.totalAmount - paid) * 100) / 100;
+    if (sale.paymentMode === 'credit' && sale.customerId && unpaid > 0) {
+      const already = this.getAllLedgerEntries().some(
+        e => e.type === 'sale_credit' && e.referenceInvoice === sale.invoiceNo
+      );
+      if (!already) {
+        const customers = this.getCustomers();
+        const cust = customers.find(c => c.id === sale.customerId);
+        if (cust) {
+          cust.currentDue = Math.round((cust.currentDue + unpaid) * 100) / 100;
+          this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
+          this.addLedgerEntry({
+            id: 'ledg_' + Date.now() + Math.random().toString(36).substring(2, 5),
+            customerId: cust.id,
+            date: sale.soldAt,
+            type: 'sale_credit',
+            referenceInvoice: sale.invoiceNo,
+            debit: unpaid,
+            credit: 0,
+            balance: cust.currentDue,
+            note: `Credit sale invoice #${sale.invoiceNo}`
+          });
+        }
+      }
+    }
+    if (sale.isNarcoticDispensed) {
+      const logged = this.getNarcoticLogs().some(l => l.invoiceNo === sale.invoiceNo);
+      if (!logged) {
+        sale.items.filter(i => i.isNarcotic).forEach(narcItem => {
+          this.recordNarcoticLog({
+            id: 'narc_' + Date.now() + Math.random().toString(36).substring(2, 5),
+            date: sale.soldAt,
+            invoiceNo: sale.invoiceNo,
+            prescriptionNo: (sale as any).prescriptionNo || '',
+            doctorName: sale.doctorName || 'Prescribing Doctor',
+            doctorPmdc: (sale as any).doctorPmdc || 'Pending Manual PMDC',
+            patientName: sale.customerName,
+            patientCnic: sale.patientCnic || 'N/A',
+            patientPhone: sale.customerPhone || 'N/A',
+            medicineName: narcItem.productName,
+            batchNo: narcItem.batchNo,
+            quantityDispensed: narcItem.quantity,
+            dispensedBy: sale.cashierName,
+            productId: narcItem.productId,
+            batchId: narcItem.batchId,
+            unitType: narcItem.unitType,
+            // DRAP register reconciles against batch stock, so the ledger
+            // quantity is pack-equivalent and includes bonus packs.
+            packEquivalentQty: this.getPackEquivalentQty(narcItem),
+            source: 'pos',
+            agencyId: sale.agencyId,
+            agencyName: sale.agencyName
+          });
+        });
+      }
+    }
+  }
+
   // --- REMOTE SYNC HANDLERS (Invoked by lanSync when another PC over Wi-Fi pushes changes) ---
   handleRemoteSale(sale: SaleInvoice): void {
     const sales = this.getSales();
-    const existingIdx = sales.findIndex(s => s.id === sale.id || (sale.tokenNo && s.tokenNo === sale.tokenNo));
+    const existingIdx = sales.findIndex(s => s.id === sale.id || s.invoiceNo === sale.invoiceNo);
     // Round 11: a sale synced from another terminal must not move expired
     // stock. Expired lines are refused: the sale is recorded as cancelled
     // for audit and no stock is deducted.
@@ -370,14 +436,27 @@ class PharmacyDbService {
       }
     }
     if (existingIdx >= 0) {
+      const prev = sales[existingIdx];
       sales[existingIdx] = sale;
+      // A pending token synced earlier settles here: deduct once and post
+      // khata/narcotic side-effects once (idempotent helper).
+      if (blocked.length === 0 && prev.status === 'pending_payment' && sale.status !== 'pending_payment' && sale.status !== 'cancelled') {
+        this.assertStockAvailable(sale.items, true);
+        sale.items.forEach(item => this.deductStock(item.batchId, this.getPackEquivalentQty(item)));
+        this.applySettledSaleSideEffects(sale);
+      }
     } else {
       sales.unshift(sale);
-      if (blocked.length === 0) {
+      // Master sweep: pack-equivalent qty (a 30-tablet sale must deduct
+      // 1 pack, not 30), and pending tokens deduct only on settlement —
+      // mirroring createSale exactly.
+      if (blocked.length === 0 && sale.status !== 'pending_payment' && sale.status !== 'cancelled') {
         sale.items.forEach(item => {
-          const totalQty = item.quantity + (item.bonusQty || 0);
-          this.deductStock(item.batchId, totalQty);
+          this.deductStock(item.batchId, this.getPackEquivalentQty(item));
         });
+        // Khata + narcotic side-effects for settled remote sales
+        // (idempotent by invoiceNo so a re-sync never double-posts).
+        this.applySettledSaleSideEffects(sale);
       }
     }
     this.setItem(STORAGE_KEYS.SALES, sales);
@@ -385,14 +464,19 @@ class PharmacyDbService {
 
   handleRemoteCompleteSale(invoiceId: string, completedInvoice: SaleInvoice): void {
     const sales = this.getSales();
-    const idx = sales.findIndex(s => s.id === invoiceId || s.invoiceNo === invoiceId || s.tokenNo === invoiceId);
-    if (idx >= 0) {
-      sales[idx] = completedInvoice;
-      this.setItem(STORAGE_KEYS.SALES, sales);
-    } else {
-      sales.unshift(completedInvoice);
-      this.setItem(STORAGE_KEYS.SALES, sales);
+    const idx = sales.findIndex(s => s.id === invoiceId || s.invoiceNo === invoiceId || s.id === completedInvoice.id || s.invoiceNo === completedInvoice.invoiceNo);
+    const prev = idx >= 0 ? sales[idx] : undefined;
+    if (prev && prev.status !== 'pending_payment') {
+      // Already settled/cancelled locally: a duplicate completion must not
+      // resurrect or re-deduct. Keep the local settled record.
+      return;
     }
+    this.assertSaleLinesSellable(completedInvoice.items);
+    this.assertStockAvailable(completedInvoice.items, true);
+    if (idx >= 0) sales[idx] = completedInvoice; else sales.unshift(completedInvoice);
+    this.setItem(STORAGE_KEYS.SALES, sales);
+    completedInvoice.items.forEach(item => this.deductStock(item.batchId, this.getPackEquivalentQty(item)));
+    this.applySettledSaleSideEffects(completedInvoice);
   }
 
   handleRemoteCancelSale(invoiceId: string): void {
@@ -401,14 +485,9 @@ class PharmacyDbService {
     if (target && target.status === 'pending_payment') {
       target.status = 'cancelled';
       this.setItem(STORAGE_KEYS.SALES, sales);
-      target.items.forEach(item => {
-        const batch = this.getBatchById(item.batchId);
-        if (batch) {
-          const totalQty = item.quantity + (item.bonusQty || 0);
-          batch.stockQty += totalQty;
-          this.saveBatch(batch);
-        }
-      });
+      // Master sweep: a pending token never deducted stock, so a remote
+      // cancel must NOT restore any — restoring here inflated stock with
+      // phantom packs on every cancelled token.
     }
   }
 
@@ -429,7 +508,7 @@ class PharmacyDbService {
     if (order) {
       order.status = status;
       if (paymentStatus) order.paymentStatus = paymentStatus;
-      if (collected !== undefined) order.amountCollected = (order.amountCollected || 0) + collected;
+      if (collected !== undefined) order.amountCollected = Math.min(order.totalAmount || Infinity, Math.max(0, Math.round(collected * 100) / 100));
       this.setItem(STORAGE_KEYS.AGENCY_ORDERS, list);
     }
   }
@@ -500,6 +579,23 @@ class PharmacyDbService {
 
   handleRemoteTableUpdate(table: string, data: any): void {
     try {
+      // Master sweep: LAN table updates are allowlisted. Credential,
+      // subscription and settings tables must never be overwritten by a
+      // remote table push; settings travel only as settings keys and are
+      // normalized below.
+      const allowedTables = new Set<string>([
+        ...Array.from(PharmacyDbService.IDB_TABLES).filter(k => k !== STORAGE_KEYS.EMPLOYEES && k !== STORAGE_KEYS.AGENCIES),
+        STORAGE_KEYS.SETTINGS,
+      ]);
+      const isBranchSettings = table.startsWith('pharmigo_settings_');
+      if (!allowedTables.has(table) && !isBranchSettings) {
+        console.warn(`Blocked remote table update for ${table}`);
+        return;
+      }
+      if (PharmacyDbService.IDB_TABLES.has(table) && data !== null && !Array.isArray(data)) {
+        console.warn(`Blocked malformed remote table update for ${table}`);
+        return;
+      }
       this.isReceivingRemoteUpdate = true;
       // Write to in-memory cache + IDB (not localStorage)
       if (PharmacyDbService.IDB_TABLES.has(table)) {
@@ -593,6 +689,7 @@ class PharmacyDbService {
   }
 
   saveProduct(product: Product): void {
+    this.validateProductPrices(product);
     const cleanProd: Product = {
       ...product,
       tp: this.r2(product.tp),
@@ -655,11 +752,12 @@ class PharmacyDbService {
           result.skipped++;
         } else {
           const target = currentList[existingIdx];
-          currentList[existingIdx] = {
-            ...target,
-            ...newProd,
-            id: target.id // preserve existing ID
-          };
+          const merged: any = { ...target, id: target.id };
+          Object.entries(newProd as any).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && v !== '' && !(typeof v === 'number' && Number.isNaN(v))) merged[k] = v;
+          });
+          merged.id = target.id;
+          currentList[existingIdx] = merged;
           result.updated++;
         }
       } else {
@@ -835,7 +933,10 @@ class PharmacyDbService {
     this.saveProduct(product);
   }
 
-  deleteProduct(id: string): void {
+  deleteProduct(id: string): boolean {
+    const stocked = this.getBatches().some(b => b.productId === id && (b.stockQty || 0) > 0);
+    const sold = this.getSales().some(s => s.items?.some(i => i.productId === id));
+    if (stocked || sold) return false;
     const list = this.getProducts().filter(p => p.id !== id);
     this.productsCache = list;
     this.setItem(STORAGE_KEYS.PRODUCTS, list);
@@ -847,6 +948,7 @@ class PharmacyDbService {
     idb.set(STORAGE_KEYS.BATCHES, batches).catch(() => {});
 
     this.notifyBroadcast('product_deleted', { productId: id });
+    return true;
   }
 
   // --- BATCHES & FEFO ---
@@ -929,6 +1031,9 @@ class PharmacyDbService {
     if (!sourceBatch) {
       return { success: false, message: 'Source batch not found / اصل بیج موجود نہیں ہے' };
     }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { success: false, message: 'Transfer quantity must be greater than 0' };
+    }
     if (sourceBatch.stockQty < quantity) {
       return { success: false, message: `Insufficient stock in source batch. Available: ${sourceBatch.stockQty}` };
     }
@@ -945,6 +1050,7 @@ class PharmacyDbService {
     const existingTargetBatch = batches.find(b => 
       b.productId === sourceBatch.productId && 
       b.batchNo === sourceBatch.batchNo && 
+      b.expiryDate === sourceBatch.expiryDate &&
       b.agencyId === targetAgencyId
     );
 
@@ -961,23 +1067,8 @@ class PharmacyDbService {
       batches.unshift(newBranchBatch);
     }
 
-    // Ensure product is accessible in target branch
-    const products = this.getProducts();
-    const prod = products.find(p => p.id === sourceBatch.productId);
-    if (prod && prod.agencyId && prod.agencyId !== targetAgencyId) {
-      const branchProdExists = products.some(p => p.name.toLowerCase() === prod.name.toLowerCase() && p.agencyId === targetAgencyId);
-      if (!branchProdExists) {
-        const clonedProd: Product = {
-          ...prod,
-          id: `p_${targetAgencyId}_${Date.now()}`,
-          agencyId: targetAgencyId,
-          agencyName: targetAgencyName
-        };
-        products.unshift(clonedProd);
-        this.setItem(STORAGE_KEYS.PRODUCTS, products);
-        idb.set(STORAGE_KEYS.PRODUCTS, products).catch(() => {});
-      }
-    }
+    // Product identity is global: the transferred batch keeps the same
+    // productId, so no cloned product is created (clones orphaned stock).
 
     this.batchesCache = batches;
     this.setItem(STORAGE_KEYS.BATCHES, batches);
@@ -986,6 +1077,7 @@ class PharmacyDbService {
   }
 
   saveBatch(batch: MedicineBatch): void {
+    this.validateBatch(batch);
     const cleanBatch: MedicineBatch = {
       ...batch,
       tp: this.r2(batch.tp),
@@ -1024,7 +1116,8 @@ class PharmacyDbService {
       const key = `${b.productId}_${(b.batchNo || '').trim().toUpperCase()}`;
       const existingIdx = batchMap.get(b.id) ?? (b.batchNo ? batchMap.get(key) : undefined);
       if (existingIdx !== undefined) {
-        currentBatches[existingIdx] = { ...currentBatches[existingIdx], ...b };
+        const existing = currentBatches[existingIdx];
+        currentBatches[existingIdx] = { ...existing, ...b, id: existing.id, stockQty: existing.stockQty, freeBonusQty: existing.freeBonusQty };
       } else {
         currentBatches.push(b);
         addedCount++;
@@ -1045,12 +1138,16 @@ class PharmacyDbService {
     return this.getBatches().find(b => b.id === id);
   }
 
-  deleteBatch(id: string): void {
+  deleteBatch(id: string): boolean {
+    const batch = this.getBatchById(id);
+    const sold = this.getSales().some(s => s.items?.some(i => i.batchId === id));
+    if ((batch && (batch.stockQty || 0) > 0) || sold) return false;
     const list = this.getBatches().filter(b => b.id !== id);
     this.batchesCache = list;
     this.setItem(STORAGE_KEYS.BATCHES, list);
     idb.set(STORAGE_KEYS.BATCHES, list).catch(() => {});
     this.notifyBroadcast('batch_deleted', { batchId: id });
+    return true;
   }
 
   private getPackEquivalentQty(item: {
@@ -1070,6 +1167,58 @@ class PharmacyDbService {
       return Math.round((baseQty / tabsPerPack) * 1000) / 1000;
     }
     return baseQty;
+  }
+
+  /** Aggregate pack-equivalent demand per batch and throw before any
+   * mutation when a settled sale cannot be fulfilled. */
+  assertStockAvailable(items: CartItem[] | undefined, allowMissingBatch = false): void {
+    const settings = this.getSettings();
+    if (settings?.allowNegativeStock) return;
+    const batchesById = new Map(this.getBatches().map(b => [b.id, b]));
+    const demand = new Map<string, { qty: number; item: CartItem }>();
+    for (const item of items || []) {
+      const need = this.getPackEquivalentQty(item);
+      if (!Number.isFinite(need) || need <= 0) throw new Error(`Invalid quantity for ${item.productName || 'item'}`);
+      const cur = demand.get(item.batchId) || { qty: 0, item };
+      cur.qty += need;
+      demand.set(item.batchId, cur);
+    }
+    for (const [batchId, { qty, item }] of demand) {
+      const batch = batchesById.get(batchId);
+      if (!batch) {
+        if (allowMissingBatch) continue;
+        throw new Error(`Batch not found for ${item.productName} (${item.batchNo || batchId})`);
+      }
+      if (qty > batch.stockQty + 1e-9) {
+        throw new Error(`Insufficient stock for ${item.productName} (Batch ${item.batchNo}): need ${Math.round(qty * 1000) / 1000}, available ${batch.stockQty}`);
+      }
+    }
+  }
+
+  private validateProductPrices(product: Product): void {
+    if (!product.name?.trim()) throw new Error('Product name is required');
+    for (const [label, value] of [['MRP', product.mrp], ['Sale price', product.salePrice], ['Trade price', product.tp]] as const) {
+      if (!Number.isFinite(Number(value)) || Number(value) < 0) throw new Error(`${label} cannot be negative`);
+    }
+    if (Number(product.mrp) <= 0) throw new Error('MRP must be greater than 0');
+    if (Number(product.salePrice) > Number(product.mrp) + 0.004) throw new Error('Sale price cannot exceed MRP');
+    if (!Number.isFinite(Number(product.packSize)) || Number(product.packSize) <= 0) throw new Error('Pack size must be greater than 0');
+  }
+
+  private validateBatch(batch: MedicineBatch): void {
+    if (!batch.productId) throw new Error('Batch product is required');
+    if (!batch.batchNo?.trim()) throw new Error('Batch number is required');
+    if (!batch.expiryDate?.trim() || !parseExpiryDate(batch.expiryDate)) throw new Error('A valid batch expiry date is required');
+    if (batch.mfgDate && parseExpiryDate(batch.mfgDate) && parseExpiryDate(batch.expiryDate) && parseExpiryDate(batch.mfgDate)! > parseExpiryDate(batch.expiryDate)!) {
+      throw new Error('Manufacturing date cannot be after expiry date');
+    }
+    if (!Number.isFinite(Number(batch.stockQty)) || Number(batch.stockQty) < 0) throw new Error('Batch stock cannot be negative');
+    if (!Number.isFinite(Number(batch.freeBonusQty || 0)) || Number(batch.freeBonusQty || 0) < 0) throw new Error('Free bonus quantity cannot be negative');
+    for (const [label, value] of [['MRP', batch.mrp], ['Sale price', batch.salePrice], ['Trade price', batch.tp]] as const) {
+      if (!Number.isFinite(Number(value)) || Number(value) < 0) throw new Error(`${label} cannot be negative`);
+    }
+    if (Number(batch.mrp) <= 0) throw new Error('Batch MRP must be greater than 0');
+    if (Number(batch.salePrice) > Number(batch.mrp) + 0.004) throw new Error('Batch sale price cannot exceed MRP');
   }
 
   // Deduct Stock on Sale (with FEFO allocation)
@@ -1116,11 +1265,14 @@ class PharmacyDbService {
     const products = this.getProducts();
     let totalCost = 0;
     for (const item of sale.items) {
-      const netQty = Math.max(0, item.quantity - (item.returnedQty || 0));
+      // Master sweep: bonus (free) packs cost money too — COGS includes
+      // them; and the sale-time purchaseRate snapshot wins over today's
+      // batch rate so editing a batch TP never rewrites history.
+      const netQty = Math.max(0, item.quantity + (item.bonusQty || 0) - (item.returnedQty || 0));
       if (netQty <= 0) continue;
       const batch = batches.find(b => b.id === item.batchId);
       const product = products.find(p => p.id === item.productId);
-      const rate = batch?.purchaseRate ?? batch?.tp ?? product?.tp ?? (item.unitPrice * 0.85);
+      const rate = (item as any).purchaseRate ?? batch?.purchaseRate ?? batch?.tp ?? product?.tp ?? (item.unitPrice * 0.85);
       let itemCost = rate * netQty;
       if (item.unitType === 'strip') {
         const stripsPerPack = Math.max(1, Math.round((item.packSize || 10) / 10));
@@ -1133,29 +1285,39 @@ class PharmacyDbService {
     return Math.round(totalCost * 100) / 100;
   }
 
-  // Real-time sale profit calculation
+  // Real-time sale profit calculation (master sweep: losses are real —
+  // clamping at 0 made Dashboard profit disagree with Reports P&L).
   calculateSaleProfit(sale: SaleInvoice): number {
-    if (sale.status === 'returned' || sale.totalAmount <= 0) return 0;
+    if (sale.status === 'returned' || sale.status === 'cancelled' || sale.totalAmount <= 0) return 0;
     const totalCost = this.getTotalSaleCost(sale);
-    return Math.max(0, Math.round((sale.totalAmount - totalCost) * 100) / 100);
+    return Math.round((sale.totalAmount - totalCost) * 100) / 100;
   }
 
   // Valuation of total pharmacy stock at Cost vs Retail
-  getInventoryValuation(): { costValue: number; retailValue: number; potentialProfit: number } {
-    const batches = this.getBatches();
+  getInventoryValuation(scopedBatches?: MedicineBatch[]): { costValue: number; retailValue: number; potentialProfit: number; expiredCostValue: number } {
+    const batches = scopedBatches ?? this.getBatches();
     let costValue = 0;
     let retailValue = 0;
+    let expiredCostValue = 0;
 
     for (const b of batches) {
       const rate = b.purchaseRate !== undefined ? b.purchaseRate : b.tp;
+      // Master sweep: expired stock can never be sold, so it carries no
+      // retail value; its sunk cost is reported separately instead of
+      // inflating stock value.
+      if (!isBatchSellable(b)) {
+        expiredCostValue += rate * b.stockQty;
+        continue;
+      }
       costValue += rate * b.stockQty;
       retailValue += b.salePrice * b.stockQty;
     }
 
     return {
-      costValue: Math.round(costValue),
-      retailValue: Math.round(retailValue),
-      potentialProfit: Math.round(retailValue - costValue)
+      costValue: Math.round(costValue * 100) / 100,
+      retailValue: Math.round(retailValue * 100) / 100,
+      potentialProfit: Math.round((retailValue - costValue) * 100) / 100,
+      expiredCostValue: Math.round(expiredCostValue * 100) / 100
     };
   }
 
@@ -1165,6 +1327,50 @@ class PharmacyDbService {
     if (hours >= 8 && hours < 16) return 'morning';
     if (hours >= 16 && hours < 24) return 'evening';
     return 'night';
+  }
+
+  private normalizeSalePayment(sale: SaleInvoice): void {
+    sale.subtotal = this.r2(sale.subtotal);
+    sale.discountAmount = this.r2(sale.discountAmount);
+    sale.taxAmount = this.r2(sale.taxAmount);
+    sale.totalAmount = this.r2(sale.totalAmount);
+    sale.paidAmount = this.r2(sale.paidAmount ?? 0);
+    sale.changeAmount = this.r2(sale.changeAmount ?? 0);
+    if (sale.paidAmount < 0 || sale.changeAmount < 0 || sale.totalAmount < 0) throw new Error('Payment amounts cannot be negative');
+    if (sale.splitDetails) {
+      sale.splitDetails = {
+        ...sale.splitDetails,
+        cashAmount: Math.min(sale.totalAmount, Math.max(0, this.r2(sale.splitDetails.cashAmount))),
+        digitalAmount: Math.min(sale.totalAmount, Math.max(0, this.r2(sale.splitDetails.digitalAmount))),
+      };
+    }
+    const collected = sale.paymentMode === 'split' && sale.splitDetails
+      ? this.r2(sale.splitDetails.cashAmount + sale.splitDetails.digitalAmount)
+      : Math.max(0, this.r2(sale.paidAmount - sale.changeAmount));
+    sale.balanceDue = Math.max(0, this.r2(sale.totalAmount - collected));
+    if (sale.status === 'pending_payment') {
+      sale.paymentStatus = 'unpaid';
+      return;
+    }
+    if (sale.paymentMode === 'credit') {
+      if (!sale.customerId || sale.customerId === 'c1') throw new Error('Credit sale requires a registered khata customer');
+      sale.paymentStatus = sale.balanceDue > 0 ? (collected > 0 ? 'partially_paid' : 'unpaid') : 'paid';
+      return;
+    }
+    if (sale.balanceDue > 0.004) {
+      throw new Error(`Payment is short by Rs ${sale.balanceDue.toFixed(2)}. Collect the full amount or use Credit khata.`);
+    }
+    sale.paymentStatus = 'paid';
+    sale.balanceDue = 0;
+  }
+
+  private assertUniqueSaleIdentity(sale: SaleInvoice): void {
+    const sales = this.getSales();
+    if (sales.some(s => s.id === sale.id)) throw new Error('Duplicate sale id — invoice was not saved twice');
+    if (sale.invoiceNo && sales.some(s => s.invoiceNo === sale.invoiceNo)) throw new Error(`Invoice ${sale.invoiceNo} already exists`);
+    if (sale.status === 'pending_payment' && sale.tokenNo && sales.some(s => s.status === 'pending_payment' && s.tokenNo === sale.tokenNo && (s.agencyId || 'central') === (sale.agencyId || 'central'))) {
+      throw new Error(`Token ${sale.tokenNo} is already open`);
+    }
   }
 
   createSale(sale: SaleInvoice): SaleInvoice {
@@ -1185,13 +1391,37 @@ class PharmacyDbService {
     if (!sale.paymentStatus) {
       sale.paymentStatus = (sale.status === 'pending_payment') ? 'unpaid' : (sale.paymentMode === 'credit' ? 'unpaid' : 'paid');
     }
-    if (sale.status === 'completed' && sale.paymentMode === 'cash') {
-      sale.paymentStatus = 'paid';
-      if (!sale.paidAmount || sale.paidAmount <= 0) {
-        sale.paidAmount = sale.totalAmount;
-      }
-      sale.balanceDue = 0;
+    if (sale.status === 'completed' && sale.paymentMode === 'cash' && (!sale.paidAmount || sale.paidAmount <= 0)) {
+      // Legacy callers omitted paidAmount for an exact cash sale. A short
+      // tender is never upgraded to paid by normalizeSalePayment below.
+      sale.paidAmount = sale.totalAmount;
     }
+    // Master sweep: FBR fiscal stamp is fixed at sale time. The fee is
+    // part of the invoice total and the FBR number is deterministic —
+    // reprints can never change the printed total or invent a number.
+    if (sale.status !== 'pending_payment' && sale.fbrInvoiceNo === undefined) {
+      const cfg = this.getSettings(sale.agencyId)?.thermalSlip;
+      if (cfg?.enableFbrIntegration) {
+        const fee = Math.round((Number(cfg.fbrServicesFee) || 0) * 100) / 100;
+        const prevTotal = sale.totalAmount;
+        sale.fbrFee = fee;
+        sale.totalAmount = Math.round((sale.totalAmount + fee) * 100) / 100;
+        // Cash sale auto-filled paid = old total: the fee is collected
+        // with the bill, so paid follows the new total.
+        if (sale.paymentMode === 'cash' && (sale.paidAmount ?? 0) === prevTotal) {
+          sale.paidAmount = sale.totalAmount;
+        }
+        const digits = (sale.invoiceNo || '').replace(/\D/g, '');
+        const serial = digits || String(Math.abs([...(sale.id || sale.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
+        sale.fbrInvoiceNo = `${cfg.fbrPosId || 'POS-01'}FTEA${serial.padStart(7, '0')}`;
+      } else {
+        sale.fbrFee = 0;
+      }
+    }
+
+    this.assertUniqueSaleIdentity(sale);
+    this.normalizeSalePayment(sale);
+    if (sale.status !== 'pending_payment') this.assertStockAvailable(sale.items);
 
     const sales = this.getSales();
     sales.unshift(sale);
@@ -1205,56 +1435,9 @@ class PharmacyDbService {
       });
     }
 
-    // If credit / khata sale, update customer debt and record ledger entry (only for completed sales)
-    if (sale.status !== 'pending_payment' && sale.paymentMode === 'credit' && sale.customerId) {
-      const customers = this.getCustomers();
-      const cust = customers.find(c => c.id === sale.customerId);
-      const unpaid = sale.totalAmount - sale.paidAmount;
-      if (cust && unpaid > 0) {
-        cust.currentDue += unpaid;
-        this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
-
-        this.addLedgerEntry({
-          id: 'ledg_' + Date.now(),
-          customerId: cust.id,
-          date: sale.soldAt,
-          type: 'sale_credit',
-          referenceInvoice: sale.invoiceNo,
-          debit: unpaid,
-          credit: 0,
-          balance: cust.currentDue,
-          note: `Credit sale invoice #${sale.invoiceNo}`
-        });
-      }
-    }
-
-    // If narcotic drugs dispensed, record in official DRAP Narcotic Register
-    if (sale.isNarcoticDispensed) {
-      sale.items.filter(i => i.isNarcotic).forEach(narcItem => {
-        this.recordNarcoticLog({
-          id: 'narc_' + Date.now() + Math.random().toString(36).substring(2, 5),
-          date: sale.soldAt,
-          invoiceNo: sale.invoiceNo,
-          prescriptionNo: (sale as any).prescriptionNo || '',
-          doctorName: sale.doctorName || 'Prescribing Doctor',
-          doctorPmdc: (sale as any).doctorPmdc || 'Pending Manual PMDC',
-          patientName: sale.customerName,
-          patientCnic: sale.patientCnic || 'N/A',
-          patientPhone: sale.customerPhone || 'N/A',
-          medicineName: narcItem.productName,
-          batchNo: narcItem.batchNo,
-          quantityDispensed: narcItem.quantity,
-          dispensedBy: sale.cashierName,
-          productId: narcItem.productId,
-          batchId: narcItem.batchId,
-          unitType: narcItem.unitType,
-          packEquivalentQty: packEquivalentQty(narcItem),
-          source: 'pos',
-          agencyId: sale.agencyId,
-          agencyName: sale.agencyName
-        });
-      });
-    }
+    // Khata ledger + DRAP narcotic log (settled sales only; a pending
+    // token dispenses nothing yet, and completePendingSale logs on settle).
+    this.applySettledSaleSideEffects(sale);
 
     // Update cashier pending drawer cash (only for completed sales)
     if (sale.status !== 'pending_payment' && sale.cashierId) {
@@ -1266,9 +1449,11 @@ class PharmacyDbService {
           cashPortion = Math.max(0, sale.paidAmount - sale.changeAmount);
         } else if (sale.paymentMode === 'split') {
           cashPortion = sale.splitDetails?.cashAmount || 0;
+        } else if (sale.paymentMode === 'credit') {
+          cashPortion = Math.max(0, sale.paidAmount - sale.changeAmount);
         }
         if (cashPortion > 0) {
-          emp.cashHandoverPending = (emp.cashHandoverPending || 0) + cashPortion;
+          emp.cashHandoverPending = Math.round(((emp.cashHandoverPending || 0) + cashPortion) * 100) / 100;
           this.saveEmployees(emps);
         }
       }
@@ -1354,55 +1539,58 @@ class PharmacyDbService {
     if (idx === -1) return null;
 
     const sale = { ...sales[idx] };
-    // Round 11: a token created before a batch expired must not settle
-    // into a completed sale afterwards — re-validate every line now.
+    if (sale.status !== 'pending_payment') {
+      return sale.status === 'cancelled' || sale.status === 'returned' ? null : sale;
+    }
     this.assertSaleLinesSellable(sale.items);
-    const wasPending = sale.status === 'pending_payment';
+    const wasPending = true;
     sale.status = 'completed';
-    sale.paymentStatus = paymentDetails.paymentMode === 'credit' ? 'unpaid' : 'paid';
     sale.paymentMode = paymentDetails.paymentMode;
     sale.paidAmount = paymentDetails.paidAmount;
     sale.changeAmount = paymentDetails.changeAmount;
-    if (paymentDetails.discountAmount !== undefined) sale.discountAmount = paymentDetails.discountAmount;
-    if (paymentDetails.totalAmount !== undefined) sale.totalAmount = paymentDetails.totalAmount;
+    if (paymentDetails.discountAmount !== undefined) {
+      const capPct = this.getSettings(sale.agencyId)?.maxDiscountAllowedPercent ?? 5;
+      const capRs = Math.round((sale.subtotal * capPct) / 100 * 100) / 100;
+      if (paymentDetails.discountAmount > capRs + 0.004) throw new Error(`Settlement discount exceeds admin cap of ${capPct}% (Rs ${capRs.toFixed(2)})`);
+      sale.discountAmount = paymentDetails.discountAmount;
+      sale.totalAmount = Math.max(0, Math.round((sale.subtotal - sale.discountAmount + (sale.taxAmount || 0)) * 100) / 100);
+    }
+    if (paymentDetails.totalAmount !== undefined && paymentDetails.discountAmount === undefined) {
+      const expected = Math.max(0, Math.round((sale.subtotal - (sale.discountAmount || 0) + (sale.taxAmount || 0)) * 100) / 100);
+      if (Math.abs(paymentDetails.totalAmount - expected) > 0.01) throw new Error('Settlement total does not match the token invoice total');
+      sale.totalAmount = expected;
+    }
     if (paymentDetails.cashierId) sale.cashierId = paymentDetails.cashierId;
     if (paymentDetails.cashierName) sale.cashierName = paymentDetails.cashierName;
     if (paymentDetails.cashierCnic) sale.cashierCnic = paymentDetails.cashierCnic;
     if (paymentDetails.splitDetails) sale.splitDetails = paymentDetails.splitDetails;
 
-    sales[idx] = sale;
-    this.setItem(STORAGE_KEYS.SALES, sales);
+    this.assertStockAvailable(sale.items);
+    this.normalizeSalePayment(sale);
 
-    // Deduct stock now that pending token is settled
-    if (wasPending) {
-      sale.items.forEach(item => {
-        const packQty = this.getPackEquivalentQty(item);
-        this.deductStock(item.batchId, packQty);
-      });
-    }
-
-    // If credit / khata sale, update customer debt and record ledger entry
-    if (sale.paymentMode === 'credit' && sale.customerId) {
-      const customers = this.getCustomers();
-      const cust = customers.find(c => c.id === sale.customerId);
-      const unpaid = sale.totalAmount - sale.paidAmount;
-      if (cust && unpaid > 0) {
-        cust.currentDue += unpaid;
-        this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
-
-        this.addLedgerEntry({
-          id: 'ledg_' + Date.now(),
-          customerId: cust.id,
-          date: sale.soldAt,
-          type: 'sale_credit',
-          referenceInvoice: sale.invoiceNo,
-          debit: unpaid,
-          credit: 0,
-          balance: cust.currentDue,
-          note: `Credit sale invoice #${sale.invoiceNo}`
-        });
+    if (sale.fbrInvoiceNo === undefined) {
+      const cfg = this.getSettings(sale.agencyId)?.thermalSlip;
+      if (cfg?.enableFbrIntegration) {
+        const fee = Math.round((Number(cfg.fbrServicesFee) || 0) * 100) / 100;
+        sale.fbrFee = fee;
+        sale.totalAmount = Math.round((sale.totalAmount + fee) * 100) / 100;
+        const digits = (sale.invoiceNo || '').replace(/\D/g, '');
+        const serial = digits || String(Math.abs([...(sale.id || sale.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
+        sale.fbrInvoiceNo = `${cfg.fbrPosId || 'POS-01'}FTEA${serial.padStart(7, '0')}`;
+      } else {
+        sale.fbrFee = 0;
       }
     }
+
+    // FBR fee was added after the first payment normalization; normalize
+    // again so a short tender cannot hide behind the fee.
+    this.normalizeSalePayment(sale);
+    sales[idx] = sale;
+    this.setItem(STORAGE_KEYS.SALES, sales);
+    if (wasPending) {
+      sale.items.forEach(item => this.deductStock(item.batchId, this.getPackEquivalentQty(item)));
+    }
+    this.applySettledSaleSideEffects(sale);
 
     // Deposit cash into cashier drawer
     if (sale.cashierId) {
@@ -1414,9 +1602,11 @@ class PharmacyDbService {
           cashPortion = Math.max(0, sale.paidAmount - sale.changeAmount);
         } else if (sale.paymentMode === 'split') {
           cashPortion = sale.splitDetails?.cashAmount || 0;
+        } else if (sale.paymentMode === 'credit') {
+          cashPortion = Math.max(0, sale.paidAmount - sale.changeAmount);
         }
         if (cashPortion > 0) {
-          emp.cashHandoverPending = (emp.cashHandoverPending || 0) + cashPortion;
+          emp.cashHandoverPending = Math.round(((emp.cashHandoverPending || 0) + cashPortion) * 100) / 100;
           this.saveEmployees(emps);
         }
       }
@@ -1435,17 +1625,14 @@ class PharmacyDbService {
     const sales = this.getSales();
     const idx = sales.findIndex(s => s.id === invoiceId || s.invoiceNo === invoiceId);
     if (idx === -1) return false;
-    if (sales[idx].status === 'cancelled' || sales[idx].status === 'returned') return false;
+    if (sales[idx].status !== 'pending_payment') return false;
 
     const sale = { ...sales[idx] };
     sale.status = 'cancelled';
     sale.paymentStatus = 'unpaid';
-
-    // Restore batch stock (pack-equivalent qty including bonus items)
-    sale.items.forEach(item => {
-      const packQty = this.getPackEquivalentQty(item);
-      this.restoreStock(item.batchId, packQty);
-    });
+    // Settled sales are reversed only through processInvoiceReturn, which
+    // refunds money, reverses khata/narcotics and restores stock together.
+    // Pending tokens never deducted stock, so no restore happens here.
 
     sales[idx] = sale;
     this.setItem(STORAGE_KEYS.SALES, sales);
@@ -1477,15 +1664,31 @@ class PharmacyDbService {
     }
 
     const sale = { ...sales[idx] };
+    if (sale.status === 'pending_payment' || sale.status === 'cancelled' || sale.status === 'returned') {
+      return { success: false, message: 'Discount can only be adjusted on a settled invoice' };
+    }
+    if (!Number.isFinite(newDiscountAmount) || newDiscountAmount < 0) {
+      return { success: false, message: 'Discount cannot be negative' };
+    }
+    const capPct = this.getSettings(sale.agencyId)?.maxDiscountAllowedPercent ?? 5;
+    const capRs = Math.round((sale.subtotal * capPct) / 100 * 100) / 100;
+    if (newDiscountAmount > capRs + 0.004) {
+      return { success: false, message: `Discount exceeds admin cap of ${capPct}% (Rs ${capRs.toFixed(2)})` };
+    }
     const oldDiscount = sale.discountAmount || 0;
     const oldTotal = sale.totalAmount;
-    
-    // Calculate new total
     const newTotal = Math.max(0, Math.round((sale.subtotal - newDiscountAmount + (sale.taxAmount || 0)) * 100) / 100);
-    const refundDiff = Math.max(0, Math.round((oldTotal - newTotal) * 100) / 100);
+    const signedDiff = Math.round((oldTotal - newTotal) * 100) / 100;
+    const refundDiff = Math.max(0, signedDiff);
 
     sale.discountAmount = newDiscountAmount;
     sale.totalAmount = newTotal;
+    // Master sweep: balanceDue/paymentStatus must follow the new total
+    // (a stale due larger than the revised total inflated khata reports).
+    sale.balanceDue = Math.max(0, Math.round((newTotal - ((sale.paidAmount || 0) - (sale.changeAmount || 0))) * 100) / 100);
+    if (sale.paymentMode === 'credit') {
+      sale.paymentStatus = sale.balanceDue > 0 ? ((sale.paidAmount || 0) > 0 ? 'partially_paid' : 'unpaid') : 'paid';
+    }
 
     // Track discount adjustments history
     if (!sale.discountAdjustments) {
@@ -1495,17 +1698,17 @@ class PharmacyDbService {
       adjustedAt: new Date().toISOString(),
       oldDiscount,
       newDiscount: newDiscountAmount,
-      difference: refundDiff,
+      difference: signedDiff,
       reason,
       adjustedBy
     });
 
     // If customer has credit khata and sale was on credit, adjust customer debt
-    if (sale.paymentMode === 'credit' && sale.customerId && refundDiff > 0) {
+    if (sale.paymentMode === 'credit' && sale.customerId && signedDiff !== 0) {
       const customers = this.getCustomers();
       const cust = customers.find(c => c.id === sale.customerId);
       if (cust) {
-        cust.currentDue = Math.max(0, cust.currentDue - refundDiff);
+        cust.currentDue = Math.round((cust.currentDue - signedDiff) * 100) / 100;
         this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
 
         this.addLedgerEntry({
@@ -1514,8 +1717,8 @@ class PharmacyDbService {
           date: new Date().toISOString(),
           type: 'return_credit',
           referenceInvoice: sale.invoiceNo,
-          debit: 0,
-          credit: refundDiff,
+          debit: signedDiff < 0 ? Math.abs(signedDiff) : 0,
+          credit: signedDiff > 0 ? signedDiff : 0,
           balance: cust.currentDue,
           note: `Post-sale discount adjustment on #${sale.invoiceNo}: ${reason}`
         });
@@ -1523,11 +1726,11 @@ class PharmacyDbService {
     }
 
     // If paid via cash, reduce cashier drawer pending if appropriate
-    if (sale.paymentMode === 'cash' && sale.cashierId && refundDiff > 0) {
+    if (sale.paymentMode === 'cash' && sale.cashierId && signedDiff !== 0) {
       const emps = this.getEmployees();
       const emp = emps.find(e => e.id === sale.cashierId || (e.username && sale.cashierName?.toLowerCase().includes(e.username)));
       if (emp && emp.cashHandoverPending) {
-        emp.cashHandoverPending = Math.max(0, emp.cashHandoverPending - refundDiff);
+        emp.cashHandoverPending = Math.max(0, Math.round((emp.cashHandoverPending - signedDiff) * 100) / 100);
         this.saveEmployees(emps);
       }
     }
@@ -1541,7 +1744,7 @@ class PharmacyDbService {
       success: true,
       message: `Discount successfully updated to ${sym} ${newDiscountAmount}. Total revised to ${sym} ${newTotal}. (Difference: ${sym} ${refundDiff})`,
       updatedSale: sale,
-      difference: refundDiff
+      difference: signedDiff
     };
   }
 
@@ -1570,16 +1773,28 @@ class PharmacyDbService {
     }
 
     const sale = { ...sales[idx] };
-    const cappedItems = returnData.returnedItems
-      .map(retItem => {
-        const orig = sale.items.find(
-          ci => (retItem.batchId && ci.batchId === retItem.batchId) || (ci.batchNo === retItem.batchNo && ci.productId === retItem.productId)
-        );
-        const remainingQty = orig ? Math.max(0, (orig.quantity || 0) - (orig.returnedQty || 0)) : retItem.qty;
-        const safeQty = Math.min(Math.max(0, retItem.qty), remainingQty);
-        return { ...retItem, qty: safeQty, orig };
-      })
-      .filter(i => i.qty > 0);
+    if (sale.status === 'pending_payment' || sale.status === 'cancelled' || sale.status === 'returned') {
+      return { success: false, message: 'Only a settled invoice can be returned' };
+    }
+    if (returnData.refundMethod === 'credit_adjust' && (!sale.customerId || sale.customerId === 'c1')) {
+      return { success: false, message: 'Ledger credit return requires a registered khata customer' };
+    }
+    const aggregated = new Map<string, typeof returnData.returnedItems[number]>();
+    for (const retItem of returnData.returnedItems) {
+      if (!Number.isFinite(retItem.qty) || retItem.qty <= 0) return { success: false, message: 'Return quantity must be greater than 0' };
+      const orig = sale.items.find(ci => ci.batchId === retItem.batchId && ci.productId === retItem.productId);
+      if (!orig) return { success: false, message: `Return line ${retItem.productName || retItem.batchNo} does not belong to this invoice` };
+      const key = `${orig.batchId}|${orig.unitType}|${orig.packSize}`;
+      const cur = aggregated.get(key);
+      if (cur) cur.qty += retItem.qty;
+      else aggregated.set(key, { ...retItem, batchId: orig.batchId, batchNo: orig.batchNo, productId: orig.productId, productName: orig.productName, unitPrice: orig.unitPrice });
+    }
+    const cappedItems = Array.from(aggregated.values()).map(retItem => {
+      const orig = sale.items.find(ci => ci.batchId === retItem.batchId && ci.productId === retItem.productId)!;
+      const physicalRemaining = Math.max(0, (orig.quantity || 0) + (orig.bonusQty || 0) - (orig.returnedQty || 0));
+      const safeQty = Math.min(retItem.qty, physicalRemaining);
+      return { ...retItem, qty: safeQty, orig };
+    }).filter(i => i.qty > 0);
 
     if (cappedItems.length === 0) {
       return { success: false, message: 'No valid returnable quantities left on this invoice / اس بل پر واپسی کیلئے کوئی قابلِ واپسی مقدار باقی نہیں' };
@@ -1591,14 +1806,32 @@ class PharmacyDbService {
         ? Math.max(0, (sale.subtotal - sale.discountAmount) / sale.subtotal)
         : 1;
 
-    // Calculate total refund
-    let totalRefund = 0;
-    cappedItems.forEach(retItem => {
+    // Calculate total refund (master sweep: 2dp throughout — whole-rupee
+    // rounding made the return slip and the invoice disagree by Re 1,
+    // and total must equal the sum of per-item refunds).
+    const itemRefunds = cappedItems.map(retItem => {
       const discountPct = retItem.orig?.discountPercent || 0;
+      const paidQtyBefore = Math.max(0, (retItem.orig?.quantity || 0) - Math.max(0, (retItem.orig?.returnedQty || 0) - (retItem.orig?.bonusQty || 0)));
+      const refundableQty = Math.min(retItem.qty, paidQtyBefore);
       const effectiveUnitPrice = retItem.unitPrice * (1 - discountPct / 100) * invoiceDiscountFactor;
-      totalRefund += Math.round(effectiveUnitPrice * retItem.qty * 100) / 100;
+      return Math.round(effectiveUnitPrice * refundableQty * 100) / 100;
     });
-    totalRefund = Math.min(sale.totalAmount, Math.round(totalRefund));
+    let totalRefund = Math.round(itemRefunds.reduce((s, v) => s + v, 0) * 100) / 100;
+    const paidCollected = sale.paymentMode === 'split' && sale.splitDetails
+      ? sale.splitDetails.cashAmount + sale.splitDetails.digitalAmount
+      : Math.max(0, (sale.paidAmount || 0) - (sale.changeAmount || 0));
+    const refundCap = returnData.refundMethod === 'cash' ? paidCollected : sale.totalAmount;
+    totalRefund = Math.min(sale.totalAmount, refundCap, totalRefund);
+    if (returnData.refundMethod === 'cash' && sale.paymentMode === 'credit' && paidCollected <= 0) {
+      return { success: false, message: 'This credit invoice has no cash paid to refund; use Ledger Credit' };
+    }
+    // Pre-discount (gross) value of the returned goods — the subtotal is
+    // a pre-discount figure, so it must fall by the gross value, not by
+    // the post-discount refund (which corrupted every later reprint).
+    const grossReturned = Math.round(cappedItems.reduce((s, retItem) => {
+      const discountPct = retItem.orig?.discountPercent || 0;
+      return s + retItem.unitPrice * (1 - discountPct / 100) * retItem.qty;
+    }, 0) * 100) / 100;
 
     // Create SalesReturn record
     const returnNo = `RET-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -1614,7 +1847,7 @@ class PharmacyDbService {
       reasonNotes: returnData.reasonNotes?.trim()
       ? `${returnData.reasonNotes.trim()} — Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`
       : `Processed by: ${returnData.processedBy} on Invoice #${sale.invoiceNo}`,
-      items: cappedItems.map(vi => ({
+      items: cappedItems.map((vi, i) => ({
         batchId: vi.batchId || vi.orig?.batchId,
         productId: vi.productId,
         productName: vi.productName,
@@ -1622,7 +1855,7 @@ class PharmacyDbService {
         qty: vi.qty,
         unitType: vi.orig?.unitType,
         packSize: vi.orig?.packSize,
-        refundAmount: Math.round(vi.qty * vi.unitPrice * (1 - (vi.orig?.discountPercent || 0) / 100) * invoiceDiscountFactor),
+        refundAmount: itemRefunds[i],
         condition: vi.condition
       }))
     };
@@ -1632,9 +1865,7 @@ class PharmacyDbService {
 
     // Update item quantities & returnedQty in sale invoice
     sale.items = sale.items.map(ci => {
-      const match = cappedItems.find(
-        vi => (vi.batchId && ci.batchId === vi.batchId) || (vi.batchNo === ci.batchNo && vi.productId === ci.productId)
-      );
+      const match = cappedItems.find(vi => vi.batchId === ci.batchId && vi.productId === ci.productId && vi.orig?.unitType === ci.unitType);
       if (match) {
         return {
           ...ci,
@@ -1645,12 +1876,13 @@ class PharmacyDbService {
     });
 
     // Update invoice financials
-    sale.returnedAmount = (sale.returnedAmount || 0) + totalRefund;
-    sale.totalAmount = Math.max(0, sale.totalAmount - totalRefund);
-    sale.subtotal = Math.max(0, sale.subtotal - totalRefund);
+    sale.returnedAmount = Math.round(((sale.returnedAmount || 0) + totalRefund) * 100) / 100;
+    sale.totalAmount = Math.max(0, Math.round((sale.totalAmount - totalRefund) * 100) / 100);
+    sale.subtotal = Math.max(0, Math.round((sale.subtotal - grossReturned) * 100) / 100);
+    sale.discountAmount = Math.max(0, Math.round((sale.subtotal - sale.totalAmount + (sale.taxAmount || 0)) * 100) / 100);
 
     // Determine return completion status
-    const totalOriginalQty = sale.items.reduce((s, i) => s + (i.quantity || 0), 0);
+    const totalOriginalQty = sale.items.reduce((s, i) => s + (i.quantity || 0) + (i.bonusQty || 0), 0);
     const totalReturnedQty = sale.items.reduce((s, i) => s + (i.returnedQty || 0), 0);
     const isFullyReturned = sale.totalAmount <= 0 || (totalOriginalQty > 0 && totalReturnedQty >= totalOriginalQty);
 
@@ -1658,15 +1890,25 @@ class PharmacyDbService {
       sale.status = 'returned';
       sale.paymentStatus = 'refunded';
       sale.totalAmount = 0;
+      sale.subtotal = 0;
+      sale.discountAmount = 0;
+      sale.taxAmount = 0;
       sale.paidAmount = 0;
       sale.changeAmount = 0;
       sale.balanceDue = 0;
     } else {
       sale.status = 'partially_returned';
       if (returnData.refundMethod === 'cash') {
-        sale.paidAmount = Math.max(0, (sale.paidAmount || 0) - totalRefund);
+        sale.paidAmount = Math.max(0, Math.round(((sale.paidAmount || 0) - totalRefund) * 100) / 100);
+        if (sale.splitDetails) {
+          const cashPart = Math.min(sale.splitDetails.cashAmount, totalRefund);
+          sale.splitDetails = { ...sale.splitDetails, cashAmount: Math.round((sale.splitDetails.cashAmount - cashPart) * 100) / 100, digitalAmount: Math.round((sale.splitDetails.digitalAmount - (totalRefund - cashPart)) * 100) / 100 };
+        }
       } else if (returnData.refundMethod === 'credit_adjust') {
-        sale.balanceDue = Math.max(0, (sale.balanceDue || 0) - totalRefund);
+        sale.balanceDue = Math.round(((sale.balanceDue || 0) - totalRefund) * 100) / 100;
+      }
+      if (sale.paymentMode === 'credit') {
+        sale.paymentStatus = (sale.balanceDue || 0) > 0 ? ((sale.paidAmount || 0) > 0 ? 'partially_paid' : 'unpaid') : 'paid';
       }
     }
 
@@ -1685,12 +1927,15 @@ class PharmacyDbService {
       items: salesReturn.items
     });
 
-    // If customer khata and credit_adjust
+    // If customer khata and credit_adjust (master sweep: the balance is
+    // NOT clamped at 0 — a refund larger than the remaining due becomes
+    // customer advance (negative due), so Σdebit − Σcredit always equals
+    // the balance and no rupee owed back to the customer vanishes).
     if (returnData.refundMethod === 'credit_adjust' && sale.customerId) {
       const customers = this.getCustomers();
       const cust = customers.find(c => c.id === sale.customerId);
       if (cust) {
-        cust.currentDue = Math.max(0, cust.currentDue - totalRefund);
+        cust.currentDue = Math.round((cust.currentDue - totalRefund) * 100) / 100;
         this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
 
         this.addLedgerEntry({
@@ -1706,6 +1951,26 @@ class PharmacyDbService {
         });
       }
     }
+
+    // Master sweep: narcotic returns reverse the DRAP register with a
+    // negative entry referencing the original dispense log.
+    cappedItems.filter(ci => ci.orig?.isNarcotic).forEach(ci => {
+      this.recordNarcoticLog({
+        id: 'narc_ret_' + Date.now() + Math.random().toString(36).substring(2, 5),
+        date: new Date().toISOString(),
+        invoiceNo: sale.invoiceNo,
+        prescriptionNo: (sale as any).prescriptionNo || '',
+        doctorName: sale.doctorName || 'Prescribing Doctor',
+        doctorPmdc: (sale as any).doctorPmdc || 'Pending Manual PMDC',
+        patientName: sale.customerName,
+        patientCnic: sale.patientCnic || 'N/A',
+        patientPhone: sale.customerPhone || 'N/A',
+        medicineName: ci.productName,
+        batchNo: ci.batchNo,
+        quantityDispensed: -this.getPackEquivalentQty({ quantity: ci.qty, unitType: ci.orig?.unitType, packSize: ci.orig?.packSize }),
+        dispensedBy: returnData.processedBy
+      });
+    });
 
     // If cash refund and cashier drawer exists
     if (returnData.refundMethod === 'cash' && sale.cashierId) {
@@ -1737,9 +2002,11 @@ class PharmacyDbService {
 
   // --- SHIFT SALES BREAKDOWN & RECONCILIATION ---
   getShiftSalesStats(agencyId?: string, dateStr?: string) {
-    const targetDate = dateStr || new Date().toISOString().split('T')[0];
+    // Master sweep: PKT calendar day (UTC prefix put 02:00 PKT sales in
+    // yesterday's shift report).
+    const targetDate = dateStr || getLocalDateKey();
     const branchSales = this.getSales(agencyId);
-    const daySales = branchSales.filter(s => s.soldAt && s.soldAt.startsWith(targetDate) && s.status !== 'cancelled');
+    const daySales = branchSales.filter(s => s.soldAt && getLocalDateKey(s.soldAt) === targetDate && s.status !== 'cancelled');
 
     const result = {
       targetDate,
@@ -1765,16 +2032,22 @@ class PharmacyDbService {
 
         result.dayTotal.count += 1;
         result.dayTotal.total += sale.totalAmount;
+        // Master sweep: totalAmount/paidAmount are already net of
+        // returns (mutated at return time) — subtracting returnedAmount
+        // again understated shift cash by the refund.
         if (sale.paymentMode === 'cash') {
-          const cashAmt = Math.max(0, (sale.paidAmount - sale.changeAmount) - (sale.returnedAmount || 0));
+          const cashAmt = Math.max(0, sale.paidAmount - sale.changeAmount);
           bucket.cash += cashAmt;
           result.dayTotal.cash += cashAmt;
         } else if (sale.paymentMode === 'credit') {
-          const creditAmt = Math.max(0, sale.totalAmount - (sale.returnedAmount || 0));
+          const creditAmt = Math.max(0, sale.balanceDue ?? (sale.totalAmount - sale.paidAmount));
+          const cashPaid = Math.max(0, sale.totalAmount - creditAmt);
           bucket.credit += creditAmt;
+          bucket.cash += cashPaid;
           result.dayTotal.credit += creditAmt;
+          result.dayTotal.cash += cashPaid;
         } else if (sale.paymentMode === 'split') {
-          const cAmt = Math.max(0, (sale.splitDetails?.cashAmount || 0) - (sale.returnedAmount || 0));
+          const cAmt = sale.splitDetails?.cashAmount || 0;
           const dAmt = sale.splitDetails?.digitalAmount || 0;
           bucket.cash += cAmt;
           bucket.digital += dAmt;
@@ -1810,7 +2083,8 @@ class PharmacyDbService {
   getCustomers(agencyId?: string, createdBy?: string): Customer[] {
     const list = this.getItem<Customer[]>(STORAGE_KEYS.CUSTOMERS, INITIAL_CUSTOMERS);
     let updated = false;
-    INITIAL_CUSTOMERS.forEach(ic => {
+    const seedCustomers = typeof localStorage !== 'undefined' && localStorage.getItem('pharmigo_seed_customers_v1') === 'done' ? [] : INITIAL_CUSTOMERS;
+    seedCustomers.forEach(ic => {
       const idx = list.findIndex(c => c.id === ic.id);
       if (idx === -1) {
         list.push(ic);
@@ -1825,6 +2099,7 @@ class PharmacyDbService {
     if (updated) {
       this.setItem(STORAGE_KEYS.CUSTOMERS, list);
     }
+    try { localStorage.setItem('pharmigo_seed_customers_v1', 'done'); } catch {}
     return list.filter(c => {
       if (c.id === 'c1') return true;
       if (agencyId && agencyId !== 'all' && c.agencyId && c.agencyId !== agencyId) {
@@ -1848,13 +2123,18 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.CUSTOMERS, list);
   }
 
-  deleteCustomer(id: string): void {
+  deleteCustomer(id: string): boolean {
     // Round 15 (D20): system Walk-in customer is undeletable.
-    if (id === 'c1') return;
+    if (id === 'c1') return false;
     const target = this.getCustomers().find(c => c.id === id);
-    if (target && target.name.trim().toLowerCase().includes('walk-in')) return;
+    if (target && target.name.trim().toLowerCase().includes('walk-in')) return false;
+    // Master sweep: a customer with an open khata balance (due or
+    // advance) cannot be deleted — deletion orphaned the ledger and
+    // ageing kept counting a ghost customer.
+    if (target && Math.abs(target.currentDue || 0) > 0.004) return false;
     const list = this.getCustomers().filter(c => c.id !== id);
     this.setItem(STORAGE_KEYS.CUSTOMERS, list);
+    return true;
   }
 
   receiveCustomerPayment(
@@ -1867,7 +2147,13 @@ class PharmacyDbService {
     const list = this.getCustomers();
     const cust = list.find(c => c.id === customerId);
     if (cust) {
-      cust.currentDue = Math.max(0, cust.currentDue - amount);
+      // Master sweep: overpayment becomes customer advance (negative
+      // due) instead of vanishing — Σdebit − Σcredit must always equal
+      // the balance. Amount is rounded to paisa.
+      const amt = Math.round(amount * 100) / 100;
+      if (!(amt > 0)) return;
+      amount = amt;
+      cust.currentDue = Math.round((cust.currentDue - amt) * 100) / 100;
       this.setItem(STORAGE_KEYS.CUSTOMERS, list);
 
       this.addLedgerEntry({
@@ -1883,28 +2169,34 @@ class PharmacyDbService {
         collectedByBookerName
       });
 
-      // FIFO-settle matching credit invoices so SalesHistory, Reports, and Slips match Khata 0
+      // FIFO-settle matching credit invoices OLDEST first (master sweep:
+      // storage order is newest-first, which settled the newest bill and
+      // contradicted the FIFO ageing chart).
       const allSales = this.getItem<SaleInvoice[]>(STORAGE_KEYS.SALES, []);
       let rem = amount;
       let salesModified = false;
-      const settledSales = allSales.map(s => {
-        if (rem <= 0 || s.customerId !== customerId || s.paymentMode !== 'credit' || s.status === 'returned' || s.status === 'cancelled') return s;
+      const byId = new Map(allSales.map(s => [s.id, s]));
+      const openCredit = allSales
+        .filter(s => s.customerId === customerId && s.paymentMode === 'credit' && s.status !== 'returned' && s.status !== 'cancelled')
+        .sort((a, b) => new Date(a.soldAt).getTime() - new Date(b.soldAt).getTime());
+      for (const s of openCredit) {
+        if (rem <= 0) break;
         const curDue = Math.max(0, s.balanceDue !== undefined ? s.balanceDue : ((s.totalAmount || 0) - (s.paidAmount || 0)));
-        if (curDue <= 0) return s;
+        if (curDue <= 0) continue;
         const applyAmt = Math.min(rem, curDue);
-        rem -= applyAmt;
+        rem = Math.round((rem - applyAmt) * 100) / 100;
         salesModified = true;
         const nextPaid = this.r2((s.paidAmount || 0) + applyAmt);
         const nextDue = Math.max(0, this.r2(curDue - applyAmt));
-        return {
+        byId.set(s.id, {
           ...s,
           paidAmount: nextPaid,
           balanceDue: nextDue,
-          paymentStatus: nextDue <= 0 ? 'paid' : 'partial'
-        };
-      });
+          paymentStatus: nextDue <= 0 ? 'paid' : 'partially_paid'
+        });
+      }
       if (salesModified) {
-        this.setItem(STORAGE_KEYS.SALES, settledSales);
+        this.setItem(STORAGE_KEYS.SALES, allSales.map(s => byId.get(s.id) || s));
       }
 
       // If collected by an employee/booker, update their pending cash in hand
@@ -2060,21 +2352,15 @@ class PharmacyDbService {
     this.saveEmployees(list);
   }
 
-  deleteEmployee(id: string): void {
-    const list = this.getEmployees().filter(e => e.id !== id);
-    this.saveEmployees(list);
-
-    // Cascade delete associated payroll slips, salary payments, and attendance records
-    const slips = this.getItem<PayrollSlip[]>(STORAGE_KEYS.PAYROLL, []).filter(s => s.employeeId !== id);
-    this.setItem(STORAGE_KEYS.PAYROLL, slips);
-
-    const salaryPayments = this.getSalaryPayments().filter(s => s.employeeId !== id);
-    this.setItem(STORAGE_KEYS.SALARY_PAYMENTS, salaryPayments);
-
-    const attendance = this.getItem<AttendanceRecord[]>(STORAGE_KEYS.ATTENDANCE, []).filter(a => a.employeeId !== id);
-    this.setItem(STORAGE_KEYS.ATTENDANCE, attendance);
-
-    window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: STORAGE_KEYS.PAYROLL } }));
+  deleteEmployee(id: string): boolean {
+    const employees = this.getEmployees();
+    const target = employees.find(e => e.id === id);
+    if (!target) return false;
+    const admins = employees.filter(e => e.isActive !== false && (e.username === 'admin' || e.role === 'Super Admin' || e.role === 'Manager' || e.role === 'Chief Pharmacist'));
+    if (admins.length <= 1 && admins.some(e => e.id === id)) return false;
+    if ((target.cashHandoverPending || 0) > 0.004) return false;
+    this.saveEmployees(employees.map(e => e.id === id ? { ...e, isActive: false, canLogin: false } : e));
+    return true;
   }
 
   updateEmployee(employee: Employee): void {
@@ -2087,6 +2373,13 @@ class PharmacyDbService {
   }
 
   saveEmployee(employee: Employee): void {
+    if (!employee.name?.trim()) throw new Error('Employee name is required');
+    if (Number(employee.salary || 0) < 0) throw new Error('Salary cannot be negative');
+    if (Number(employee.commissionPercent || 0) < 0 || Number(employee.commissionPercent || 0) > 100) throw new Error('Commission must be 0-100%');
+    if (employee.username) {
+      const dup = this.getEmployees().some(e => e.id !== employee.id && (e.username || '').toLowerCase() === employee.username!.toLowerCase());
+      if (dup) throw new Error('Username already exists');
+    }
     const list = this.getEmployees();
     const idx = list.findIndex(e => e.id === employee.id);
     if (idx !== -1) {
@@ -2112,7 +2405,7 @@ class PharmacyDbService {
       id: 'handover_' + Date.now(),
       category: 'Shift Drawer Cash Handover',
       amount: actualSettle,
-      spentOn: new Date().toISOString().split('T')[0],
+      spentOn: getLocalDateKey(),
       note: `Shift Cash Handed over by ${emp.name} (${emp.counterNo || 'Counter 1'}) to ${receiverName}. ${notes || ''}`,
       recordedBy: receiverName
     });
@@ -2159,7 +2452,7 @@ class PharmacyDbService {
       const targetAmount = emp.monthlySalesTarget || 500000;
       const achievedPercent = Math.min(100, Math.round((totalSalesRs / targetAmount) * 100));
       const commissionPercent = emp.commissionPercent || 0;
-      const commissionEarned = Math.round((totalSalesRs * commissionPercent) / 100);
+      const commissionEarned = Math.round(((totalSalesRs * commissionPercent) / 100) * 100) / 100;
 
       return {
         employee: emp,
@@ -2711,6 +3004,10 @@ class PharmacyDbService {
   }
 
   saveSettings(settings: StoreSettings, agencyId?: string): void {
+    if (!settings.businessName?.trim()) throw new Error('Business name is required');
+    if (Number(settings.maxDiscountAllowedPercent ?? 5) < 0 || Number(settings.maxDiscountAllowedPercent ?? 5) > 100) throw new Error('Max discount must be 0-100%');
+    if (settings.taxEnabled && (Number(settings.taxRate || 0) < 0 || Number(settings.taxRate || 0) > 100)) throw new Error('Tax rate must be 0-100%');
+    settings = { ...settings, maxDiscountAllowedPercent: Math.min(100, Math.max(0, Number(settings.maxDiscountAllowedPercent ?? 5))), taxRate: Math.min(100, Math.max(0, Number(settings.taxRate || 0))) };
     const effectiveAgency = agencyId || settings.agencyId;
     const isBranchScoped = effectiveAgency && effectiveAgency !== 'all' && effectiveAgency !== 'central';
     const key = isBranchScoped ? `${STORAGE_KEYS.SETTINGS}_${effectiveAgency.toLowerCase().trim()}` : STORAGE_KEYS.SETTINGS;
@@ -2806,12 +3103,14 @@ class PharmacyDbService {
     const rawList = this.getItem<BranchCounter[]>(STORAGE_KEYS.BRANCH_COUNTERS, INITIAL_BRANCH_COUNTERS);
     const list = rawList.filter(c => c.id === 'cnt_main_1' || c.id === 'cnt_main_2' || (!c.id.startsWith('cnt_qta_') && !c.id.startsWith('cnt_khi_') && !c.id.startsWith('cnt_lhr_')));
     let updated = list.length !== rawList.length;
-    INITIAL_BRANCH_COUNTERS.forEach(ic => {
+    const seedCounters = typeof localStorage !== 'undefined' && localStorage.getItem('pharmigo_seed_counters_v1') === 'done' ? [] : INITIAL_BRANCH_COUNTERS;
+    seedCounters.forEach(ic => {
       if (!list.some(c => c.id === ic.id)) {
         list.push(ic);
         updated = true;
       }
     });
+    try { localStorage.setItem('pharmigo_seed_counters_v1', 'done'); } catch {}
     if (updated) {
       this.setItem(STORAGE_KEYS.BRANCH_COUNTERS, list);
     }
@@ -2856,12 +3155,14 @@ class PharmacyDbService {
   getCashSubmissions(agencyId?: string): CashSubmission[] {
     const list = this.getItem<CashSubmission[]>(STORAGE_KEYS.CASH_SUBMISSIONS, INITIAL_CASH_SUBMISSIONS);
     let updated = false;
-    INITIAL_CASH_SUBMISSIONS.forEach(is => {
+    const seedSubs = typeof localStorage !== 'undefined' && localStorage.getItem('pharmigo_seed_cash_subs_v1') === 'done' ? [] : INITIAL_CASH_SUBMISSIONS;
+    seedSubs.forEach(is => {
       if (!list.some(s => s.id === is.id)) {
         list.push(is);
         updated = true;
       }
     });
+    try { localStorage.setItem('pharmigo_seed_cash_subs_v1', 'done'); } catch {}
     if (updated) {
       this.setItem(STORAGE_KEYS.CASH_SUBMISSIONS, list);
     }
@@ -2878,30 +3179,31 @@ class PharmacyDbService {
     return list;
   }
 
-  createCashSubmission(sub: CashSubmission): void {
+  createCashSubmission(sub: CashSubmission): boolean {
+    const amount = Math.round((Number(sub.amount) || 0) * 100) / 100;
+    if (amount <= 0 || !sub.receivedBy?.trim()) return false;
+    const stats = this.getCounterSalesStats(sub.counterName || sub.counterId, sub.agencyId);
+    if (amount > stats.netDrawerCash + 0.004) return false;
     const list = this.getCashSubmissions();
-    list.unshift(sub);
+    if (list.some(x => x.id === sub.id || x.submissionNo === sub.submissionNo)) return false;
+    const record: CashSubmission = { ...sub, amount, status: sub.status || 'pending' };
+    list.unshift(record);
     this.setItem(STORAGE_KEYS.CASH_SUBMISSIONS, list);
-
-    // Update branch counter totalSubmitted if found
     const counters = this.getBranchCounters();
     const counter = counters.find(c => c.id === sub.counterId || c.name.toLowerCase() === sub.counterName.toLowerCase());
     if (counter) {
-      counter.totalSubmitted = (counter.totalSubmitted || 0) + sub.amount;
+      counter.totalSubmitted = Math.round(((counter.totalSubmitted || 0) + amount) * 100) / 100;
       this.saveBranchCounter(counter);
     }
-
-    // Also record an expense / cash audit record
-    this.addExpense({
-      id: `csub_exp_${Date.now()}`,
-      category: 'Counter Cash Handover',
-      amount: sub.amount,
-      spentOn: new Date().toISOString().split('T')[0],
-      note: `Cash Handover from ${sub.cashierName} (${sub.counterName}) to ${sub.receivedBy}. Submission #${sub.submissionNo}. ${sub.notes || ''}`,
-      recordedBy: sub.receivedBy,
-      agencyId: sub.agencyId,
-      agencyName: sub.agencyName
-    });
+    const emps = this.getEmployees();
+    const emp = emps.find(e => e.id === sub.cashierId || e.name === sub.cashierName);
+    if (emp) {
+      emp.cashHandoverPending = Math.max(0, Math.round(((emp.cashHandoverPending || 0) - amount) * 100) / 100);
+      this.saveEmployees(emps);
+    }
+    // A handover is a cash transfer, not an operating expense. It remains
+    // auditable in Cash Submissions and is excluded from P&L expenses.
+    return true;
   }
 
   getCounterSalesStats(counterIdOrName: string, agencyId?: string, secondaryName?: string) {
@@ -2978,6 +3280,8 @@ class PharmacyDbService {
     let pendingSalesRs = 0;
     let cashCollected = 0;
     let digitalCollected = 0;
+    let creditGiven = 0;
+    let itemsDispensed = 0;
 
     const seenMatchingIds = new Set<string>();
     const dedupMatchingSales = matchingSales.filter(s => {
@@ -2993,13 +3297,17 @@ class PharmacyDbService {
       } else if (s.status !== 'cancelled' && s.status !== 'returned' && (s.totalAmount || 0) > 0) {
         completedSalesCount += 1;
         totalSalesRs += (s.totalAmount || 0);
+        itemsDispensed += (s.items || []).reduce((sum, i) => sum + Math.max(0, (i.quantity || 0) - (i.returnedQty || 0)), 0);
         if (s.paymentMode === 'cash') {
-          cashCollected += Math.max(0, (s.paidAmount || s.totalAmount) - (s.changeAmount || 0));
+          cashCollected += Math.max(0, (s.paidAmount || 0) - (s.changeAmount || 0));
         } else if (s.paymentMode === 'split' && s.splitDetails) {
           cashCollected += s.splitDetails.cashAmount || 0;
           digitalCollected += s.splitDetails.digitalAmount || 0;
+        } else if (s.paymentMode === 'credit') {
+          creditGiven += Math.max(0, s.balanceDue ?? ((s.totalAmount || 0) - Math.max(0, (s.paidAmount || 0) - (s.changeAmount || 0))));
+          cashCollected += Math.max(0, (s.paidAmount || 0) - (s.changeAmount || 0));
         } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
-          digitalCollected += s.paidAmount || s.totalAmount || 0;
+          digitalCollected += Math.max(0, (s.paidAmount || 0) - (s.changeAmount || 0));
         }
       }
     });
@@ -3039,6 +3347,8 @@ class PharmacyDbService {
       directCashCollected: cashCollected,
       tokensCashCollected: cashierCollectedFromTokens,
       digitalCollected,
+      creditGiven: Math.round(creditGiven * 100) / 100,
+      itemsDispensed: Math.round(itemsDispensed * 1000) / 1000,
       totalSubmitted,
       netDrawerCash: Math.max(0, totalTillCashCollected - totalSubmitted),
       isCashierDesk,
@@ -3051,7 +3361,7 @@ class PharmacyDbService {
   getAgencies(): AgencyBranch[] {
     const rawList = this.getItem<AgencyBranch[]>(STORAGE_KEYS.AGENCIES, INITIAL_AGENCIES);
     const migrated = normalizeCredentialRows(rawList);
-    const list = migrated.filter(a => a.id !== 'ag1' && a.id !== 'central' && a.name !== 'Main Branch (HQ)' && (!a.id.match(/^ag[2-9]/) && !['Karachi Commercial Pharma Agency AG-2', 'Lahore Prime Healthcare Logistics AG-3', 'Martin Dow Capital'].includes(a.name)));
+    const list = migrated;
     if (list.length !== rawList.length || hasLegacyCredentialField(rawList)) {
       this.setItem(STORAGE_KEYS.AGENCIES, list);
     }
@@ -3111,8 +3421,9 @@ class PharmacyDbService {
       order.status = status;
       if (paymentStatus) order.paymentStatus = paymentStatus;
       if (collected !== undefined) {
-        order.amountCollected = collected;
-        order.dueAmount = dueAmount !== undefined ? dueAmount : Math.max(0, order.totalAmount - collected);
+        const safeCollected = Math.min(order.totalAmount || Infinity, Math.max(0, Math.round(collected * 100) / 100));
+        order.amountCollected = safeCollected;
+        order.dueAmount = dueAmount !== undefined ? Math.max(0, Math.round(dueAmount * 100) / 100) : Math.max(0, Math.round((order.totalAmount - safeCollected) * 100) / 100);
       }
       this.setItem(STORAGE_KEYS.AGENCY_ORDERS, list);
       this.notifyBroadcast('order_status_updated', { orderId, status, paymentStatus, collected });
@@ -3127,13 +3438,15 @@ class PharmacyDbService {
     const list = this.getAgencyOrders();
     const order = list.find(o => o.id === orderId);
     if (order) {
+      if (order.settledWithPartner) return;
+      confirmedAmount = Math.min(order.amountCollected || order.totalAmount || 0, Math.max(0, Math.round(confirmedAmount * 100) / 100));
       order.settledWithPartner = true;
       order.settledAmount = confirmedAmount;
       order.settledAt = new Date().toISOString();
       order.settledByPartnerName = partnerName;
       order.status = 'delivered';
       
-      const due = Math.max(0, order.totalAmount - confirmedAmount);
+      const due = Math.max(0, Math.round((order.totalAmount - (order.amountCollected || confirmedAmount)) * 100) / 100);
       order.dueAmount = due;
       order.paymentStatus = due === 0 ? 'paid' : (confirmedAmount > 0 ? 'partially_paid' : 'pending');
 
@@ -3143,8 +3456,9 @@ class PharmacyDbService {
       if (due > 0 && order.customerId) {
         const customers = this.getCustomers();
         const cust = customers.find(c => c.id === order.customerId);
-        if (cust) {
-          cust.currentDue = (cust.currentDue || 0) + due;
+        const alreadyLedger = this.getAllLedgerEntries().some(e => e.type === 'sale_credit' && e.referenceInvoice === order.orderNo);
+        if (cust && !alreadyLedger) {
+          cust.currentDue = Math.round(((cust.currentDue || 0) + due) * 100) / 100;
           this.setItem(STORAGE_KEYS.CUSTOMERS, customers);
           this.addLedgerEntry({
             id: 'ledg_' + Date.now(),
@@ -3174,8 +3488,10 @@ class PharmacyDbService {
     if (order) {
       order.status = 'cancelled';
       order.paymentStatus = 'pending';
-      order.amountCollected = 0;
       order.dueAmount = 0;
+      if ((order.amountCollected || 0) > 0) {
+        order.notes = (order.notes ? order.notes + ' | ' : '') + `Refund liability: collected Rs ${(order.amountCollected || 0).toFixed(2)} must be returned to customer/booker.`;
+      }
       order.cancelledAt = new Date().toISOString();
       order.cancellationReason = reason || 'Order cancelled by user';
       order.cancelledBy = cancelledBy || 'User';
@@ -3196,6 +3512,12 @@ class PharmacyDbService {
   }
 
   recordBookerSettlement(record: Omit<BookerSettlementRecord, 'id' | 'settlementNo' | 'status'> & { status?: 'received' | 'verified' }): BookerSettlementRecord {
+    const profile = this.getBookerFinancialProfile(record.bookerId, record.agencyId);
+    const amount = Math.round((Number(record.amount) || 0) * 100) / 100;
+    if (amount <= 0 || amount > profile.cashInHandPending + 0.004) {
+      throw new Error(`Booker handover Rs ${amount.toFixed(2)} cash-in-hand Rs ${profile.cashInHandPending.toFixed(2)} se zyada nahi ho sakta`);
+    }
+    record = { ...record, amount };
     const all = this.getItem<BookerSettlementRecord[]>(STORAGE_KEYS.BOOKER_SETTLEMENTS, INITIAL_BOOKER_SETTLEMENTS);
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
     const randNum = Math.floor(100 + Math.random() * 900);
@@ -3232,7 +3554,7 @@ class PharmacyDbService {
         amount: record.amount,
         receivedBy: record.receivedByPartnerName,
         timestamp: record.date || new Date().toISOString(),
-        status: 'verified',
+        status: 'pending',
         notes: `Field Booker Handover: ${record.bookerName} deposited ${this.getSettings(record.agencyId)?.currencySymbol || 'Rs'} ${record.amount} into ${record.counterNo}`
       };
       const subs = this.getCashSubmissions();
@@ -3534,7 +3856,7 @@ class PharmacyDbService {
 
     const isOpExp = (cat?: string) => {
       const c = String(cat || '').toLowerCase();
-      return !c.includes('handover') && !c.includes('distributor payment') && !c.includes('supplier payment');
+      return !c.includes('handover') && !c.includes('distributor payment') && !c.includes('supplier payment') && !c.includes('stock purchase');
     };
 
     const rawFinancials = agencies.map(ag => {
@@ -3554,7 +3876,16 @@ class PharmacyDbService {
       const directExpenses = agExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
       const totalExpenses = directExpenses;
-      const grossMargin = agDirectGrossProfit + Math.round(agDeliveredOrders * 0.16);
+      // Master sweep: delivered-order margin from real item costs
+      // (product TP/purchaseRate), not a fabricated flat 16%.
+      const deliveredProfit = agDeliveredOrdersList.reduce((sum, o) => {
+        return sum + (o.items || []).reduce((s2, it) => {
+          const prod = products.find(p => p.id === it.productId);
+          const cost = (prod as any)?.purchaseRate ?? prod?.tp ?? it.tpPrice ?? it.unitPrice;
+          return s2 + (it.unitPrice - cost) * (it.qty || 0);
+        }, 0);
+      }, 0);
+      const grossMargin = Math.round((agDirectGrossProfit + deliveredProfit) * 100) / 100;
       const netProfit = Math.round((grossMargin - totalExpenses) * 100) / 100;
 
       const productCount = ag.id === 'central'
@@ -3586,8 +3917,9 @@ class PharmacyDbService {
         const marginRate = (ag.marginPercent || 16) / 100;
         partnerProfitShare = Math.round((item.totalSales * marginRate) - item.directExpenses);
       } else {
-        const equityRate = (ag.equityPercent || 25) / 100;
-        partnerProfitShare = Math.round(consolidatedPool * equityRate);
+        const totalEquity = rawFinancials.reduce((sum, r) => sum + Math.max(0, r.agency.equityPercent || 0), 0);
+        const equityRate = totalEquity > 100 ? Math.max(0, ag.equityPercent || 0) / totalEquity : Math.min(100, Math.max(0, ag.equityPercent || 25)) / 100;
+        partnerProfitShare = Math.round(consolidatedPool * equityRate * 100) / 100;
       }
 
       const investment = ag.initialInvestment || 100000;
@@ -3652,8 +3984,10 @@ class PharmacyDbService {
     return all.filter(s => s.agencyId === agencyId);
   }
 
-  paySalary(payment: SalaryPayment): void {
+  paySalary(payment: SalaryPayment): boolean {
     const all = this.getSalaryPayments();
+    if (all.some(s => s.id !== payment.id && s.employeeId === payment.employeeId && s.month === payment.month)) return false;
+    payment = { ...payment, netPaid: Math.round((Number(payment.netPaid) || 0) * 100) / 100, paidAt: payment.paidAt || new Date().toISOString() };
     const idx = all.findIndex(s => s.id === payment.id);
     if (idx >= 0) {
       all[idx] = payment;
@@ -3667,8 +4001,8 @@ class PharmacyDbService {
       id: `exp_sal_${payment.id}`,
       category: 'Staff Payroll',
       amount: payment.netPaid,
-      spentOn: `Salary disbursement: ${payment.employeeName} (${payment.employeeRole}) - ${payment.month}`,
-      note: `Voucher #${payment.voucherNo} | Mode: ${payment.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash Drawer'}`,
+      spentOn: payment.paidAt ? getLocalDateKey(payment.paidAt) : getLocalDateKey(),
+      note: `Salary disbursement: ${payment.employeeName} (${payment.employeeRole}) - ${payment.month} | Voucher #${payment.voucherNo} | Mode: ${payment.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash Drawer'}`,
       recordedBy: payment.paidBy || 'Branch Manager',
       agencyId: payment.agencyId,
       agencyName: payment.agencyName
@@ -3690,18 +4024,11 @@ class PharmacyDbService {
       paymentMode: payment.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash'
     };
     this.savePayrollSlip(slip);
+    return true;
   }
 
   getPayrollSlips(): PayrollSlip[] {
-    const employees = this.getEmployees();
-    const empIds = new Set(employees.map(e => e.id));
-    const all = this.getItem<PayrollSlip[]>(STORAGE_KEYS.PAYROLL, []);
-    // Only return slips that belong to an existing active employee (filter out orphan slips)
-    const validSlips = all.filter(s => empIds.has(s.employeeId));
-    if (validSlips.length !== all.length) {
-      this.setItem(STORAGE_KEYS.PAYROLL, validSlips);
-    }
-    return validSlips;
+    return this.getItem<PayrollSlip[]>(STORAGE_KEYS.PAYROLL, []);
   }
 
   savePayrollSlip(slip: PayrollSlip): void {
@@ -3868,12 +4195,11 @@ class PharmacyDbService {
     if (!target) {
       throw new Error(`Stock indent not found: ${indentId}`);
     }
-
+    if (target.status !== 'pending') throw new Error('Only a pending indent can be dispatched');
     const batches = this.getBatches();
-
-    // Deduct stock from Central Warehouse batches & assign batch numbers
     target.items.forEach(item => {
       const dispatchedQty = dispatchData.itemBatches?.[item.productId]?.dispatchedQty ?? item.requestedQty;
+      if (!Number.isFinite(dispatchedQty) || dispatchedQty < 0 || dispatchedQty > item.requestedQty) throw new Error(`Dispatched quantity for ${item.productName} must be 0-${item.requestedQty}`);
       item.dispatchedQty = dispatchedQty;
       item.approvedQty = dispatchedQty;
 
@@ -3892,14 +4218,13 @@ class PharmacyDbService {
         centralBatch = centralSellable.find(b => b.stockQty >= dispatchedQty) || centralSellable[0];
       }
 
-      if (centralBatch) {
-        centralBatch.stockQty = Math.max(0, centralBatch.stockQty - dispatchedQty);
-        item.batchNo = centralBatch.batchNo;
-        item.expiryDate = centralBatch.expiryDate;
-      } else {
-        item.batchNo = dispatchData.itemBatches?.[item.productId]?.batchNo || `CWB-${Date.now().toString().slice(-4)}`;
-        item.expiryDate = dispatchData.itemBatches?.[item.productId]?.expiryDate || '2028-12-31';
+      if (!centralBatch || centralBatch.stockQty < dispatchedQty) {
+        throw new Error(`Central stock nakafi hai: ${item.productName} ke liye ${dispatchedQty} packs dastiyab nahi`);
       }
+      centralBatch.stockQty = Math.round((centralBatch.stockQty - dispatchedQty) * 1000) / 1000;
+      item.batchNo = centralBatch.batchNo;
+      item.expiryDate = centralBatch.expiryDate;
+      item.batchId = centralBatch.id;
     });
 
     this.setItem(STORAGE_KEYS.BATCHES, batches);
@@ -3950,13 +4275,14 @@ class PharmacyDbService {
     if (!target) {
       throw new Error(`Stock indent not found: ${indentId}`);
     }
-
+    if (target.status !== 'dispatched') throw new Error('Only a dispatched indent can be received');
     const batches = this.getBatches();
     const products = this.getProducts();
-
     target.items.forEach(item => {
       const rec = receivedItems[item.productId];
       const actualQty = rec !== undefined ? Number(rec.receivedQty) : (item.dispatchedQty || item.requestedQty);
+      const dispatched = item.dispatchedQty ?? item.requestedQty;
+      if (!Number.isFinite(actualQty) || actualQty < 0 || actualQty > dispatched) throw new Error(`Received quantity for ${item.productName} must be 0-${dispatched}`);
       const shelfRack = rec?.shelfLocation || item.shelfLocation || 'Shelf A-1';
 
       item.receivedQty = actualQty;
@@ -3966,7 +4292,7 @@ class PharmacyDbService {
       const branchBatch = batches.find(b => 
         b.agencyId === target.agencyId && 
         b.productId === item.productId && 
-        b.batchNo === item.batchNo
+        b.batchNo === item.batchNo && b.expiryDate === item.expiryDate
       );
 
       if (branchBatch) {
@@ -4042,35 +4368,62 @@ class PharmacyDbService {
 
   // --- BACKUP & RESTORE ---
   exportFullBackup(): string {
-    const data: Record<string, any> = {};
-    Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
-      data[key] = this.getItem(key, null);
-    });
-    // Round 12: backup EXPORTS redact every credential field
-    // (password/passwordHash/pinHash) — a backup file must not carry
-    // login hashes. Cloud SYNC is different: it carries passwordHash
-    // so cross-device login works (see credentials.ts).
-    data[STORAGE_KEYS.EMPLOYEES] = redactCredentialsForBackup(data[STORAGE_KEYS.EMPLOYEES]);
-    data[STORAGE_KEYS.AGENCIES] = redactCredentialsForBackup(data[STORAGE_KEYS.AGENCIES]);
-    return JSON.stringify(data, null, 2);
+    const backup: Record<string, any> = {
+      app: 'pharmigo',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      tables: {},
+    };
+    for (const key of Array.from(PharmacyDbService.IDB_TABLES)) {
+      backup.tables[key] = this.dataCache.get(key) ?? this.getItem(key, []);
+    }
+    backup.tables[STORAGE_KEYS.SETTINGS] = this.getSettings();
+    try {
+      const branchSettings: Record<string, any> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('pharmigo_settings_') || k === 'pharmigo_tenant_subscription' || k.startsWith('pharmigo_saas') || k === 'pharmigo_web_trial')) {
+          const raw = localStorage.getItem(k);
+          try { branchSettings[k] = raw ? JSON.parse(raw) : raw; } catch { branchSettings[k] = raw; }
+        }
+      }
+      backup.branchSettings = branchSettings;
+    } catch {}
+    return JSON.stringify(backup);
   }
 
   importBackup(jsonStr: string): boolean {
     try {
-      const data = JSON.parse(jsonStr);
-      // Round 12: a redacted placeholder must never overwrite a real
-      // stored credential on restore (passwordHash/pinHash included).
-      if (data[STORAGE_KEYS.EMPLOYEES] !== undefined) {
-        data[STORAGE_KEYS.EMPLOYEES] = mergeRedactedCredentials(data[STORAGE_KEYS.EMPLOYEES], this.getEmployees());
+      const parsed = JSON.parse(jsonStr);
+      const tables = parsed?.tables && typeof parsed.tables === 'object' ? parsed.tables : parsed;
+      if (!tables || typeof tables !== 'object') return false;
+      const arrayTables = new Set<string>(Array.from(PharmacyDbService.IDB_TABLES).filter(k => k !== STORAGE_KEYS.SETTINGS));
+      for (const [key, value] of Object.entries(tables)) {
+        if (arrayTables.has(key) && !Array.isArray(value)) return false;
+        if (key === STORAGE_KEYS.SETTINGS && (typeof value !== 'object' || value === null || Array.isArray(value))) return false;
       }
-      if (data[STORAGE_KEYS.AGENCIES] !== undefined) {
-        data[STORAGE_KEYS.AGENCIES] = mergeRedactedCredentials(data[STORAGE_KEYS.AGENCIES], this.getAgencies());
-      }
-      Object.entries(STORAGE_KEYS).forEach(([_, key]) => {
-        if (data[key] !== undefined) {
-          this.setItem(key, data[key]);
+      const knownKeys = Object.keys(tables).filter(k => arrayTables.has(k) || k === STORAGE_KEYS.SETTINGS);
+      if (knownKeys.length === 0) return false;
+      try { localStorage.setItem('pharmigo_pre_restore_backup', this.exportFullBackup()); } catch {}
+      for (const key of knownKeys) {
+        const value = tables[key];
+        if (key === STORAGE_KEYS.SETTINGS) {
+          this.saveSettings(value as StoreSettings);
+        } else {
+          const normalized = (key === STORAGE_KEYS.EMPLOYEES || key === STORAGE_KEYS.AGENCIES) ? normalizeCredentialRows(value as any[]) : value;
+          this.setItem(key, normalized);
         }
-      });
+      }
+      if (parsed?.branchSettings && typeof parsed.branchSettings === 'object') {
+        Object.entries(parsed.branchSettings).forEach(([k, v]) => {
+          if (k.startsWith('pharmigo_settings_')) localStorage.setItem(k, JSON.stringify(v));
+        });
+      }
+      this.batchesCache = null;
+      this.productsCache = null;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'all', action: 'backup_restored' } }));
+      }
       return true;
     } catch (e) {
       console.error('Backup import error:', e);
@@ -4080,6 +4433,14 @@ class PharmacyDbService {
 
   // --- FACTORY RESET FOR FRESH CLIENT ---
   resetDatabaseForFreshClient(): { success: boolean; message: string } {
+    try { localStorage.setItem('pharmigo_pre_factory_backup', this.exportFullBackup()); } catch {}
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k) keys.push(k); }
+      keys.forEach(k => {
+        if (k.startsWith('pharmigo_settings_') || k.startsWith('pharmigo_saas') || k === 'pharmigo_web_trial' || k === 'pharmigo_user' || k === 'pharmigo_auth' || k.startsWith('pharmigo_pin_lock_')) localStorage.removeItem(k);
+      });
+    } catch {}
     // 1. Reset all transaction/ledger/movement tables to empty arrays
     this.setItem(STORAGE_KEYS.SALES, []);
     this.setItem(STORAGE_KEYS.RETURNS, []);
@@ -4312,7 +4673,8 @@ class PharmacyDbService {
         return { success: false, message: `Batch ${batch.batchNo} belongs to ${batch.supplierName || 'another supplier'}, not ${supplier.name}.` };
       }
       const reserved = claimReservedQty(batch.id, existingNotes);
-      const claimable = round3(batch.stockQty - reserved);
+      // Free bonus packs were never paid for, so they are never claimable.
+      const claimable = round3(Math.max(0, batch.stockQty - (batch.freeBonusQty || 0) - reserved));
       const qty = round3(br.returnQty);
       if (!(qty > 0)) return { success: false, message: `Claim quantity for batch ${batch.batchNo} must be greater than zero.` };
       if (qty > claimable) {
