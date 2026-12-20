@@ -33,12 +33,14 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     window.open(url, '_blank');
   };
 
-  // FBR Fiscal calculations — keep total aligned with paidAmount unless FBR fee was explicitly added
-  const cleanInvSerial = (invoice.invoiceNo || '').replace(/\D/g, '') || Math.floor(100000 + Math.random() * 900000).toString();
-  const fbrInvNo = `${cfg.fbrPosId || 'POS-01'}FTEA${cleanInvSerial.padStart(7, '0')}`;
-  const rawFbrFee = cfg.enableFbrIntegration ? (Number(cfg.fbrServicesFee) || 0) : 0;
-  const fbrFee = (invoice.paidAmount >= (invoice.totalAmount || 0) + rawFbrFee) ? rawFbrFee : 0;
-  const netTotalWithTax = (invoice.totalAmount || 0) + fbrFee;
+  // Master sweep: FBR number + fee are stamped on the invoice at sale
+  // time; print shows stored values only (legacy invoices derive a
+  // deterministic serial from the invoice number — never Math.random).
+  const legacySerial = (invoice.invoiceNo || '').replace(/\D/g, '') ||
+    String(Math.abs([...(invoice.id || invoice.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
+  const fbrInvNo = invoice.fbrInvoiceNo || `${cfg.fbrPosId || 'POS-01'}FTEA${legacySerial.padStart(7, '0')}`;
+  const fbrFee = invoice.fbrFee ?? 0;
+  const netTotalWithTax = invoice.totalAmount || 0;
 
   const invoiceDate = new Date(invoice.soldAt);
   const formattedDate = invoiceDate.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' });
@@ -53,10 +55,21 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
   const qrDataUrl = useQrCode(qrPayload, 110);
 
-  // Gross Total Calculations
+  // Gross Total Calculations (master sweep: net of returns so reprints
+  // foot — lines, subtotal and total always agree after a partial return)
+  const netQtyOf = (it: typeof invoice.items[number]) => Math.max(0, (it.quantity || 0) - (it.returnedQty || 0));
+  const netLineOf = (it: typeof invoice.items[number]) => Math.round(netQtyOf(it) * (it.unitPrice || 0) * (1 - (it.discountPercent || 0) / 100) * 100) / 100;
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
-  const grossQtyTotal = invoice.items.reduce((sum, it) => sum + (it.quantity || 0), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * (it.quantity || 1) * it.discountPercent / 100) : 0), 0);
+  const grossQtyTotal = invoice.items.reduce((sum, it) => sum + netQtyOf(it), 0);
+  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * netQtyOf(it) * it.discountPercent / 100) : 0), 0);
+  const netSubtotal = Math.round(invoice.items.reduce((sum, it) => sum + netQtyOf(it) * (it.unitPrice || 0), 0) * 100) / 100;
+  const hasReturns = invoice.items.some(it => (it.returnedQty || 0) > 0);
+  const fmtExpiry = (raw?: string) => {
+    if (!raw) return '---';
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(2)}`;
+    return raw;
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
@@ -181,20 +194,23 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                       {cfg.showBatchNo && `[${item.batchNo}]`} {cfg.showRackLocation && item.rackLocation && `• ${item.rackLocation}`}
                     </span>
                     <span className="col-span-2 text-end font-mono">{item.unitPrice.toFixed(2)}</span>
-                    <span className="col-span-1 text-center font-bold">{item.quantity}</span>
-                    {cfg.showExpiryDate && <span className="col-span-2 text-center font-mono">{item.expiryDate ? item.expiryDate.slice(0, 7) : '---'}</span>}
+                    <span className="col-span-1 text-center font-bold">{netQtyOf(item)}{(item.bonusQty || 0) > 0 ? `+${item.bonusQty}` : ''}{item.unitType && item.unitType !== 'pack' ? ` ${item.unitType}` : ''}</span>
+                    {cfg.showExpiryDate && <span className="col-span-2 text-center font-mono">{fmtExpiry(item.expiryDate)}</span>}
                     {cfg.showDiscountCol && (
                       <span className="col-span-1 text-center font-mono">
                         {((item.discountPercent || 0) > 0
-                          ? ((item.unitPrice * item.quantity * (item.discountPercent || 0)) / 100).toFixed(2)
+                          ? ((item.unitPrice * netQtyOf(item) * (item.discountPercent || 0)) / 100).toFixed(2)
                           : '0.00')}
                       </span>
                     )}
-                    {cfg.showSalesTaxCol && <span className="col-span-1 text-center font-mono">0.00</span>}
-                    <span className={`text-end font-bold font-mono ${(cfg.showDiscountCol ? 1 : 0) + (cfg.showSalesTaxCol ? 1 : 0) + (cfg.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (cfg.showDiscountCol || cfg.showSalesTaxCol || cfg.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
-                      {item.lineTotal.toFixed(2)}
+                    {cfg.showSalesTaxCol && (invoice.taxAmount || 0) > 0 && <span className="col-span-1 text-center font-mono">{netQtyOf(item) > 0 ? (((invoice.taxAmount || 0) * netLineOf(item)) / Math.max(1, netSubtotal)).toFixed(2) : '0.00'}</span>}
+                    <span className={`text-end font-bold font-mono ${(cfg.showDiscountCol ? 1 : 0) + (cfg.showSalesTaxCol && (invoice.taxAmount || 0) > 0 ? 1 : 0) + (cfg.showExpiryDate ? 2 : 0) >= 4 ? 'col-span-1' : (cfg.showDiscountCol || (cfg.showSalesTaxCol && (invoice.taxAmount || 0) > 0) || cfg.showExpiryDate) ? 'col-span-3' : 'col-span-5'}`}>
+                      {netLineOf(item).toFixed(2)}
                     </span>
                   </div>
+                  {(item.returnedQty || 0) > 0 && (
+                    <div className="text-[8.5px] text-rose-700 font-mono">Returned: {item.returnedQty} (orig {item.quantity})</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -205,7 +221,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 <span>Subtotal ({grossQtyTotal} Items):</span>
                 <div className="flex gap-4 font-mono">
                   {grossDiscTotal > 0 && <span className="text-slate-600">Disc: {grossDiscTotal.toFixed(2)}</span>}
-                  <span className="font-black">{(invoice.subtotal || 0).toFixed(2)}</span>
+                  <span className="font-black">{netSubtotal.toFixed(2)}</span>
                 </div>
               </div>
             )}
@@ -224,8 +240,20 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                   <span className="font-mono">-{invoice.discountAmount.toFixed(2)}</span>
                 </div>
               )}
+              {(invoice.taxAmount || 0) > 0 && (
+                <div className="flex justify-between text-slate-700">
+                  <span>Sales Tax:</span>
+                  <span className="font-mono">{(invoice.taxAmount || 0).toFixed(2)}</span>
+                </div>
+              )}
+              {hasReturns && (invoice.returnedAmount || 0) > 0 && (
+                <div className="flex justify-between text-rose-700">
+                  <span>Returned / Refunded:</span>
+                  <span className="font-mono">-{(invoice.returnedAmount || 0).toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between font-black text-xs pt-1 border-t border-slate-300">
-                <span>Total Value Including Sales Tax:</span>
+                <span>{(invoice.taxAmount || 0) > 0 ? 'Total Value Including Sales Tax:' : 'Total Payable:'}</span>
                 <span className="font-mono text-sm">{netTotalWithTax.toFixed(2)}</span>
               </div>
               {invoice.paymentMode === 'credit' && (
