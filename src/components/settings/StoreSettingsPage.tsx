@@ -541,10 +541,12 @@ export const StoreSettingsPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!window.confirm('Backup restore karne se maujooda data replace ho jayega. Pehle maujooda backup download kar liya hai? Continue karen?')) { e.target.value = ''; return; }
     const reader = new FileReader();
     reader.onload = evt => {
       const content = evt.target?.result as string;
       const success = db.importBackup(content);
+      e.target.value = '';
       if (success) {
         setImportStatus('Backup restored successfully! Please refresh.');
         setSettings(db.getSettings());
@@ -5897,9 +5899,11 @@ export const StoreSettingsPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* TAB 7: HYBRID SUBSCRIPTION & STANDALONE LICENSING                         */}
       {/* ========================================================================= */}
-      {activeTab === 'subscription_licensing' && (
-        <SubscriptionLicensingSettings />
-      )}
+      {activeTab === 'subscription_licensing' && (() => {
+        let isAdminUser = false;
+        try { const u = JSON.parse(localStorage.getItem('pharmigo_user') || '{}'); isAdminUser = u.portalType === 'admin' || u.role === 'admin'; } catch {}
+        return isAdminUser ? <SubscriptionLicensingSettings /> : <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-600 dark:text-slate-300">Licensing sirf Admin account se manage hoti hai.</div>;
+      })()}
     </div>
   );
 };

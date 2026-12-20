@@ -84,10 +84,10 @@ export const getInvoiceTemplateVariables = (
     )
     .join('\n');
 
-  const balanceSec =
-    invoice.balanceDue && invoice.balanceDue > 0
-      ? `⚠️ *Remaining Balance Due:* ${formatMoney(invoice.balanceDue, settings)}`
-      : '';
+  const computedDue = invoice.balanceDue !== undefined && invoice.balanceDue !== null
+    ? Math.max(0, invoice.balanceDue)
+    : Math.max(0, Math.round(((invoice.totalAmount || 0) - Math.max(0, (invoice.paidAmount || 0) - (invoice.changeAmount || 0))) * 100) / 100);
+  const balanceSec = computedDue > 0 ? `⚠️ *Remaining Balance Due:* ${formatMoney(computedDue, settings)}` : '';
 
   return {
     pharmacyName: settings.businessName,
@@ -101,7 +101,7 @@ export const getInvoiceTemplateVariables = (
     itemsList,
     netTotal: formatMoney(invoice.totalAmount, ''),
     paidAmount: formatMoney(invoice.paidAmount, ''),
-    balanceDue: invoice.balanceDue ? formatMoney(invoice.balanceDue, '') : '0',
+    balanceDue: formatMoney(computedDue, ''),
     balanceSection: balanceSec,
     drugLicense: settings.drugLicenseNo || '',
     paymentMode: (invoice.paymentMode || 'cash').toUpperCase()

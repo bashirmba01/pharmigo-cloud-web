@@ -72,16 +72,16 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
     window.open(url, '_blank');
   };
 
-  // FBR Fiscal calculations for Thermal Slip — keep Paid and Total consistent
-  const cleanInvSerial = (invoice.invoiceNo || '').replace(/\D/g, '') || Math.floor(100000 + Math.random() * 900000).toString();
-  const fbrInvNo = `${cfg.fbrPosId || 'POS-01'}FTEA${cleanInvSerial.padStart(7, '0')}`;
-  const rawFbrFee = cfg.enableFbrIntegration ? (Number(cfg.fbrServicesFee) || 0) : 0;
-  const fbrFee = (invoice.paidAmount >= (invoice.totalAmount || 0) + rawFbrFee) ? rawFbrFee : 0;
-  const netTotalWithTax = (invoice.totalAmount || 0) + fbrFee;
+  // Master sweep: stored FBR stamp only; deterministic legacy serial.
+  const legacySerial = (invoice.invoiceNo || '').replace(/\D/g, '') ||
+    String(Math.abs([...(invoice.id || invoice.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
+  const fbrInvNo = invoice.fbrInvoiceNo || `${cfg.fbrPosId || 'POS-01'}FTEA${legacySerial.padStart(7, '0')}`;
+  const fbrFee = invoice.fbrFee ?? 0;
+  const netTotalWithTax = invoice.totalAmount || 0;
 
   const invoiceDate = new Date(invoice.soldAt);
-  const formattedDate = invoiceDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const formattedTime = invoiceDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const formattedDate = invoiceDate.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' });
+  const formattedTime = invoiceDate.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 
   const qrPayload = cfg.enableFbrQrCode
     ? (cfg.fbrQrPayloadType === 'url'
@@ -91,15 +91,18 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
 
   const qrDataUrl = useQrCode(qrPayload, 110);
 
+  const netQtyOf = (it: typeof invoice.items[number]) => Math.max(0, (it.quantity || 0) - (it.returnedQty || 0));
+  const netLineOf = (it: typeof invoice.items[number]) => Math.round(netQtyOf(it) * (it.unitPrice || 0) * (1 - (it.discountPercent || 0) / 100) * 100) / 100;
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
-  const grossQtyTotal = invoice.items.reduce((sum, it) => sum + (it.quantity || 0), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * (it.quantity || 1) * it.discountPercent / 100) : 0), 0);
+  const grossQtyTotal = invoice.items.reduce((sum, it) => sum + netQtyOf(it), 0);
+  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * netQtyOf(it) * it.discountPercent / 100) : 0), 0);
   const hasBonusItems = invoice.items.some(it => (it.bonusQty || 0) > 0);
   const totalBonusQty = invoice.items.reduce((sum, it) => sum + (it.bonusQty || 0), 0);
 
-  // Safe calculated values (reconciled with item lines sum)
-  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + (it.lineTotal ?? ((it.unitPrice || 0) * (it.quantity || 1))), 0);
-  const grossLinesTotal = invoice.items.reduce((sum, it) => sum + ((it.unitPrice || 0) * (it.quantity || 1)), 0);
+  // Safe calculated values (reconciled with NET item lines so reprints
+  // after a partial return foot)
+  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + netLineOf(it), 0);
+  const grossLinesTotal = invoice.items.reduce((sum, it) => sum + ((it.unitPrice || 0) * netQtyOf(it)), 0);
   const linesAlreadyDiscounted = invoice.items.length > 0 && grossLinesTotal > calculatedLinesSubTotal + 0.05 && Math.abs(calculatedLinesSubTotal - (invoice.totalAmount || 0)) < 1;
   const subTotal = invoice.items.length > 0 && calculatedLinesSubTotal > 0
     ? calculatedLinesSubTotal
@@ -109,9 +112,12 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
     : (invoice.discountAmount || 0);
   const netTotal = invoice.totalAmount;
   const paid = invoice.paidAmount !== undefined ? invoice.paidAmount : (invoice.paymentMode === 'credit' ? 0 : netTotal);
-  const balanceDue = invoice.balanceDue !== undefined 
-    ? invoice.balanceDue 
-    : (invoice.paymentMode === 'credit' ? Math.max(0, netTotal - paid) : Math.max(0, netTotal - paid));
+  // Stored due can be stale (discount adjustments); never print a due
+  // larger than the net total.
+  const recomputedDue = Math.max(0, Math.round((netTotal - (paid - (invoice.changeAmount || 0))) * 100) / 100);
+  const balanceDue = invoice.balanceDue !== undefined && invoice.balanceDue <= netTotal + 0.009
+    ? invoice.balanceDue
+    : recomputedDue;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
@@ -379,12 +385,12 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                     <tbody className="divide-y divide-slate-800">
                       {invoice.items.map((item, idx) => {
                         const disPercent = item.discountPercent ? `${item.discountPercent.toFixed(1)}%` : '0.0%';
-                        const netRate = item.quantity > 0 ? (item.lineTotal / item.quantity) : item.unitPrice;
+                        const netRate = netQtyOf(item) > 0 ? (netLineOf(item) / netQtyOf(item)) : item.unitPrice;
                         const tpPercentDisplay = item.tpPercent !== undefined 
                           ? `${item.tpPercent}%` 
                           : item.mrp && item.mrp > 0 && item.tp 
                           ? `${Math.round(((item.mrp - item.tp) / item.mrp) * 100)}%` 
-                          : '15%';
+                          : '—';
 
                         return (
                           <tr key={idx} className="hover:bg-slate-50 transition-colors">
@@ -400,7 +406,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                               </div>
                               {item.salt && <div className="text-[10px] text-slate-600 italic leading-none">{item.salt}</div>}
                             </td>
-                            <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold">{item.quantity}</td>
+                            <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold">{netQtyOf(item)}{(item.returnedQty||0)>0 ? ` (ret ${item.returnedQty})` : ''}</td>
                             {hasBonusItems && (
                               <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold text-amber-900">
                                 {item.bonusQty ? `+${item.bonusQty}` : '-'}
@@ -411,7 +417,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                             {a4Cfg.showTpRate && <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold text-purple-800">{tpPercentDisplay}</td>}
                             {(a4Cfg.showDiscountCol !== false || invoice.items.some(it => (it.discountPercent || 0) > 0)) && <td className="border border-slate-900 py-1 px-2 text-center font-mono text-emerald-700">{disPercent}</td>}
                             <td className="border border-slate-900 py-1 px-2 text-end font-mono font-medium">{netRate.toFixed(2)}</td>
-                            <td className="border border-slate-900 py-1 px-2 text-end font-mono font-bold text-slate-950">{item.lineTotal.toFixed(2)}</td>
+                            <td className="border border-slate-900 py-1 px-2 text-end font-mono font-bold text-slate-950">{netLineOf(item).toFixed(2)}</td>
                           </tr>
                         );
                       })}
@@ -438,6 +444,12 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                       <span className="text-slate-800">Paid Amount</span>
                       <span className="font-mono font-bold">{paid.toFixed(2)}</span>
                     </div>
+                    {(invoice.changeAmount || 0) > 0 && (
+                      <div className="flex justify-between border-b border-slate-900 px-3 py-1 font-medium">
+                        <span className="text-slate-800">Change Return</span>
+                        <span className="font-mono font-bold">{(invoice.changeAmount || 0).toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between px-3 py-1 bg-amber-500/10 font-bold text-amber-950">
                       <span>Balance/Due</span>
                       <span className="font-mono font-black">{balanceDue.toFixed(2)}</span>
@@ -633,8 +645,9 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                       </span>
                       <span className="col-span-2 text-end font-mono">{item.unitPrice.toFixed(2)}</span>
                       <span className="col-span-1 text-center font-bold">
-                        {item.quantity}
+                        {netQtyOf(item)}
                         {item.bonusQty ? <span className="block text-[7.5px] font-bold text-amber-800">+{item.bonusQty}B</span> : null}
+                        {(item.returnedQty||0)>0 ? <span className="block text-[7.5px] font-bold text-rose-700">ret {item.returnedQty}</span> : null}
                       </span>
                       {cfg.showDiscountCol && (
                         <span className="col-span-1 text-center font-mono">
@@ -643,7 +656,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                       )}
                       {cfg.showSalesTaxCol && <span className="col-span-1 text-center font-mono">0.00</span>}
                       <span className={`text-end font-bold font-mono ${cfg.showDiscountCol && cfg.showSalesTaxCol ? 'col-span-2' : 'col-span-4'}`}>
-                        {item.lineTotal.toFixed(2)}
+                        {netLineOf(item).toFixed(2)}
                       </span>
                     </div>
                   </div>

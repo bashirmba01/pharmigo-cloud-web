@@ -64,20 +64,11 @@ export const SubscriptionLicensingSettings: React.FC = () => {
     refreshAll();
   };
 
-  const handleRenewSaaS = (months: number) => {
-    subscriptionService.renewSubscription(months, `MANUAL_ADMIN_${Date.now()}`);
-    refreshAll();
+  const handleRenewSaaS = (_months: number) => {
+    setActivationMsg({ success: false, text: 'Renewal sirf server-verified payment/license key se hota hai. WhatsApp par rabta karen.' });
   };
-
-  const handleSimulate = (offsetDays: number) => {
-    subscriptionService.simulateDaysOffset(offsetDays);
-    refreshAll();
-  };
-
-  const handleResetActive = () => {
-    subscriptionService.resetToActive();
-    refreshAll();
-  };
+  const handleSimulate = (_offsetDays: number) => {};
+  const handleResetActive = () => {};
 
   const targetWhatsapp = (health.whatsappContact && health.whatsappContact.includes('3037700067'))
     ? health.whatsappContact
@@ -127,7 +118,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
             <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
-                onClick={() => handleModeChange('saas')}
+                onClick={() => setActivationMsg({ success: false, text: 'Deployment mode vendor admin se change hota hai.' })}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   health.deploymentMode === 'saas'
                     ? 'bg-emerald-500 text-slate-950 font-black shadow-md'
@@ -139,7 +130,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleModeChange('standalone')}
+                onClick={() => setActivationMsg({ success: false, text: 'Deployment mode vendor admin se change hota hai.' })}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   health.deploymentMode === 'standalone'
                     ? 'bg-indigo-600 text-white font-black shadow-md'

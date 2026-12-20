@@ -75,7 +75,7 @@ export const ProductCatalog: React.FC = () => {
 
   const handleDeleteProduct = (p: Product) => {
     if (window.confirm(`Are you sure you want to delete "${p.name}" and all associated batches? This cannot be undone.`)) {
-      db.deleteProduct(p.id);
+      if (!db.deleteProduct(p.id)) { alert('Product delete nahi ho sakta — stock ya sale history mojood hai.'); return; }
       sound.playSuccessChime();
       setProducts(db.getProducts());
       setBatches(db.getBatches());
@@ -84,7 +84,7 @@ export const ProductCatalog: React.FC = () => {
 
   const handleDeleteBatch = (b: MedicineBatch) => {
     if (window.confirm(`Delete batch "${b.batchNo}"?`)) {
-      db.deleteBatch(b.id);
+      if (!db.deleteBatch(b.id)) { alert('Batch delete nahi ho sakta — stock ya sale history mojood hai.'); return; }
       sound.playSuccessChime();
       setBatches(db.getBatches());
     }
@@ -251,6 +251,14 @@ export const ProductCatalog: React.FC = () => {
     if (!newProduct.name || !newProduct.salt) return;
     const openingExpiry = (newProduct as any).openingExpiry as string | undefined;
     const openingQtyCheck = Number((newProduct as any).openingQty) || 0;
+    if (openingQtyCheck > 0 && (!((newProduct as any).openingBatchNo || '').trim() || !openingExpiry)) {
+      alert('Opening stock ke liye batch number aur expiry date lazmi hain.');
+      return;
+    }
+    if ((Number(newProduct.mrp) || 0) <= 0) {
+      alert('MRP 0 se zyada hona chahiye.');
+      return;
+    }
     if (openingQtyCheck > 0 && isExpiredDate(openingExpiry)) {
       setExpiredSaveConfirm({
         label: `Opening batch expiry ${openingExpiry} guzar chuki hai (expired). Kya aap phir bhi ye expired stock save karna chahte hain? POS par ye batch bik nahi sakega.`,
@@ -289,7 +297,7 @@ export const ProductCatalog: React.FC = () => {
       image: newProduct.image || undefined
     };
 
-    db.saveProduct(prod);
+    try { db.saveProduct(prod); } catch (err: any) { alert(err?.message || 'Product save nahi hua'); return; }
     const openingQty = Number((newProduct as any).openingQty) || 0;
     if (openingQty > 0) {
       const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
@@ -298,9 +306,9 @@ export const ProductCatalog: React.FC = () => {
         id: 'b_open_' + Date.now(),
         productId: prod.id,
         productName: prod.name,
-        batchNo: ((newProduct as any).openingBatchNo || 'OP-' + new Date().getFullYear()).trim().toUpperCase(),
+        batchNo: ((newProduct as any).openingBatchNo || '').trim().toUpperCase(),
         mfgDate: new Date().toISOString().split('T')[0],
-        expiryDate: (newProduct as any).openingExpiry || new Date(Date.now() + 730 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        expiryDate: (newProduct as any).openingExpiry,
         tp: tpVal,
         tpPercent: tpPct,
         discountPercent: prod.discountPercent || 0,
@@ -366,7 +374,8 @@ export const ProductCatalog: React.FC = () => {
     const bonusQty = Number(newBatch.freeBonusQty) || 0;
     const totalStock = purchasedQty + bonusQty;
 
-    const mrp = Number(newBatch.mrp) || selectedProductForBatch.mrp || selectedProductForBatch.salePrice || 100;
+    const mrp = Number(newBatch.mrp) || selectedProductForBatch.mrp || selectedProductForBatch.salePrice || 0;
+    if (mrp <= 0 || !newBatch.expiryDate) { alert('Batch MRP aur expiry lazmi hain.'); return; }
     const tpPct = Number(newBatch.tpPercent) !== undefined ? Number(newBatch.tpPercent) : 15;
     const tp = Number(newBatch.tp) || Math.round(mrp * (1 - tpPct / 100) * 100) / 100;
     const discPct = Number(newBatch.discountPercent) || 0;
@@ -392,8 +401,12 @@ export const ProductCatalog: React.FC = () => {
       agencyName: targetAgency?.name || (isRetailShelf ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'))
     };
 
-    db.saveBatch(batch);
-    if (chosenSupp && purchasedQty > 0) {
+    try { db.saveBatch(batch); } catch (err: any) { alert(err?.message || 'Batch save nahi hua'); return; }
+    const batchPaymentType = (newBatch as any).paymentType || 'credit';
+    if (batchPaymentType === 'cash' && purchasedQty > 0) {
+      db.addExpense({ id: `exp_batch_${batch.id}`, category: 'Stock Purchase (Cash)', amount: Math.round(purchasedQty * purchaseRate * 100) / 100, spentOn: new Date().toISOString().split('T')[0], note: `Cash batch ${batch.batchNo} for ${batch.productName}`, recordedBy: 'Inventory', agencyId: cleanTargetBranch, agencyName: batch.agencyName });
+    }
+    if (batchPaymentType === 'credit' && chosenSupp && purchasedQty > 0) {
       const payableAdd = Math.round(purchasedQty * purchaseRate * 100) / 100;
       db.saveSupplier({
         ...chosenSupp,

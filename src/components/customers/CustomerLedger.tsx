@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Customer, CustomerType } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { formatDatePK } from '../../utils/dateTime.ts';
 import { buildDueReminderWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { sound } from '../../services/soundService.ts';
 import { ConfirmModal } from '../common/ModalShell.tsx';
@@ -60,7 +61,12 @@ export const CustomerLedger: React.FC = () => {
 
   const confirmDeleteCustomer = () => {
     if (!deleteCustomerTarget || isSystemWalkIn(deleteCustomerTarget)) return;
-    db.deleteCustomer(deleteCustomerTarget.id);
+    const removed = db.deleteCustomer(deleteCustomerTarget.id);
+    if (!removed) {
+      alert(`"${deleteCustomerTarget.name}" delete nahi ho sakta — khata balance ${formatMoney(deleteCustomerTarget.currentDue || 0)} baqi hai. Pehle balance clear karen.`);
+      setDeleteCustomerTarget(null);
+      return;
+    }
     sound.playSuccessChime();
     setCustomers(db.getCustomers());
     setDeleteCustomerTarget(null);
@@ -370,10 +376,10 @@ export const CustomerLedger: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/50">
-                    {db.getCustomerLedger(selectedCustomer.id).map(entry => (
+                    {[...db.getCustomerLedger(selectedCustomer.id)].reverse().map(entry => (
                       <tr key={entry.id}>
                         <td className="py-2.5 text-slate-400 font-mono text-[11px]">
-                          {new Date(entry.date).toLocaleDateString()}
+                          {formatDatePK(entry.date)}
                         </td>
                         <td className="py-2.5 text-slate-200">{entry.note || entry.referenceInvoice || 'Khata entry'}</td>
                         <td className="py-2.5 text-end font-mono text-rose-400 font-bold">
@@ -638,8 +644,9 @@ export const CustomerLedger: React.FC = () => {
                     className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
                   >
                     <option value="retail">Retail Counter</option>
-                    <option value="wholesale">Wholesale / Agency</option>
-                    <option value="clinic">Doctor Clinic</option>
+                    <option value="doctor">Doctor / Clinic</option>
+                    <option value="hospital">Hospital / NGO</option>
+                    <option value="distributor">Wholesale / Agency</option>
                   </select>
                 </div>
               </div>
@@ -655,12 +662,16 @@ export const CustomerLedger: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">Outstanding Due (PKR)</label>
+                  <label className="block text-slate-400 mb-1 font-semibold">Outstanding Due (PKR) — ledger se</label>
+                  {/* Master sweep: due is ledger-derived; direct edits broke
+                      statement arithmetic. Corrections go through Receive
+                      Payment / adjustment entries. */}
                   <input
                     type="number"
                     value={editingCustomer.currentDue}
-                    onChange={e => setEditingCustomer({ ...editingCustomer, currentDue: Number(e.target.value) || 0 })}
-                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-rose-400 font-mono font-bold"
+                    readOnly
+                    title="Balance ledger se banta hai — tabdeeli Receive Payment ya adjustment entry se karen"
+                    className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-700 text-rose-400 font-mono font-bold opacity-70 cursor-not-allowed"
                   />
                 </div>
               </div>

@@ -3,8 +3,9 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
-import { formatMoney } from '../../utils/money.ts';
-import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
+import { formatMoney, cashCollected, digitalCollected, creditOutstanding, isRevenueSale } from '../../utils/money.ts';
+import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney, clampDiscountAmount } from '../../utils/currency.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { NavTab } from '../layout/Sidebar.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
@@ -162,7 +163,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     } else if (billCustomDiscountPercent > 0) {
       finalDiscount = roundMoney((baseAmount * billCustomDiscountPercent) / 100);
     }
-    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+    // Master sweep: discount is capped by the admin policy and can
+    // never exceed the bill; tax is part of the total; a short payment
+    // settles the remainder to khata (credit) or is blocked (cash) —
+    // it never completes as "paid" with the shortfall vanishing.
+    finalDiscount = Math.min(roundMoney(baseAmount), clampDiscountAmount(finalDiscount, baseAmount, settings.maxDiscountAllowedPercent ?? 5));
+    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount + (selectedPendingBill.taxAmount || 0)));
     const paidParsed = parsePaidAmount(billPaidAmount);
     const paid = paidParsed > 0 ? paidParsed : finalTotal;
     const change = roundMoney(Math.max(0, paid - finalTotal));
@@ -174,6 +180,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         digitalAmount: parsePaidAmount(billSplitDigital),
         digitalProvider: 'JazzCash / Easypaisa'
       };
+      const splitSum = roundMoney(splitDetails.cashAmount + splitDetails.digitalAmount);
+      if (Math.abs(splitSum - finalTotal) > 0.009) {
+        alert(`Split amounts (Rs ${splitSum}) must equal the bill total (Rs ${finalTotal}).`);
+        return;
+      }
+    }
+    if (String(billPaymentMode) !== 'credit' && paid < finalTotal - 0.009) {
+      alert(`Amount received (Rs ${paid}) is less than the bill total (Rs ${finalTotal}). Collect the full amount or switch to Credit/Khata.`);
+      return;
     }
 
     let completed: SaleInvoice | null = null;
@@ -210,12 +225,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   const handleCancelPendingBill = (bill: SaleInvoice) => {
     if (!confirm(`Cancel bill ${bill.invoiceNo} (${bill.tokenNo})? This will void the sale.`)) return;
-    const sales = db.getSales();
-    const idx = sales.findIndex(s => s.id === bill.id);
-    if (idx !== -1) {
-      sales[idx] = { ...sales[idx], status: 'cancelled', paymentStatus: 'cancelled' as any };
-      (db as any).setItem?.('pharmigo_sales', sales);
-    }
+    // Master sweep: go through the db layer so the cancel broadcasts to
+    // every terminal (the direct setItem write left other PCs showing
+    // the bill and wrote an invalid paymentStatus).
+    db.cancelPendingSale(bill.id);
     setRefreshKey(k => k + 1);
   };
   const [hoveredPoint, setHoveredPoint] = useState<{
@@ -262,32 +275,25 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     return allExpenses
       .filter(e => {
         const cat = String(e.category || '').toLowerCase();
-        if (cat.includes('handover') || cat.includes('distributor payment') || cat.includes('supplier payment')) return false;
+        if (cat.includes('handover') || cat.includes('distributor payment') || cat.includes('supplier payment') || cat.includes('stock purchase')) return false;
         if (!e.spentOn) return true;
-        if (timeframe === 'today') return String(e.spentOn).startsWith(new Date().toISOString().split('T')[0]);
+        if (timeframe === 'today') return getLocalDateKey(e.spentOn as string) === getLocalDateKey();
         return new Date(e.spentOn) >= cutoff;
       })
       .reduce((sum, e) => sum + (e.amount || 0), 0);
   }, [allExpenses, timeframe]);
-  const inventoryVal = useMemo(() => {
-    let costValue = 0;
-    let retailValue = 0;
-    for (const b of allBatches) {
-      const rate = b.purchaseRate !== undefined ? b.purchaseRate : b.tp;
-      costValue += rate * b.stockQty;
-      retailValue += b.salePrice * b.stockQty;
-    }
-    return {
-      costValue: Math.round(costValue),
-      retailValue: Math.round(retailValue),
-      potentialProfit: Math.round(retailValue - costValue)
-    };
-  }, [allBatches]);
+  const inventoryVal = useMemo(() => db.getInventoryValuation(allBatches), [allBatches]);
 
   const mask = (val: string) => (privacyMode ? '••••••' : val);
 
   // --- Dynamic Timeframe Metrics Computation ---
-  const todayDateStr = new Date().toISOString().split('T')[0];
+  // Master sweep: PKT calendar day everywhere (the UTC prefix disagreed
+  // with the Awais KPI strip on the same screen).
+  const todayDateStr = getLocalDateKey();
+  const pktHour = (iso: string) => {
+    const h = new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', hour12: false });
+    return parseInt(h, 10) % 24;
+  };
 
   // Strictly exclude pending_payment counter bills from revenue and profit until collected from the queue!
   const settledSales = useMemo(() => {
@@ -298,12 +304,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   const filteredSales = useMemo(() => {
     const now = new Date();
     if (timeframe === 'today') {
-      return settledSales.filter(s => s.soldAt.startsWith(todayDateStr));
+      return settledSales.filter(s => getLocalDateKey(s.soldAt) === todayDateStr);
     }
     const days = timeframe === '7days' ? 7 : 30;
-    const cutoff = new Date();
-    cutoff.setDate(now.getDate() - days);
-    return settledSales.filter(s => new Date(s.soldAt) >= cutoff);
+    const cutoffKey = getLocalDateKey(new Date(now.getTime() - (days - 1) * 24 * 60 * 60 * 1000));
+    return settledSales.filter(s => getLocalDateKey(s.soldAt) >= cutoffKey);
   }, [settledSales, timeframe, todayDateStr]);
 
   // 2. Aggregate KPI Totals
@@ -333,21 +338,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
     for (const s of filteredSales) {
       if (s.status === 'returned' || s.totalAmount === 0) continue;
-      if (s.paymentMode === 'cash') {
-        const tendered = s.paidAmount !== undefined ? s.paidAmount : s.totalAmount;
-        cash += Math.max(0, tendered - (s.changeAmount || 0));
-      } else if (s.paymentMode === 'split' && s.splitDetails) {
-        cash += Math.max(0, s.splitDetails.cashAmount || 0);
-        digital += Math.max(0, s.splitDetails.digitalAmount || 0);
-      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
-        digital += Math.max(0, s.totalAmount);
-      } else if (s.paymentMode === 'credit') {
-        // Count unpaid balance directly from FIFO-updated balanceDue (already includes any Receive Pay settlements)
-        const due = s.balanceDue !== undefined ? Math.max(0, s.balanceDue) : Math.max(0, s.totalAmount - (s.paidAmount || 0));
-        const settled = Math.max(0, (s.totalAmount || 0) - due);
-        cash += settled;
-        credit += due;
-      }
+      // Master sweep: shared definitions (split without splitDetails no
+      // longer vanishes; card/bank count paidAmount, not totalAmount).
+      cash += cashCollected(s);
+      digital += digitalCollected(s);
+      credit += creditOutstanding(s);
     }
 
     return {
@@ -358,7 +353,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   }, [filteredSales]);
 
   const totalKhataDue = useMemo(() => {
-    return allCustomers.reduce((sum, c) => sum + c.currentDue, 0);
+    return allCustomers.reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
   }, [allCustomers]);
 
   // 3. Stock Health Classification — Round 15 (D6): expiry buckets are
@@ -401,13 +396,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   // 4. Timeframe Graph Series Data Points
   const chartData = useMemo(() => {
     if (timeframe === 'today') {
-      const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+      // All 24 PKT hours — night sales were invisible in a 09–21 window.
+      const hours = Array.from({ length: 24 }, (_, i) => i);
       return hours.map(hr => {
         const hourStr = `${hr.toString().padStart(2, '0')}:00`;
         const hrSales = settledSales.filter(s => {
-          if (!s.soldAt.startsWith(todayDateStr)) return false;
-          const sHr = new Date(s.soldAt).getHours();
-          return sHr === hr;
+          if (getLocalDateKey(s.soldAt) !== todayDateStr) return false;
+          return pktHour(s.soldAt) === hr;
         });
         const salesAmt = hrSales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : (s.totalAmount || 0)), 0);
         const profitAmt = hrSales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : db.calculateSaleProfit(s)), 0);
@@ -423,15 +418,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       });
     }
 
-    const dayCount = timeframe === '7days' ? 7 : 14;
+    const dayCount = timeframe === '7days' ? 7 : 30;
     const points = [];
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     for (let i = dayCount - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const isoDate = d.toISOString().split('T')[0];
-      const daySales = settledSales.filter(s => s.soldAt.startsWith(isoDate));
+      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+      const isoDate = getLocalDateKey(d);
+      const daySales = settledSales.filter(s => getLocalDateKey(s.soldAt) === isoDate);
       const salesAmt = daySales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : (s.totalAmount || 0)), 0);
       const profitAmt = daySales.reduce((sum, s) => sum + (s.status === 'returned' ? 0 : db.calculateSaleProfit(s)), 0);
       const margin = salesAmt > 0 ? Math.round((profitAmt / salesAmt) * 100) : 0;
@@ -515,11 +509,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const productStats: Record<string, { product: any; unitsSold: number; revenue: number }> = {};
 
     for (const s of settledSales) {
-      if (s.status === 'returned' || (s.totalAmount || 0) === 0) continue;
-      for (const item of s.items) {
+      if (!isRevenueSale(s) || (s.totalAmount || 0) === 0) continue;
+      const netLines = s.items.map(item => {
         const netQty = Math.max(0, (item.quantity || 0) - (item.returnedQty || 0));
-        if (netQty <= 0) continue;
         const netLine = item.quantity > 0 ? Math.round((item.lineTotal * netQty / item.quantity) * 100) / 100 : item.lineTotal;
+        return { item, netQty, netLine };
+      }).filter(x => x.netQty > 0);
+      const sumNetLines = netLines.reduce((sum, x) => sum + x.netLine, 0);
+      for (const { item, netQty, netLine } of netLines) {
+        const packSize = item.packSize || 1;
+        const packEq = item.unitType === 'tablet' ? netQty / Math.max(1, packSize) : item.unitType === 'strip' ? netQty / Math.max(1, Math.round(packSize / 10)) : netQty;
+        const allocatedRevenue = sumNetLines > 0 ? Math.round((netLine / sumNetLines) * (s.totalAmount || 0) * 100) / 100 : netLine;
         if (!productStats[item.productId]) {
           const prod = allProducts.find(p => p.id === item.productId) || {
             id: item.productId,
@@ -531,12 +531,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
           };
           productStats[item.productId] = { product: prod, unitsSold: 0, revenue: 0 };
         }
-        productStats[item.productId].unitsSold += netQty;
-        productStats[item.productId].revenue += netLine;
+        productStats[item.productId].unitsSold += packEq;
+        productStats[item.productId].revenue += allocatedRevenue;
       }
     }
 
     return Object.values(productStats)
+      .map(x => ({ ...x, unitsSold: Math.round(x.unitsSold * 100) / 100, revenue: Math.round(x.revenue * 100) / 100 }))
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
   }, [settledSales, allProducts]);
@@ -603,19 +604,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
   // Round 7 Phase 3: Awais-style KPI strip (real numbers from db)
   const awaisKpis = useMemo(() => {
-    const todayPKT = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
-    const sales = db.getSales();
-    const todaySales = sales.filter(s => new Date(s.soldAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) === todayPKT);
+    const todayPKT = getLocalDateKey();
+    // Master sweep: branch-scoped, settled-only (pending/cancelled bills
+    // inflated Aaj Ki Sale while the main KPIs excluded them).
+    const sales = db.getSales(selectedBranch).filter(s => isRevenueSale(s));
+    const todaySales = sales.filter(s => getLocalDateKey(s.soldAt) === todayPKT);
     const aajKiSale = todaySales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
     // Round 15 (D6+D9): single-source buckets + configurable alert window.
     const alertDays = settings.expiryAlertDays ?? 90;
     const buckets = countExpiryBuckets(allBatches, b => b.daysUntilExpiry ?? 999, alertDays);
     const expirySoon = buckets.expiringSoon;
     const expired = buckets.expired;
-    const lenaHai = db.getCustomers().reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
+    const lenaHai = allCustomers.reduce((sum, c) => sum + Math.max(0, c.currentDue || 0), 0);
     const denaHai = db.getSuppliers().reduce((sum, s) => sum + Math.max(0, s.currentPayable || 0), 0);
     // Round 8: real 7-day sparkline series per KPI card
-    const sales7 = dailyTotals7(sales.filter(s => s.status !== 'returned' && s.status !== 'cancelled').map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 })));
+    const sales7 = dailyTotals7(sales.map(s => ({ at: s.soldAt, amount: s.totalAmount || 0 })));
     const credit7 = dailyTotals7(db.getAllLedgerEntries().filter(e => (e.debit || 0) > 0).map(e => ({ at: e.date, amount: e.debit })));
     const outflow7 = dailyTotals7(db.getExpenses().filter(e => e.spentOn).map(e => ({ at: e.spentOn as string, amount: e.amount || 0 })));
     const expiryBars = [buckets.expired, buckets.d30, buckets.d60, buckets.d90, buckets.d180, buckets.safe];

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Expense } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { Receipt, Plus, Calendar, Tag, X, Building2, Trash2, Search, CheckCircle2, Pencil } from 'lucide-react';
 
 export const ExpenseTracker: React.FC = () => {
@@ -25,13 +26,14 @@ export const ExpenseTracker: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [monthFilter, setMonthFilter] = useState<string>(getLocalDateKey().slice(0, 7));
   const [expSearch, setExpSearch] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string>('');
 
   const [newExp, setNewExp] = useState({
     category: 'Electricity & Utilities',
     amount: '',
-    spentOn: new Date().toISOString().split('T')[0],
+    spentOn: getLocalDateKey(),
     note: ''
   });
 
@@ -64,10 +66,13 @@ export const ExpenseTracker: React.FC = () => {
   }, [expenses, effectiveBranch, isSuperAdmin, expSearch]);
 
   const filteredExpenses = useMemo(() => {
-    const operating = scopedExpenses.filter(e => !isSettlementEntry(e.category));
+    let operating = scopedExpenses.filter(e => !isSettlementEntry(e.category));
+    if (monthFilter !== 'all') {
+      operating = operating.filter(e => String(e.spentOn || '').startsWith(monthFilter));
+    }
     if (categoryFilter === 'all') return operating;
     return operating.filter(e => e.category === categoryFilter);
-  }, [scopedExpenses, categoryFilter]);
+  }, [scopedExpenses, categoryFilter, monthFilter]);
 
   const settlementEntries = useMemo(() => scopedExpenses.filter(e => isSettlementEntry(e.category)), [scopedExpenses]);
 
@@ -75,15 +80,21 @@ export const ExpenseTracker: React.FC = () => {
 
   const formatReadableDate = (raw?: string) => {
     if (!raw) return '—';
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return raw.split('T')[0];
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    // Date-only strings are PKT calendar dates — never TZ-shift them.
+    const dateOnly = raw.split('T')[0];
+    const d = new Date(`${dateOnly}T12:00:00+05:00`);
+    if (isNaN(d.getTime())) return dateOnly;
+    return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric' });
   };
 
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
-    const amt = parseFloat(newExp.amount) || 0;
-    if (amt <= 0) return;
+    const amt = Math.round((parseFloat(newExp.amount) || 0) * 100) / 100;
+    if (amt <= 0) {
+      setToastMsg('Expense amount 0 se zyada hona chahiye.');
+      setTimeout(() => setToastMsg(''), 3500);
+      return;
+    }
 
     const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
     const targetAgency = agencies.find(a => a.id === targetBranch);
@@ -107,15 +118,19 @@ export const ExpenseTracker: React.FC = () => {
     setNewExp({
       category: 'Electricity & Utilities',
       amount: '',
-      spentOn: new Date().toISOString().split('T')[0],
+      spentOn: getLocalDateKey(),
       note: ''
     });
   };
 
   const handleSaveEditExpense = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingExp || (Number(editingExp.amount) || 0) <= 0) return;
-    db.saveExpense({ ...editingExp, amount: Number(editingExp.amount) });
+    if (!editingExp || (Number(editingExp.amount) || 0) <= 0) {
+      setToastMsg('Expense amount 0 se zyada hona chahiye.');
+      setTimeout(() => setToastMsg(''), 3500);
+      return;
+    }
+    db.saveExpense({ ...editingExp, amount: Math.round(Number(editingExp.amount) * 100) / 100 });
     setExpenses(db.getExpenses());
     setEditingExp(null);
     setToastMsg(`Expense "${editingExp.category}" updated.`);
@@ -191,7 +206,7 @@ export const ExpenseTracker: React.FC = () => {
           )}
 
           <div className="px-4 py-2 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs shadow-sm">
-            <span className="text-slate-500 dark:text-slate-400">Total: </span>
+            <span className="text-slate-500 dark:text-slate-400">Total ({monthFilter === 'all' ? 'All time' : monthFilter}): </span>
             <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
               {formatMoney(totalSpent, settings.currencySymbol)}
             </span>
@@ -226,6 +241,13 @@ export const ExpenseTracker: React.FC = () => {
             className="w-full py-2 ps-9 pe-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white"
           />
         </div>
+        <input
+          type="month"
+          value={monthFilter === 'all' ? '' : monthFilter}
+          onChange={e => setMonthFilter(e.target.value || 'all')}
+          className="py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+          title="Month filter (clear for all time)"
+        />
         <select
           value={categoryFilter}
           onChange={e => setCategoryFilter(e.target.value)}

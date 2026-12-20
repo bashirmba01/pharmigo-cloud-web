@@ -540,6 +540,13 @@ class SubscriptionService {
         message: '1-Month Web Trial is strictly for Web Portal. Windows Desktop software requires official Hardware License Key.' 
       };
     }
+    try {
+      const existing = localStorage.getItem('pharmigo_web_trial');
+      if (existing) {
+        const parsed = JSON.parse(existing);
+        if (parsed?.startedAt) return { success: false, message: 'Web trial pehle istemal ho chuka hai. License activate karen.' };
+      }
+    } catch {}
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const trialData = {
@@ -657,7 +664,9 @@ class SubscriptionService {
           };
         }
 
-        if (saas.status === 'unactivated' || saas.isLocked) {
+        const cacheAgeDays = saas.lastSyncedAt ? (Date.now() - saas.lastSyncedAt) / 86400000 : Infinity;
+        const expiryPassed = saas.expiresAt && saas.expiresAt !== 'lifetime' && saas.expiresAt !== 'Unactivated' && new Date(saas.expiresAt).getTime() < Date.now() - 7 * 86400000;
+        if (saas.status === 'unactivated' || saas.isLocked || saas.effectiveStatus === 'suspended' || expiryPassed || cacheAgeDays > 30) {
           return {
             deploymentMode: 'saas',
             status: 'suspended',
@@ -709,6 +718,21 @@ class SubscriptionService {
           isElectron: false
         };
       }
+    }
+
+    if (isCloudSaasMode() && !this.getSaasCache()) {
+      return {
+        deploymentMode: 'saas', status: 'suspended', isActive: false, isLocked: true,
+        tier: 'single_shop_cloud', isPartnerAllowed: false, daysRemaining: 0, graceDaysRemaining: 0,
+        expiryDate: 'Pending Activation', planName: 'Cloud SaaS Unactivated', tenantName: getTenantDomain(),
+        clockTampered: false,
+        messageUrdu: 'Cloud portal activation server se verify nahi hua. License key activate karen.',
+        messageEnglish: 'Cloud portal activation has not been verified by the server. Activate a license key.',
+        whatsappContact: this.subscription.ownerContact.whatsapp,
+        phoneContact: this.subscription.ownerContact.phone,
+        emailContact: this.subscription.ownerContact.email || 'mbasofthub@gmail.com',
+        isTrial: false, isElectron: false
+      } as SubscriptionHealth;
     }
 
     const isStandalone = this.subscription.deploymentMode === 'standalone';
@@ -1065,11 +1089,16 @@ class SubscriptionService {
 
   // --- Administrative & Renewal Actions ---
   public getTier(): LicenseTier {
-    return 'partner_enterprise';
+    const cacheTier = this.getSaasCache()?.planTier;
+    if (cacheTier === 'partner_enterprise') return 'partner_enterprise';
+    if (cacheTier === 'single_shop_cloud' || cacheTier === 'single_pc') return cacheTier;
+    const lic = this.standaloneLicense;
+    if (lic?.isActivated) return (lic.maxBranches || 1) > 1 ? 'partner_enterprise' : 'single_pc';
+    return 'single_shop_cloud';
   }
 
   public isPartnerAllowed(): boolean {
-    return true;
+    return this.getTier() === 'partner_enterprise';
   }
 
   public getSubscription(): TenantSubscription {
@@ -1084,6 +1113,7 @@ class SubscriptionService {
   }
 
   public setDeploymentMode(mode: DeploymentMode) {
+    if (typeof window !== 'undefined' && !(window as any).__pharmigo_vendor_admin) return;
     this.subscription.deploymentMode = mode;
     this.saveSubscription(this.subscription);
   }
@@ -1092,6 +1122,7 @@ class SubscriptionService {
    * Renew / Extend Subscription (Cloud SaaS Mode)
    */
   public renewSubscription(monthsToAdd: number = 1, paymentRef: string = 'ONLINE_RENEWAL'): SubscriptionHealth {
+    if (typeof window !== 'undefined' && !(window as any).__pharmigo_vendor_admin) return this.getHealth();
     const currentExpiry = new Date(this.subscription.expiryDate);
     const baseDate = currentExpiry > new Date() ? currentExpiry : new Date();
     
@@ -1111,6 +1142,7 @@ class SubscriptionService {
    * Simulate a specific expiry date for testing (e.g. -10 days = suspended, +3 days = warning)
    */
   public simulateDaysOffset(daysOffset: number): SubscriptionHealth {
+    if (typeof window !== 'undefined' && !(window as any).__pharmigo_vendor_admin) return this.getHealth();
     const target = new Date();
     target.setDate(target.getDate() + daysOffset);
     this.subscription.expiryDate = target.toISOString().split('T')[0];
@@ -1123,6 +1155,7 @@ class SubscriptionService {
    * Reset to active trial (30 days from today)
    */
   public resetToActive(): SubscriptionHealth {
+    if (typeof window !== 'undefined' && !(window as any).__pharmigo_vendor_admin) return this.getHealth();
     const def = getDefaultSubscription();
     this.saveSubscription(def);
     return this.getHealth();
@@ -1389,85 +1422,8 @@ class SubscriptionService {
       };
     }
 
-    // 2. LEGACY FALLBACK FORMAT: PHARM-XXXX-XXXX-XXXX-XXXX
     if (parts.length === 5 && parts[0] === 'PHARM') {
-      const expHex = parts[1];
-      const check1 = parts[2];
-      const check2 = parts[3];
-
-      const expEpoch = parseInt(expHex, 16);
-      const expectedCheck1 = ((expEpoch ^ 0x5a7f) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
-
-      if (check1 !== expectedCheck1) {
-        return { success: false, message: 'Cryptographic Checksum Failed (یہ لائسنس کوڈ جعلی یا غلط ہے)' };
-      }
-
-      const branchesAndCounters = parseInt(check2, 16) ^ 0x3c9a;
-      const maxBranches = Math.max(1, (branchesAndCounters >> 8) & 0xff);
-      const maxCounters = Math.max(1, branchesAndCounters & 0xff);
-
-      const expiryDateObj = new Date(expEpoch * 86400 * 1000);
-      const expiryDateStr = expiryDateObj.toISOString().split('T')[0];
-
-      if (expiryDateObj.getTime() < Date.now()) {
-        return { success: false, message: `This License Key Expired on ${expiryDateStr} (اس لائسنس کی معیاد ختم ہو چکی ہے)` };
-      }
-
-      if (isCloudSaasMode()) {
-        const currentDomain = getTenantDomain();
-        const daysRemaining = Math.max(1, Math.ceil((expiryDateObj.getTime() - Date.now()) / (1000 * 86400)));
-        this.saveSaasCache({
-          domain: currentDomain,
-          clientName,
-          status: 'active',
-          effectiveStatus: daysRemaining <= 7 ? 'expiring_soon' : 'active',
-          isLocked: false,
-          isRevoked: false,
-          isTrial: false,
-          expiresAt: expiryDateStr,
-          daysRemaining,
-          graceDaysRemaining: 7,
-          licenseKey: cleanKey,
-          planTier: maxBranches > 1 ? 'partner_enterprise' : 'professional',
-          lastSyncedAt: Date.now()
-        });
-        this.subscription.deploymentMode = 'saas';
-        this.subscription.tenantId = currentDomain;
-        this.subscription.tenantName = clientName;
-        this.subscription.isActive = true;
-        this.subscription.expiryDate = expiryDateStr;
-        this.saveSubscription(this.subscription);
-        return {
-          success: true,
-          message: `Cloud Portal "${currentDomain}" Activated across all devices! Valid until ${expiryDateStr}`,
-          expiryDate: expiryDateStr
-        };
-      }
-
-      const lic: StandaloneLicense = {
-        licenseKey: cleanKey,
-        machineFingerprint: getMachineFingerprint(),
-        issuedTo: clientName,
-        issuedAt: new Date().toISOString().split('T')[0],
-        expiryDate: expiryDateStr,
-        maxBranches,
-        maxCounters,
-        isActivated: true,
-        isRevoked: false,
-        highestMonotonicTimestamp: Date.now(),
-        clockTampered: false
-      };
-
-      this.saveStandaloneLicense(lic);
-      this.subscription.deploymentMode = 'standalone';
-      this.subscription.isActive = true;
-      this.saveSubscription(this.subscription);
-
-      return {
-        success: true,
-        message: `License Activated Successfully! Valid until ${expiryDateStr} (لائسنس کامیابی سے فعال ہو گیا)`,
-        expiryDate: expiryDateStr
-      };
+      return { success: false, message: 'Legacy PHARM keys are retired. Please use a server-verified MBA-SAAS key.' };
     }
 
     return { 
@@ -1511,11 +1467,6 @@ class SubscriptionService {
       }
     }
 
-    if (cleanKey === 'PHARM-RENEW-30D' || cleanKey === 'PHARM-RENEW-1Y') {
-      const months = cleanKey === 'PHARM-RENEW-1Y' ? 12 : 1;
-      this.renewSubscription(months, 'EMERGENCY_OVERRIDE_TOKEN');
-      return { success: true, message: `Subscription renewed for ${months} month(s)!` };
-    }
 
     return this.activateStandaloneKey(cleanKey, clientName);
   }

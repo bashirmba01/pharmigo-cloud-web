@@ -55,13 +55,20 @@ export const ReturnsManager: React.FC = () => {
   }>({});
   const [debitNoteNotes, setDebitNoteNotes] = useState('');
   const [returnReasonNotes, setReturnReasonNotes] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [viewingDebitNote, setViewingDebitNote] = useState<SupplierDebitNote | null>(null);
   const [settleMemoNumber, setSettleMemoNumber] = useState('');
   const [settlingNoteId, setSettlingNoteId] = useState<string | null>(null);
 
   const handleSearchSale = () => {
     const sale = sales.find(s => s.invoiceNo.toLowerCase() === searchInvoice.trim().toLowerCase());
+    if (sale && (sale.status === 'pending_payment' || sale.status === 'cancelled' || sale.status === 'returned')) {
+      setFoundSale(null);
+      setSearchError('Ye invoice settled nahi hai — return sirf completed/partially returned invoice par ho sakta hai.');
+      return;
+    }
     if (sale) {
+      setSearchError('');
       setFoundSale(sale);
       setReturnItems(sale.items.map(i => {
         const availableReturnQty = Math.max(0, i.quantity - (i.returnedQty || 0));
@@ -76,6 +83,7 @@ export const ReturnsManager: React.FC = () => {
       }));
     } else {
       setFoundSale(null);
+      setSearchError(searchInvoice.trim() ? `Invoice "${searchInvoice.trim()}" nahi mila.` : 'Invoice number likhen.');
     }
   };
 
@@ -141,7 +149,7 @@ export const ReturnsManager: React.FC = () => {
       return;
     }
 
-    let created;
+    let created: SupplierDebitNote;
     try {
       created = db.createSupplierDebitNote(selectedSupplierId, batchReturns, debitNoteNotes);
     } catch (err) {
@@ -819,7 +827,8 @@ export const ReturnsManager: React.FC = () => {
               </div>
             </div>
 
-            {foundSale && (
+            {searchError && <div className="text-xs font-bold text-rose-400">{searchError}</div>}
+              {foundSale && (
               <form onSubmit={handleProcessReturn} className="space-y-4 pt-2 border-t border-slate-800 text-xs">
                 <div className="p-3 rounded-2xl bg-slate-800/50 border border-slate-700 space-y-1">
                   <div className="font-bold text-white">{foundSale.customerName}</div>

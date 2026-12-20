@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { SaleInvoice, StoreSettings } from '../../types/pharmacy.ts';
-import { formatMoney } from '../../utils/money.ts';
+import { formatMoney, cashCollected, digitalCollected, creditOutstanding, isRevenueSale } from '../../utils/money.ts';
 import { realDrugLicense } from '../../services/seedData.ts';
 import { Printer, X, Download, Building2, User, Ticket, Calendar, CheckCircle2 } from 'lucide-react';
 
@@ -41,52 +41,43 @@ export const SalesReportPrintModal: React.FC<SalesReportPrintModalProps> = ({
     window.print();
   };
 
-  // Metrics (strictly exclude pending_payment counter sales until collected!)
-  const settledSales = sales.filter(s => s.status !== 'pending_payment');
+  // Master sweep: one settled set (no pending, no cancelled, no fully
+  // returned) drives headline AND breakdowns, with the shared
+  // cash/digital/credit definitions so the printed report foots.
+  const settledSales = sales.filter(s => isRevenueSale(s));
   const pendingSales = sales.filter(s => s.status === 'pending_payment');
   const pendingRevenue = pendingSales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
 
   const totalRevenue = settledSales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
   const totalDiscount = settledSales.reduce((sum, s) => sum + (s.discountAmount || 0), 0);
-  const totalItems = sales.reduce((sum, s) => sum + s.items.reduce((si, i) => si + (i.quantity || 0), 0), 0);
-  const totalReturned = settledSales.reduce((sum, s) => sum + (s.returnedAmount || 0), 0);
-  
+  const totalItems = settledSales.reduce((sum, s) => sum + s.items.reduce((si, i) => si + Math.max(0, (i.quantity || 0) - (i.returnedQty || 0)), 0), 0);
+  const totalReturned = sales.reduce((sum, s) => sum + (s.returnedAmount || 0), 0);
+
   let cashTotal = 0;
   let digitalTotal = 0;
   let creditTotal = 0;
   settledSales.forEach(s => {
-    if (s.paymentMode === 'cash') {
-      cashTotal += s.paidAmount !== undefined ? s.paidAmount : s.totalAmount;
-    } else if (s.paymentMode === 'card') {
-      digitalTotal += s.totalAmount;
-    } else if (s.paymentMode === 'split') {
-      cashTotal += s.splitDetails?.cashAmount || 0;
-      digitalTotal += s.splitDetails?.digitalAmount || 0;
-    } else if (s.paymentMode === 'credit') {
-      creditTotal += s.balanceDue !== undefined ? s.balanceDue : s.totalAmount;
-    }
+    cashTotal += cashCollected(s);
+    digitalTotal += digitalCollected(s);
+    creditTotal += creditOutstanding(s);
   });
 
-  // Counter Breakdown
+  // Counter Breakdown (settled only, so Σ breakdown = headline)
   const counterMap: Record<string, { count: number; items: number; revenue: number; cash: number }> = {};
-  sales.forEach(s => {
+  settledSales.forEach(s => {
     const cnt = s.counterNo || 'Main Desk';
     if (!counterMap[cnt]) {
       counterMap[cnt] = { count: 0, items: 0, revenue: 0, cash: 0 };
     }
     counterMap[cnt].count += 1;
-    counterMap[cnt].items += s.items.reduce((si, i) => si + (i.quantity || 0), 0);
+    counterMap[cnt].items += s.items.reduce((si, i) => si + Math.max(0, (i.quantity || 0) - (i.returnedQty || 0)), 0);
     counterMap[cnt].revenue += (s.totalAmount || 0);
-    if (s.paymentMode === 'cash') {
-      counterMap[cnt].cash += s.paidAmount !== undefined ? s.paidAmount : s.totalAmount;
-    } else if (s.paymentMode === 'split') {
-      counterMap[cnt].cash += s.splitDetails?.cashAmount || 0;
-    }
+    counterMap[cnt].cash += cashCollected(s);
   });
 
   // Employee Breakdown
   const employeeMap: Record<string, { count: number; items: number; revenue: number }> = {};
-  sales.forEach(s => {
+  settledSales.forEach(s => {
     const emp = s.salesmanName || s.cashierName || 'Staff';
     if (!employeeMap[emp]) {
       employeeMap[emp] = { count: 0, items: 0, revenue: 0 };

@@ -4,6 +4,7 @@ import { db } from '../../services/db.ts';
 import { NarcoticLog } from '../../types/pharmacy.ts';
 import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope, Plus, X, AlertTriangle, Scale } from 'lucide-react';
 import { buildControlledReconciliation, controlledLogMissingFields } from '../../utils/advancedPharmacy.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 
 export const NarcoticRegister: React.FC = () => {
   const { t, tr4 } = useLanguage();
@@ -11,6 +12,7 @@ export const NarcoticRegister: React.FC = () => {
   const [logs, setLogs] = useState<NarcoticLog[]>(() => db.getNarcoticLogs());
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [formError, setFormError] = useState('');
   const [newLog, setNewLog] = useState({
     prescriptionNo: '',
     doctorName: '',
@@ -33,11 +35,17 @@ export const NarcoticRegister: React.FC = () => {
   const handleAddManualLog = (e: React.FormEvent) => {
     e.preventDefault();
     const batch = controlledBatches.find(b => b.id === newLog.batchId);
-    if (!batch) { alert('Select a controlled medicine batch from inventory.'); return; }
+    const qty = Number(newLog.quantityDispensed) || 0;
+    if (!batch) { setFormError('Narcotic batch select karna lazmi hai.'); return; }
+    if (!newLog.prescriptionNo.trim() || !newLog.doctorName.trim() || !newLog.doctorPmdc.trim() || !newLog.patientName.trim() || !newLog.patientCnic.trim()) {
+      setFormError('Prescription, doctor, PMDC, patient aur CNIC sab lazmi hain.');
+      return;
+    }
+    if (qty <= 0 || (newLog.deductStock && qty > batch.stockQty)) { setFormError(`Quantity 1-${batch.stockQty} packs ke darmiyan honi chahiye.`); return; }
     const entry: NarcoticLog = {
       id: 'narc_' + Date.now(),
       date: new Date().toISOString(),
-      invoiceNo: 'MANUAL-' + Math.floor(1000 + Math.random() * 9000),
+      invoiceNo: 'MANUAL-' + Date.now().toString().slice(-8),
       prescriptionNo: newLog.prescriptionNo.trim(),
       doctorName: newLog.doctorName.trim(),
       doctorPmdc: newLog.doctorPmdc.trim(),
@@ -46,17 +54,18 @@ export const NarcoticRegister: React.FC = () => {
       patientPhone: newLog.patientPhone.trim(),
       medicineName: batch.productName,
       batchNo: batch.batchNo,
-      quantityDispensed: Math.max(1, Number(newLog.quantityDispensed) || 1),
+      quantityDispensed: qty,
       dispensedBy: newLog.dispensedBy.trim() || 'Pharmacist',
       productId: batch.productId,
       batchId: batch.id,
       unitType: 'pack',
     };
     const result = db.recordManualControlledDispensing(entry, newLog.deductStock);
-    if (!result.success) { alert(result.message); return; }
+    if (!result.success) { setFormError(result.message); return; }
     setLogs(db.getNarcoticLogs());
     setMovements(db.getControlledMovements());
     setShowAddModal(false);
+    setFormError('');
     setNewLog({
       prescriptionNo: '',
       doctorName: '',
@@ -73,13 +82,16 @@ export const NarcoticRegister: React.FC = () => {
     });
   };
 
-  const filteredLogs = logs.filter(l =>
-    l.patientName.toLowerCase().includes(search.toLowerCase()) ||
-    l.patientCnic.includes(search) ||
-    l.doctorName.toLowerCase().includes(search.toLowerCase()) ||
-    (l.prescriptionNo && l.prescriptionNo.toLowerCase().includes(search.toLowerCase())) ||
-    l.medicineName.toLowerCase().includes(search.toLowerCase())
-  );
+  const q = search.toLowerCase().trim();
+  const filteredLogs = logs.filter(l => !q || [l.patientName, l.patientCnic, l.doctorName, l.doctorPmdc, l.prescriptionNo, l.medicineName, l.batchNo, l.invoiceNo, l.dispensedBy].some(v => String(v || '').toLowerCase().includes(q)));
+  const printLogs = logs;
+  const handlePrintRegister = () => {
+    const w = window.open('', '_blank', 'width=900,height=700');
+    if (!w) { window.print(); return; }
+    const rows = printLogs.map(l => `<tr><td>${getLocalDateKey(l.date)}</td><td>${l.invoiceNo}</td><td>${l.prescriptionNo || ''}</td><td>${l.medicineName} [${l.batchNo}]</td><td>${l.quantityDispensed}</td><td>${l.doctorName} (${l.doctorPmdc || ''})</td><td>${l.patientName} ${l.patientCnic}</td><td>${l.dispensedBy}</td></tr>`).join('');
+    w.document.write(`<html><head><title>Narcotic Register</title><style>body{font-family:Arial,sans-serif;font-size:11px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px}</style></head><body><h2>${settings.businessName}</h2><p>Controlled / Narcotic Drug Dispensing Inspection Register — DSL ${settings.drugLicenseNo || ''}</p><table><thead><tr><th>Date</th><th>Invoice</th><th>Rx</th><th>Medicine</th><th>Qty</th><th>Doctor</th><th>Patient</th><th>Pharmacist</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);
+    w.document.close();
+  };
 
   return (
     <div className="p-4 lg:p-6 space-y-6 max-w-7xl mx-auto">
@@ -111,7 +123,7 @@ export const NarcoticRegister: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintRegister}
             className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
@@ -298,6 +310,7 @@ export const NarcoticRegister: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleAddManualLog} className="space-y-3 text-xs">
+              {formError && <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 font-bold">{formError}</div>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Prescription / Rx No *</label>
@@ -367,7 +380,7 @@ export const NarcoticRegister: React.FC = () => {
                   >
                     <option value="">Select controlled batch…</option>
                     {controlledBatches.map(b => (
-                      <option key={b.id} value={b.id}>{b.productName} · {b.batchNo} (stock {b.stockQty})</option>
+                      <option key={b.id} value={b.id}>{b.productName} · {b.batchNo} (Stock {b.stockQty}, Exp {b.expiryDate})</option>
                     ))}
                   </select>
                 </div>

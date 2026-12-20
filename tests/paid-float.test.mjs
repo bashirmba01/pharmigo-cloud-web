@@ -79,9 +79,10 @@ t('paid-float source: POS auto-fill + blur + checkout are rounded', () => {
   assert.ok(pos.includes("setPaidAmountInput('0.00')"), 'credit auto-fill must be 0.00');
   assert.ok(pos.includes('onBlur={e => setPaidAmountInput(normalizePaidInput(e.target.value))}'), 'POS paid input must round on blur');
   assert.ok(pos.includes('onBlur={e => setBillPaidAmount(normalizePaidInput(e.target.value))}'), 'token paid input must round on blur');
-  assert.ok(pos.includes('const parsedPaid = parsePaidAmount(paidAmountInput)'), 'checkout must parse paid rounded');
+  assert.ok(pos.includes('parsePaidAmount(paidAmountInput)'), 'checkout must parse paid rounded');
   assert.ok(pos.includes('const changeNum = roundMoney('), 'checkout change must be rounded');
-  assert.ok(pos.includes('const finalPaidAmount = isFullPaid ? roundMoney('), 'final paid must be rounded');
+  assert.ok(pos.includes('const finalPaidAmount = paidNum;'), 'final paid must keep actual tender');
+  assert.ok(pos.includes('Payment short hai'), 'short cash payment must be blocked');
   assert.ok(pos.includes('billAutoPaidRef'), 'token discount-change auto-sync missing');
 });
 t('paid-float source: settlement modals round on blur + discount change', () => {

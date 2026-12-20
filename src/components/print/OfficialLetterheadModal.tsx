@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { AgencyBranch } from '../../types/pharmacy.ts';
+import { AgencyBranch, Customer } from '../../types/pharmacy.ts';
+import { db } from '../../services/db.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
 import { 
   Printer, X, FileText, Check, ShieldCheck, 
@@ -65,11 +67,52 @@ export const OfficialLetterheadModal: React.FC<OfficialLetterheadModalProps> = (
   isOpen,
   onClose
 }) => {
-  const companyName = agency?.name || 'GSK Agency & Distribution';
-  const city = agency?.city || 'Quetta';
-  const address = agency?.address || 'Ahmed Complex, Dr. Bano Road, Quetta';
-  const phone = agency?.phone || '081-2829100 / 0333-7766554';
+  const settings = db.getSettings();
+  const companyName = agency?.name || settings.businessName || '';
+  const city = agency?.city || '';
+  const address = agency?.address || settings.address || '';
+  const phone = agency?.phone || settings.phone || '';
   const partnerName = agency?.partnerName || 'Managing Partner';
+  const [recoveryCustomerId, setRecoveryCustomerId] = useState<string>('');
+  const recoveryCustomers = db.getCustomers().filter(c => (c.currentDue || 0) > 0);
+  const buildRecovery = (cust?: Customer) => {
+    if (!cust) {
+      return {
+        recipient: 'Customer select karen (khata recovery notice ke liye)',
+        content: `Dear Valued Partner,
+
+Pehle upar se customer select karen — notice me usi customer ka asal credit limit, overdue amount aur ageing ayegi (koi farzi rakam nahi).
+
+You are formally requested to clear the outstanding balance within seven (7) business days of this notice.`
+      };
+    }
+    const ledger = [...db.getCustomerLedger(cust.id)].reverse();
+    const open: { date: string; remaining: number }[] = [];
+    for (const e of ledger) {
+      if ((e.debit || 0) > 0) open.push({ date: e.date, remaining: e.debit });
+      let creditLeft = e.credit || 0;
+      while (creditLeft > 0 && open.length > 0) {
+        const take = Math.min(open[0].remaining, creditLeft);
+        open[0].remaining -= take; creditLeft -= take;
+        if (open[0].remaining <= 0.001) open.shift();
+      }
+    }
+    const oldest = open[0]?.date ? getLocalDateKey(open[0].date) : '';
+    const ageDays = oldest ? Math.max(0, Math.round((Date.parse(getLocalDateKey()) - Date.parse(oldest)) / 86400000)) : 0;
+    return {
+      recipient: [cust.name, cust.address || '', cust.phone || ''].filter(Boolean).join(String.fromCharCode(10)),
+      content: `Dear ${cust.name},
+
+Our distribution ledger audit reveals that an outstanding credit balance has remained overdue against supplies delivered to your medical store past the agreed credit period.
+
+Details of Outstanding Khata:
+- Sanctioned Credit Limit: Rs. ${(cust.creditLimit || 0).toLocaleString()}
+- Overdue Due Amount: Rs. ${(cust.currentDue || 0).toLocaleString()}
+- Oldest Open Debit: ${oldest || '—'} (${ageDays} days)
+
+You are formally requested to clear the outstanding balance within seven (7) business days of this notice, either by handing over cash to our authorized field order booker or depositing directly into our agency bank account. Failure to do so may result in temporary suspension of credit supply lines.`
+    };
+  };
 
   const TEMPLATES: LetterTemplate[] = [
     {
@@ -107,18 +150,9 @@ All pharmacy owners and doctors are requested to extend full professional cooper
     {
       id: 'recovery',
       title: '3. Khata Payment Demand Notice / ادھار ادائیگی کا حتمی نوٹس',
-      recipient: 'The Proprietor / Managing Director\nMedical Store & Pharmacy Khata Account\n' + city + ', Pakistan',
+      recipient: buildRecovery(undefined).recipient,
       subject: 'FINAL DEMAND NOTICE: SETTLEMENT OF OVERDUE CREDIT PHARMACY KHATA',
-      content: `Dear Valued Partner,
-
-Our distribution ledger audit reveals that an outstanding credit balance has remained overdue against supplies delivered to your medical store past the agreed 15-day credit period.
-
-Details of Outstanding Khata:
-- Sanctioned Credit Limit: Rs. 50,000.00
-- Overdue Due Amount: As per attached customer ledger statement
-- Credit Grace Period: EXPIRED
-
-You are formally requested to clear the outstanding balance within seven (7) business days of this notice, either by handing over cash to our authorized field order booker or depositing directly into our agency bank account. Failure to do so may result in temporary suspension of credit supply lines.`
+      content: buildRecovery(undefined).content
     },
     {
       id: 'warranty',
@@ -145,11 +179,11 @@ We further certify that:
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('quotation');
   const [colorTheme, setColorTheme] = useState<LetterheadColor>('navy');
-  const [dslNo, setDslNo] = useState('DSL/QTA/2023-04982');
-  const [ntnNo, setNtnNo] = useState('NTN-7392810-4');
-  const [email, setEmail] = useState('info@pharmigo-distribution.pk');
-  const [web, setWeb] = useState('www.pharmigo-distribution.pk');
-  const [refNo, setRefNo] = useState(`REF/${agency?.code || 'QTA'}/2026/${Math.floor(100 + Math.random() * 900)}`);
+  const [dslNo, setDslNo] = useState(settings.drugLicenseNo || '');
+  const [ntnNo, setNtnNo] = useState('');
+  const [email, setEmail] = useState('');
+  const [web, setWeb] = useState('');
+  const [refNo, setRefNo] = useState(`REF/${agency?.code || 'PHM'}/${new Date().getFullYear()}/${Date.now().toString().slice(-6)}`);
   const [letterDate, setLetterDate] = useState(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }));
   const [recipient, setRecipient] = useState(TEMPLATES[0].recipient);
   const [subject, setSubject] = useState(TEMPLATES[0].subject);
@@ -251,6 +285,30 @@ We further certify that:
                   ))}
                 </select>
               </div>
+
+              {selectedTemplateId === 'recovery' && (
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Khata Customer (asal due wala)
+                  </label>
+                  <select
+                    value={recoveryCustomerId}
+                    onChange={e => {
+                      setRecoveryCustomerId(e.target.value);
+                      const cust = recoveryCustomers.find(c => c.id === e.target.value);
+                      const built = buildRecovery(cust);
+                      setRecipient(built.recipient);
+                      setBodyContent(built.content);
+                    }}
+                    className="w-full py-2 px-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                  >
+                    <option value="">— Customer select karen —</option>
+                    {recoveryCustomers.map(c => (
+                      <option key={c.id} value={c.id}>{c.name} — Due Rs. {(c.currentDue || 0).toLocaleString()}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Theme Color Picker */}
               <div>
@@ -435,17 +493,20 @@ We further certify that:
                     </div>
 
                     <div className="text-[9.5px] text-slate-600 font-medium pt-1 space-y-0.5">
-                      <div>📍 {address}</div>
-                      <div>📞 {phone} • ✉️ {email}</div>
+                      {address && <div>📍 {address}</div>}
+                      {(phone || email) && <div>{phone && <>📞 {phone}</>}{phone && email && ' • '}{email && <>✉️ {email}</>}</div>}
+                      {web && <div>🌐 {web}</div>}
                     </div>
                   </div>
 
                   {/* Right: Regulatory Badges & QR */}
                   <div className="text-end space-y-1">
-                    <div className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[9px] font-mono font-bold text-slate-800">
-                      <div>D.S.L: <strong>{dslNo}</strong></div>
-                      <div>NTN: <strong>{ntnNo}</strong></div>
-                    </div>
+                    {(dslNo || ntnNo) && (
+                      <div className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[9px] font-mono font-bold text-slate-800">
+                        {dslNo && <div>D.S.L: <strong>{dslNo}</strong></div>}
+                        {ntnNo && <div>NTN: <strong>{ntnNo}</strong></div>}
+                      </div>
+                    )}
 
                     {qrCodeUrl && (
                       <div className="flex justify-end pt-1">

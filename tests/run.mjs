@@ -85,3 +85,14 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [advOut], { stdio: 'inherit' });
+
+const sweepOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-sweep-tests-')), 'master-sweep.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/master-sweep.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: sweepOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [sweepOut], { stdio: 'inherit' });

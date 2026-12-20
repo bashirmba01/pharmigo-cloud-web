@@ -346,8 +346,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
   const handlePosSubmitCash = (e: React.FormEvent) => {
     e.preventDefault();
-    const amt = parseFloat(cashSubmitAmount);
-    if (!amt || amt <= 0) return;
+    const amt = roundMoney(parseFloat(cashSubmitAmount) || 0);
+    const availableTill = roundMoney(Math.max(0, counterStats.cashCollected - counterStats.totalSubmitted));
+    if (!amt || amt <= 0 || amt > availableTill + 0.004 || !cashSubmitReceiver.trim()) {
+      setPosError(`Cash handover Rs. ${amt.toFixed(2)} till balance Rs. ${availableTill.toFixed(2)} se zyada nahi ho sakta.`);
+      return;
+    }
 
     const sub: CashSubmission = {
       id: `csub_${Date.now()}`,
@@ -362,7 +366,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       amount: amt,
       receivedBy: cashSubmitReceiver,
       timestamp: new Date().toISOString(),
-      status: 'verified',
+      status: 'pending',
       notes: cashSubmitNotes.trim()
     };
 
@@ -872,8 +876,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       }
     }
 
-    const tokenNo = '#T-' + Math.floor(100 + Math.random() * 900);
-    const invoiceNo = 'INV-' + Math.floor(100000 + Math.random() * 900000);
+    const tokenTaxAmount = settings.taxEnabled ? roundMoney(Math.max(0, subtotal - discountAmount) * Math.min(100, Math.max(0, settings.taxRate || 0)) / 100) : 0;
+    const tokenPayableTotal = roundMoney(totalAmount + tokenTaxAmount);
+    const tokenNo = '#T-' + String(Date.now()).slice(-4) + Math.floor(10 + Math.random() * 90);
+    const invoiceNo = 'INV-' + String(Date.now()).slice(-6) + Math.floor(100 + Math.random() * 900);
     const tokenInvoice: SaleInvoice = {
       id: 'sale_' + Date.now(),
       invoiceNo,
@@ -888,11 +894,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       items: [...items],
       subtotal,
       discountAmount,
-      taxAmount: 0,
-      totalAmount,
+      taxAmount: tokenTaxAmount,
+      totalAmount: tokenPayableTotal,
       paidAmount: 0,
       changeAmount: 0,
-      balanceDue: totalAmount,
+      balanceDue: tokenPayableTotal,
       paymentMode: 'cash',
       orderType: businessMode === 'agency' ? 'agency_wholesale' : 'retail',
       soldAt: new Date().toISOString(),
@@ -999,42 +1005,49 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       setPosError('Credit (Udhar / Khata) is only allowed for registered customers. Please select or add a customer first.');
       return;
     }
+    const taxAmount = settings.taxEnabled ? roundMoney(Math.max(0, subtotal - discountAmount) * Math.min(100, Math.max(0, settings.taxRate || 0)) / 100) : 0;
+    const payableTotal = roundMoney(totalAmount + taxAmount);
+    const parsedPaidEarly = parsePaidAmount(paidAmountInput);
     if (paymentMode === 'credit' && customer?.creditLimit && customer.creditLimit > 0) {
-      const projectedDue = (customer.currentDue || 0) + totalAmount;
+      const unpaidPortion = roundMoney(Math.max(0, payableTotal - Math.min(parsedPaidEarly, payableTotal)));
+      const projectedDue = (customer.currentDue || 0) + unpaidPortion;
       if (projectedDue > customer.creditLimit) {
         sound.playErrorAlert();
-        setPosError(`Credit Limit Exceeded: Current Due (${customer.currentDue || 0}) + Bill (${totalAmount.toFixed(2)}) exceeds limit (${customer.creditLimit}). Collect partial payment or raise limit.`);
+        setPosError(`Credit Limit Exceeded: Current Due (${customer.currentDue || 0}) + Udhar (${unpaidPortion.toFixed(2)}) exceeds limit (${customer.creditLimit}). Collect partial payment or raise limit.`);
         return;
       }
     }
 
-    const parsedPaid = parsePaidAmount(paidAmountInput);
+    const parsedPaid = parsedPaidEarly;
     let paidNum = 0;
     if (paymentMode === 'credit') {
-      paidNum = 0;
+      paidNum = roundMoney(Math.min(Math.max(parsedPaid, 0), payableTotal));
     } else if (paymentMode === 'split') {
-      const splitSum = roundMoney((splitCash || 0) + (splitDigital || 0));
-      if (splitSum <= 0 || Math.abs(splitSum - totalAmount) > 0.05) {
+      const splitSum = roundMoney(Math.min(payableTotal, Math.max(0, splitCash || 0)) + Math.min(payableTotal, Math.max(0, splitDigital || 0)));
+      if (splitSum <= 0 || Math.abs(splitSum - payableTotal) > 0.004) {
         sound.playErrorAlert();
         setShowSplitPaymentModal(true);
-        setPosError(`Split payment mismatch: entered Rs. ${splitSum.toFixed(2)} must equal bill total Rs. ${totalAmount.toFixed(2)}.`);
+        setPosError(`Split payment mismatch: entered Rs. ${splitSum.toFixed(2)} must equal bill total Rs. ${payableTotal.toFixed(2)}.`);
         return;
       }
       paidNum = splitSum;
     } else {
-      paidNum = parsedPaid > 0 ? parsedPaid : totalAmount;
+      paidNum = paidAmountInput.trim() === '' ? payableTotal : parsedPaid;
+      if (paidNum < payableTotal - 0.004) {
+        sound.playErrorAlert();
+        setPosError(`Payment short hai: Rs. ${(payableTotal - paidNum).toFixed(2)} mazeed collect karen, ya registered customer par Credit/Khata use karen.`);
+        return;
+      }
     }
-    const changeNum = roundMoney(Math.max(0, paidNum - totalAmount));
-
-    const isFullPaid = paymentMode !== 'credit';
-    const finalPaidAmount = isFullPaid ? roundMoney(Math.max(paidNum, totalAmount)) : 0;
-    const finalBalanceDue = paymentMode === 'credit' ? totalAmount : roundMoney(Math.max(0, totalAmount - (paymentMode === 'split' ? paidNum : finalPaidAmount)));
+    const changeNum = roundMoney(Math.max(0, paidNum - payableTotal));
+    const finalPaidAmount = paidNum;
+    const finalBalanceDue = roundMoney(Math.max(0, payableTotal - (paymentMode === 'split' ? paidNum : Math.max(0, finalPaidAmount - changeNum))));
 
     const newInvoice: SaleInvoice = {
       id: 'sale_' + Date.now(),
-      invoiceNo: 'INV-' + Math.floor(100000 + Math.random() * 900000),
+      invoiceNo: 'INV-' + String(Date.now()).slice(-6) + Math.floor(100 + Math.random() * 900),
       status: 'completed',
-      paymentStatus: paymentMode === 'credit' ? 'unpaid' : 'paid',
+      paymentStatus: paymentMode === 'credit' ? (finalPaidAmount > 0 ? 'partially_paid' : 'unpaid') : 'paid',
       shiftType: db.getShiftForTime(),
       customerId: customer.id,
       customerName: customer.name,
@@ -1116,17 +1129,31 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       ));
       return;
     }
-    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount + (selectedPendingBill.taxAmount || 0)));
     const paidParsed = parsePaidAmount(billPaidAmount);
-    const paid = paidParsed > 0 ? paidParsed : finalTotal;
+    let paid = billPaidAmount.trim() === '' ? finalTotal : paidParsed;
+    if (billPaymentMode === 'split') {
+      paid = roundMoney(Math.min(finalTotal, Math.max(0, billSplitCash || 0)) + Math.min(finalTotal, Math.max(0, billSplitDigital || 0)));
+      if (Math.abs(paid - finalTotal) > 0.004) {
+        sound.playErrorAlert();
+        setPosError(`Split payment mismatch: entered Rs. ${paid.toFixed(2)} must equal bill total Rs. ${finalTotal.toFixed(2)}.`);
+        return;
+      }
+    } else if (billPaymentMode === 'credit') {
+      paid = roundMoney(Math.min(Math.max(paidParsed, 0), finalTotal));
+    } else if (paid < finalTotal - 0.004) {
+      sound.playErrorAlert();
+      setPosError(`Payment short hai: Rs. ${(finalTotal - paid).toFixed(2)} mazeed collect karen, ya Credit/Khata use karen.`);
+      return;
+    }
     const change = roundMoney(Math.max(0, paid - finalTotal));
 
     let completed: SaleInvoice | null = null;
     try {
       completed = db.completePendingSale(selectedPendingBill.id, {
         paymentMode: billPaymentMode,
-        paidAmount: billPaymentMode === 'credit' ? 0 : paid,
-        changeAmount: billPaymentMode === 'credit' ? 0 : change,
+        paidAmount: paid,
+        changeAmount: change,
         discountAmount: finalDiscount,
         totalAmount: finalTotal,
         cashierId: user.id,
@@ -1921,7 +1948,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         <td className="py-2.5 text-center">
                           <select
                             value={item.unitType}
-                            onChange={e => changeUnitType(item.batchId, e.target.value as UnitDispenseType)}
+                            onChange={e => changeUnitType(item.id, e.target.value as UnitDispenseType)}
                             tabIndex={-1}
                             className="py-1 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold focus:outline-none"
                           >
@@ -1937,7 +1964,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                         <div className="inline-flex items-center justify-center gap-1">
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.batchId, item.quantity - 1)}
+                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
                             tabIndex={-1}
                             className="p-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                           >
@@ -1951,30 +1978,30 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             onFocus={e => e.currentTarget.select()}
                             onChange={e => {
                               const val = parseInt(e.target.value) || 1;
-                              updateQuantity(item.batchId, Math.max(1, val));
+                              updateQuantity(item.id, Math.max(1, val));
                             }}
                             onKeyDown={e => {
                               if (e.key === 'ArrowUp') {
                                 e.preventDefault();
-                                updateQuantity(item.batchId, item.quantity + 1);
+                                updateQuantity(item.id, item.quantity + 1);
                                 setTimeout(() => e.currentTarget.select(), 10);
                                 return;
                               }
                               if (e.key === 'ArrowDown') {
                                 e.preventDefault();
-                                updateQuantity(item.batchId, Math.max(1, item.quantity - 1));
+                                updateQuantity(item.id, Math.max(1, item.quantity - 1));
                                 setTimeout(() => e.currentTarget.select(), 10);
                                 return;
                               }
                               if (e.key === 'PageUp') {
                                 e.preventDefault();
-                                updateQuantity(item.batchId, item.quantity + 5);
+                                updateQuantity(item.id, item.quantity + 5);
                                 setTimeout(() => e.currentTarget.select(), 10);
                                 return;
                               }
                               if (e.key === 'PageDown') {
                                 e.preventDefault();
-                                updateQuantity(item.batchId, Math.max(1, item.quantity - 5));
+                                updateQuantity(item.id, Math.max(1, item.quantity - 5));
                                 setTimeout(() => e.currentTarget.select(), 10);
                                 return;
                               }
@@ -1996,7 +2023,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           />
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.batchId, item.quantity + 1)}
+                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             tabIndex={-1}
                             className="p-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                           >
@@ -2020,34 +2047,34 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 onFocus={e => e.currentTarget.select()}
                                 onChange={e => {
                                   const val = parseFloat(e.target.value) || 0;
-                                  updateCartItem(item.batchId, { tpPercent: val });
+                                  updateCartItem(item.id, { tpPercent: val });
                                 }}
                                 onKeyDown={e => {
                                   if (e.key === 'ArrowUp') {
                                     e.preventDefault();
                                     const nextVal = Math.min(100, Math.round((currentTpPercent + 1) * 10) / 10);
-                                    updateCartItem(item.batchId, { tpPercent: nextVal });
+                                    updateCartItem(item.id, { tpPercent: nextVal });
                                     setTimeout(() => e.currentTarget.select(), 10);
                                     return;
                                   }
                                   if (e.key === 'ArrowDown') {
                                     e.preventDefault();
                                     const nextVal = Math.max(0, Math.round((currentTpPercent - 1) * 10) / 10);
-                                    updateCartItem(item.batchId, { tpPercent: nextVal });
+                                    updateCartItem(item.id, { tpPercent: nextVal });
                                     setTimeout(() => e.currentTarget.select(), 10);
                                     return;
                                   }
                                   if (e.key === 'PageUp') {
                                     e.preventDefault();
                                     const nextVal = Math.min(100, Math.round((currentTpPercent + 5) * 10) / 10);
-                                    updateCartItem(item.batchId, { tpPercent: nextVal });
+                                    updateCartItem(item.id, { tpPercent: nextVal });
                                     setTimeout(() => e.currentTarget.select(), 10);
                                     return;
                                   }
                                   if (e.key === 'PageDown') {
                                     e.preventDefault();
                                     const nextVal = Math.max(0, Math.round((currentTpPercent - 5) * 10) / 10);
-                                    updateCartItem(item.batchId, { tpPercent: nextVal });
+                                    updateCartItem(item.id, { tpPercent: nextVal });
                                     setTimeout(() => e.currentTarget.select(), 10);
                                     return;
                                   }
@@ -2095,35 +2122,35 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                   sound.playErrorAlert();
                                   setPosError(tLabel(`Admin Policy: Maximum item discount allowed is ${maxAllowed}%!`, `ایڈمن کی مقرر کردہ زیادہ سے زیادہ رعایت ${maxAllowed}% ہے`));
                                 }
-                                updateCartItem(item.batchId, { discountPercent: percent });
+                                updateCartItem(item.id, { discountPercent: percent });
                               }}
                               onKeyDown={e => {
                                 const maxAllowed = activePosConfig.maxDiscountAllowedPercent;
                                 if (e.key === 'ArrowUp') {
                                   e.preventDefault();
                                   const nextVal = Math.min(maxAllowed, Math.round((currentDisc + 1) * 10) / 10);
-                                  updateCartItem(item.batchId, { discountPercent: nextVal });
+                                  updateCartItem(item.id, { discountPercent: nextVal });
                                   setTimeout(() => e.currentTarget.select(), 10);
                                   return;
                                 }
                                 if (e.key === 'ArrowDown') {
                                   e.preventDefault();
                                   const nextVal = Math.max(0, Math.round((currentDisc - 1) * 10) / 10);
-                                  updateCartItem(item.batchId, { discountPercent: nextVal });
+                                  updateCartItem(item.id, { discountPercent: nextVal });
                                   setTimeout(() => e.currentTarget.select(), 10);
                                   return;
                                 }
                                 if (e.key === 'PageUp') {
                                   e.preventDefault();
                                   const nextVal = Math.min(maxAllowed, Math.round((currentDisc + 5) * 10) / 10);
-                                  updateCartItem(item.batchId, { discountPercent: nextVal });
+                                  updateCartItem(item.id, { discountPercent: nextVal });
                                   setTimeout(() => e.currentTarget.select(), 10);
                                   return;
                                 }
                                 if (e.key === 'PageDown') {
                                   e.preventDefault();
                                   const nextVal = Math.max(0, Math.round((currentDisc - 5) * 10) / 10);
-                                  updateCartItem(item.batchId, { discountPercent: nextVal });
+                                  updateCartItem(item.id, { discountPercent: nextVal });
                                   setTimeout(() => e.currentTarget.select(), 10);
                                   return;
                                 }
@@ -2153,7 +2180,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                               onFocus={e => e.currentTarget.select()}
                               onChange={e => {
                                 const val = Math.max(0, parseInt(e.target.value) || 0);
-                                updateBonusQuantity(item.batchId, val);
+                                updateBonusQuantity(item.id, val);
                               }}
                               className="w-12 py-1 px-1 text-center font-mono font-bold text-xs rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500 text-amber-700 dark:text-amber-300 shadow-sm"
                               title={tLabel("Free Bonus Units - bill will be 0 but stock will decrease", "مفت بونس پیک - اس پر بل صفر رہے گا مگر اسٹاک کم ہوگا")}
@@ -2214,7 +2241,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       <td className="py-2.5 text-center pe-2">
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.batchId)}
+                          onClick={() => removeFromCart(item.id)}
                           tabIndex={-1}
                           className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
                           title="Remove item"
@@ -2984,7 +3011,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="number"
                   value={splitCash || ''}
                   onChange={e => {
-                    const cash = roundMoney(parseFloat(e.target.value) || 0);
+                    const cash = roundMoney(Math.min(totalAmount, Math.max(0, parseFloat(e.target.value) || 0)));
                     setSplitCash(cash);
                     setSplitDigital(roundMoney(Math.max(0, totalAmount - cash)));
                   }}
@@ -2998,7 +3025,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   type="number"
                   value={splitDigital || ''}
                   onChange={e => {
-                    const dig = roundMoney(parseFloat(e.target.value) || 0);
+                    const dig = roundMoney(Math.min(totalAmount, Math.max(0, parseFloat(e.target.value) || 0)));
                     setSplitDigital(dig);
                     setSplitCash(roundMoney(Math.max(0, totalAmount - dig)));
                   }}
@@ -3493,7 +3520,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 } else if (billCustomDiscountPercent > 0) {
                   finalDiscount = roundMoney((baseAmount * clampDiscountPercent(billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent).percent) / 100);
                 }
-                const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+                const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount + (selectedPendingBill.taxAmount || 0)));
                 const paid = parsePaidAmount(billPaidAmount);
                 const change = roundMoney(Math.max(0, paid - finalTotal));
 
@@ -3564,9 +3591,26 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     </div>
 
                     {/* Cash Tendered & Change */}
-                    {billPaymentMode === 'credit' ? (
-                      <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 font-bold">
-                        {tLabel(`Full ${formatMoney(finalTotal, settings)} will be posted to ${selectedPendingBill.customerName}'s Khata receivable ledger.`, `مکمل رقم ${selectedPendingBill.customerName} کے ادھار کھاتہ میں درج ہوگی۔`)}
+                    {billPaymentMode === 'split' ? (
+                      <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Cash
+                            <input type="number" min="0" value={billSplitCash || ''} onChange={e => { const v = roundMoney(Math.min(finalTotal, Math.max(0, parseFloat(e.target.value) || 0))); setBillSplitCash(v); setBillSplitDigital(roundMoney(Math.max(0, finalTotal - v))); }} className="mt-1 w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white" />
+                          </label>
+                          <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Digital / Card
+                            <input type="number" min="0" value={billSplitDigital || ''} onChange={e => { const v = roundMoney(Math.min(finalTotal, Math.max(0, parseFloat(e.target.value) || 0))); setBillSplitDigital(v); setBillSplitCash(roundMoney(Math.max(0, finalTotal - v))); }} className="mt-1 w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white" />
+                          </label>
+                        </div>
+                        <select value={billDigitalProvider} onChange={e => setBillDigitalProvider(e.target.value)} className="w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white">
+                          <option>JazzCash</option><option>EasyPaisa</option><option>Debit / Credit Card</option><option>Meezan Bank Transfer</option><option>HBL Bank Transfer</option>
+                        </select>
+                        <div className="text-[11px] font-mono text-slate-500">Split total: {formatMoney(roundMoney((billSplitCash || 0) + (billSplitDigital || 0)), settings)} / {formatMoney(finalTotal, settings)}</div>
+                      </div>
+                    ) : billPaymentMode === 'credit' ? (
+                      <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                        <div className="text-xs text-amber-700 dark:text-amber-300 font-bold">{tLabel('Partial cash now (optional). Remaining will post to Khata.', 'ابھی جزوی نقد (اختیاری)۔ باقی کھاتہ میں درج ہوگی۔')}</div>
+                        <input type="number" min="0" value={billPaidAmount} onChange={e => setBillPaidAmount(e.target.value)} onBlur={e => setBillPaidAmount(normalizePaidInput(e.target.value))} placeholder="0.00" className="w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white" />
+                        <div className="text-[11px] font-mono text-amber-700 dark:text-amber-300">Khata due: {formatMoney(roundMoney(Math.max(0, finalTotal - Math.min(finalTotal, Math.max(0, paid)))), settings)}</div>
                       </div>
                     ) : (
                     <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
@@ -3679,11 +3723,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           stats={{
             cashCollected: counterStats.cashCollected,
             digitalCollected: counterStats.digitalCollected,
-            creditGiven: 0,
+            creditGiven: counterStats.creditGiven,
             totalSales: counterStats.totalSalesRs,
             totalSubmitted: counterStats.totalSubmitted,
             billCount: counterStats.completedSalesCount,
-            itemsDispensed: counterStats.salesCount,
+            itemsDispensed: counterStats.itemsDispensed,
           }}
         />
       )}

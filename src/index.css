@@ -352,6 +352,27 @@
   .no-print {
     display: none !important;
   }
+  /* Master sweep: when a receipt/cash-memo print surface is open, only
+     it prints — the app behind the modal no longer leaks onto paper. */
+  body:has(.print-receipt-80mm) *:not(.print-receipt-80mm):not(.print-receipt-80mm *),
+  body:has(.printable-agency-cashmemo) *:not(.printable-agency-cashmemo):not(.printable-agency-cashmemo *) {
+    visibility: hidden !important;
+  }
+  .print-receipt-80mm, .print-receipt-80mm *,
+  .printable-agency-cashmemo, .printable-agency-cashmemo * {
+    visibility: visible !important;
+  }
+  .print-receipt-80mm {
+    position: absolute !important;
+    left: 50% !important;
+    top: 0 !important;
+    transform: translateX(-50%) !important;
+  }
+  .printable-agency-cashmemo {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+  }
   .print-only {
     display: block !important;
   }
