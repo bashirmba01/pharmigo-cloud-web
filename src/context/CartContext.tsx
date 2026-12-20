@@ -7,6 +7,7 @@ import {
   expiredBlockedMessage, type BlockedCartLine
 } from '../utils/fefo.ts';
 import { roundMoney, clampDiscountPercent } from '../utils/currency.ts';
+import { computeSaleTotals, fbrFeeForSettings } from '../utils/saleTotals.ts';
 
 interface CartContextType {
   items: CartItem[];
@@ -51,6 +52,10 @@ interface CartContextType {
   subtotal: number;
   discountAmount: number;
   totalAmount: number;
+  // Fee/tax-inclusive payable (cart == receipt == recorded sale).
+  taxAmount: number;
+  fbrFee: number;
+  payableTotal: number;
   isNarcoticPresent: boolean;
   totalItemsCount: number;
 }
@@ -571,6 +576,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const percentageDiscount = roundMoney((subtotal * clampDiscountPercent(discountPercent, db.getSettings().maxDiscountAllowedPercent ?? 5).percent) / 100);
   const discountAmount = roundMoney(Math.min(subtotal, remainingCap, percentageDiscount + roundMoney(manualDiscountRs)));
   const totalAmount = roundMoney(Math.max(0, subtotal - discountAmount));
+  // Receipt/record consistency: the amount the customer pays includes
+  // sales tax and the FBR services fee. Derived from the shared
+  // totals function so the cart, checkout, receipt and recorded sale
+  // can never disagree (live defect: cart 62.70 vs receipt 63.70).
+  const cartSettings = db.getSettings();
+  const { taxAmount, fbrFee, totalAmount: payableTotal } = computeSaleTotals({
+    subtotal,
+    discountAmount,
+    taxEnabled: cartSettings.taxEnabled,
+    taxRate: cartSettings.taxRate,
+    fbrFee: items.length > 0 ? fbrFeeForSettings(cartSettings) : 0,
+  });
   const isNarcoticPresent = items.some(i => i.isNarcotic);
   const totalItemsCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
@@ -611,6 +628,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       subtotal,
       discountAmount,
       totalAmount,
+      taxAmount,
+      fbrFee,
+      payableTotal,
       isNarcoticPresent,
       totalItemsCount
     }}>
