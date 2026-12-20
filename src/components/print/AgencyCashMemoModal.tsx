@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { SaleInvoice, StoreSettings, ThermalSlipConfig, A4MemoConfig } from '../../types/pharmacy.ts';
 import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, realDrugLicense } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { receiptTotals } from '../../utils/saleTotals.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
 import { SlipHeader } from './SlipHeader.tsx';
@@ -95,21 +96,11 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
   const netLineOf = (it: typeof invoice.items[number]) => Math.round(netQtyOf(it) * (it.unitPrice || 0) * (1 - (it.discountPercent || 0) / 100) * 100) / 100;
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
   const grossQtyTotal = invoice.items.reduce((sum, it) => sum + netQtyOf(it), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * netQtyOf(it) * it.discountPercent / 100) : 0), 0);
   const hasBonusItems = invoice.items.some(it => (it.bonusQty || 0) > 0);
   const totalBonusQty = invoice.items.reduce((sum, it) => sum + (it.bonusQty || 0), 0);
 
-  // Safe calculated values (reconciled with NET item lines so reprints
-  // after a partial return foot)
-  const calculatedLinesSubTotal = invoice.items.reduce((sum, it) => sum + netLineOf(it), 0);
-  const grossLinesTotal = invoice.items.reduce((sum, it) => sum + ((it.unitPrice || 0) * netQtyOf(it)), 0);
-  const linesAlreadyDiscounted = invoice.items.length > 0 && grossLinesTotal > calculatedLinesSubTotal + 0.05 && Math.abs(calculatedLinesSubTotal - (invoice.totalAmount || 0)) < 1;
-  const subTotal = invoice.items.length > 0 && calculatedLinesSubTotal > 0
-    ? calculatedLinesSubTotal
-    : (invoice.subtotal || invoice.totalAmount + (invoice.discountAmount || 0));
-  const discountTotal = linesAlreadyDiscounted
-    ? Math.max(0, Math.round((invoice.totalAmount < calculatedLinesSubTotal ? calculatedLinesSubTotal - invoice.totalAmount : 0) * 100) / 100)
-    : (invoice.discountAmount || 0);
+  // Totals footing (Subtotal − Discount + Tax + FBR fee = Total) is
+  // derived by receiptTotals() at each totals block below.
   const netTotal = invoice.totalAmount;
   const paid = invoice.paidAmount !== undefined ? invoice.paidAmount : (invoice.paymentMode === 'credit' ? 0 : netTotal);
   // Stored due can be stale (discount adjustments); never print a due
@@ -430,12 +421,24 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   <div className="w-64 border border-slate-900 text-xs">
                     <div className="flex justify-between border-b border-slate-900 px-3 py-1 font-medium">
                       <span className="text-slate-800">Sub Total</span>
-                      <span className="font-mono font-bold">{subTotal.toFixed(2)}</span>
+                      <span className="font-mono font-bold">{receiptTotals(invoice).subtotal.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between border-b border-slate-900 px-3 py-1 font-medium">
                       <span className="text-slate-800">Discount</span>
-                      <span className="font-mono font-bold">{discountTotal.toFixed(2)}</span>
+                      <span className="font-mono font-bold">-{receiptTotals(invoice).discountAmount.toFixed(2)}</span>
                     </div>
+                    {(invoice.taxAmount || 0) > 0 && (
+                      <div className="flex justify-between border-b border-slate-900 px-3 py-1 font-medium">
+                        <span className="text-slate-800">Sales Tax</span>
+                        <span className="font-mono font-bold">{(invoice.taxAmount || 0).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {fbrFee > 0 && (
+                      <div className="flex justify-between border-b border-slate-900 px-3 py-1 font-medium">
+                        <span className="text-slate-800">FBR Services Fee</span>
+                        <span className="font-mono font-bold">{fbrFee.toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between border-b border-slate-900 px-3 py-1 bg-slate-100 font-bold">
                       <span className="text-slate-950">Net Total</span>
                       <span className="font-mono text-slate-950">{netTotal.toFixed(2)}</span>
@@ -668,14 +671,25 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 <div className="py-1 border-b border-dashed border-slate-400 text-[9.5px] font-bold flex justify-between">
                   <span>Subtotal ({grossQtyTotal} Items):</span>
                   <div className="flex gap-4 font-mono">
-                    {grossDiscTotal > 0 && <span className="text-slate-600">Disc: {grossDiscTotal.toFixed(2)}</span>}
-                    <span className="font-black">{(invoice.subtotal || 0).toFixed(2)}</span>
+                    <span className="font-black">{receiptTotals(invoice).subtotal.toFixed(2)}</span>
                   </div>
                 </div>
               )}
 
               {/* Totals & FBR Service Fee */}
               <div className="py-1.5 border-b border-dashed border-slate-400 space-y-0.5 text-[10px]">
+                {receiptTotals(invoice).discountAmount > 0 && (
+                  <div className="flex justify-between text-slate-700">
+                    <span>Discount Applied:</span>
+                    <span className="font-mono">-{receiptTotals(invoice).discountAmount.toFixed(2)}</span>
+                  </div>
+                )}
+                {(invoice.taxAmount || 0) > 0 && (
+                  <div className="flex justify-between text-slate-700">
+                    <span>Sales Tax:</span>
+                    <span className="font-mono">{(invoice.taxAmount || 0).toFixed(2)}</span>
+                  </div>
+                )}
                 {cfg.enableFbrIntegration && fbrFee > 0 && (
                   <div className="flex justify-between text-slate-800">
                     <span>FBR Services Fee:</span>
