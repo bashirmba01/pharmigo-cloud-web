@@ -75,7 +75,7 @@ t('paid-float source: no paid setter uses raw toString()/String()', () => {
 });
 t('paid-float source: POS auto-fill + blur + checkout are rounded', () => {
   const pos = read('src/components/pos/PosTerminal.tsx');
-  assert.ok(pos.includes('setPaidAmountInput(moneyInputValue(totalAmount))'), 'POS auto-fill must use moneyInputValue');
+  assert.ok(pos.includes('setPaidAmountInput(moneyInputValue(payableTotal))'), 'POS auto-fill must use moneyInputValue');
   assert.ok(pos.includes("setPaidAmountInput('0.00')"), 'credit auto-fill must be 0.00');
   assert.ok(pos.includes('onBlur={e => setPaidAmountInput(normalizePaidInput(e.target.value))}'), 'POS paid input must round on blur');
   assert.ok(pos.includes('onBlur={e => setBillPaidAmount(normalizePaidInput(e.target.value))}'), 'token paid input must round on blur');

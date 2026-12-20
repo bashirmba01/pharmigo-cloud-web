@@ -56,7 +56,7 @@ t('D1 POS source: paid amount auto-fill uses moneyInputValue, not toString()', (
   const pos = read('src/components/pos/PosTerminal.tsx');
   assert.ok(!pos.includes('totalAmount.toString()'), 'totalAmount.toString() leak remains');
   assert.ok(!pos.includes('finalTotal.toString()'), 'finalTotal.toString() leak remains');
-  assert.ok(pos.includes('setPaidAmountInput(moneyInputValue(totalAmount))'), 'auto-fill must use moneyInputValue');
+  assert.ok(pos.includes('setPaidAmountInput(moneyInputValue(payableTotal))'), 'auto-fill must use moneyInputValue');
 });
 t('D1 CartContext totals are rounded', () => {
   const cart = read('src/context/CartContext.tsx');

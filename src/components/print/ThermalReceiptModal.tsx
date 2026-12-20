@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { SaleInvoice, StoreSettings, ThermalSlipConfig } from '../../types/pharmacy.ts';
 import { DEFAULT_THERMAL_SLIP_CONFIG } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { receiptTotals } from '../../utils/saleTotals.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
 import { SlipHeader } from './SlipHeader.tsx';
@@ -61,8 +62,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   const netLineOf = (it: typeof invoice.items[number]) => Math.round(netQtyOf(it) * (it.unitPrice || 0) * (1 - (it.discountPercent || 0) / 100) * 100) / 100;
   const grossRateTotal = invoice.items.reduce((sum, it) => sum + (it.unitPrice || 0), 0);
   const grossQtyTotal = invoice.items.reduce((sum, it) => sum + netQtyOf(it), 0);
-  const grossDiscTotal = invoice.items.reduce((sum, it) => sum + (it.discountPercent ? (it.unitPrice * netQtyOf(it) * it.discountPercent / 100) : 0), 0);
   const netSubtotal = Math.round(invoice.items.reduce((sum, it) => sum + netQtyOf(it) * (it.unitPrice || 0), 0) * 100) / 100;
+  // Footing totals: Subtotal − Discount + Tax + FBR fee = Total.
+  // receiptTotals derives the discount from the stored total when a
+  // legacy invoice never persisted discountAmount.
+  const rt = receiptTotals(invoice);
   const hasReturns = invoice.items.some(it => (it.returnedQty || 0) > 0);
   const fmtExpiry = (raw?: string) => {
     if (!raw) return '---';
@@ -220,8 +224,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               <div className="py-1 border-b border-dashed border-slate-400 text-[9.5px] font-bold flex justify-between">
                 <span>Subtotal ({grossQtyTotal} Items):</span>
                 <div className="flex gap-4 font-mono">
-                  {grossDiscTotal > 0 && <span className="text-slate-600">Disc: {grossDiscTotal.toFixed(2)}</span>}
-                  <span className="font-black">{netSubtotal.toFixed(2)}</span>
+                  <span className="font-black">{rt.subtotal.toFixed(2)}</span>
                 </div>
               </div>
             )}
@@ -234,10 +237,10 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                   <span className="font-bold font-mono">{fbrFee.toFixed(2)}</span>
                 </div>
               )}
-              {(invoice.discountAmount || 0) > 0 && (
+              {rt.discountAmount > 0 && (
                 <div className="flex justify-between text-slate-700">
                   <span>Discount Applied:</span>
-                  <span className="font-mono">-{invoice.discountAmount.toFixed(2)}</span>
+                  <span className="font-mono">-{rt.discountAmount.toFixed(2)}</span>
                 </div>
               )}
               {(invoice.taxAmount || 0) > 0 && (

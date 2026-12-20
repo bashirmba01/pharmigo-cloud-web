@@ -96,3 +96,14 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [sweepOut], { stdio: 'inherit' });
+
+const fbrOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-fbr-tests-')), 'receipt-fbr-consistency.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/receipt-fbr-consistency.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: fbrOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [fbrOut], { stdio: 'inherit' });

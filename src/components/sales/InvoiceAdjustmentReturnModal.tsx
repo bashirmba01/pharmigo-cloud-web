@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { db } from '../../services/db.ts';
 import { SaleInvoice, CartItem } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { computeSaleTotals } from '../../utils/saleTotals.ts';
 import { sound } from '../../services/soundService.ts';
 import { 
   X, Tag, RotateCcw, AlertTriangle, CheckCircle2, 
@@ -92,8 +93,13 @@ export const InvoiceAdjustmentReturnModal: React.FC<Props> = ({
   }, [discountMode, discountValue, currentSale.subtotal]);
 
   const newNetTotal = useMemo(() => {
-    return Math.max(0, Math.round((currentSale.subtotal - calculatedDiscountAmount + (currentSale.taxAmount || 0)) * 100) / 100);
-  }, [currentSale.subtotal, calculatedDiscountAmount, currentSale.taxAmount]);
+    return computeSaleTotals({
+      subtotal: currentSale.subtotal,
+      discountAmount: calculatedDiscountAmount,
+      taxAmount: currentSale.taxAmount || 0,
+      fbrFee: currentSale.fbrFee || 0,
+    }).totalAmount;
+  }, [currentSale.subtotal, calculatedDiscountAmount, currentSale.taxAmount, currentSale.fbrFee]);
 
   const refundDifference = useMemo(() => {
     return Math.max(0, Math.round((currentSale.totalAmount - newNetTotal) * 100) / 100);
