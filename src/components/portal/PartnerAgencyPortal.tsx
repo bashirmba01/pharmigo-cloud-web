@@ -923,18 +923,20 @@ export const PartnerAgencyPortal: React.FC = () => {
       ? roundMoney(customDiscountRs)
       : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
 
-    const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
+    const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
     const tenderedParsed = parsePaidAmount(customerTenderedNote || billPaidAmount);
     const tendered = tenderedParsed > 0 ? tenderedParsed : finalTotal;
     const billPaidParsed = parsePaidAmount(billPaidAmount);
-    const paidAmt = billPaymentMode === 'cash' ? tendered : (billPaidParsed > 0 ? billPaidParsed : finalTotal);
+    const paidAmt = String(billPaymentMode) === 'credit' ? Math.min(finalTotal, Math.max(0, billPaidParsed)) : billPaymentMode === 'cash' ? tendered : (billPaidParsed > 0 ? billPaidParsed : finalTotal);
     const changeAmt = roundMoney(billPaymentMode === 'cash' ? Math.max(0, tendered - finalTotal) : Math.max(0, paidAmt - finalTotal));
 
     const splitDet = billPaymentMode === 'split' ? {
-      cashAmount: parsePaidAmount(splitCash) || roundMoney(finalTotal / 2),
-      digitalAmount: parsePaidAmount(splitDigital) || roundMoney(finalTotal / 2),
+      cashAmount: Math.min(finalTotal, Math.max(0, parsePaidAmount(splitCash))),
+      digitalAmount: Math.min(finalTotal, Math.max(0, parsePaidAmount(splitDigital))),
       digitalProvider: 'JazzCash / Card'
     } : undefined;
+    if (billPaymentMode === 'split' && Math.abs(roundMoney((splitDet?.cashAmount || 0) + (splitDet?.digitalAmount || 0)) - finalTotal) > 0.004) { alert('Split payment total bill ke barabar hona chahiye.'); return; }
+    if (String(billPaymentMode) !== 'credit' && billPaymentMode !== 'split' && paidAmt < finalTotal - 0.004) { alert(`Payment short hai: Rs ${(finalTotal - paidAmt).toFixed(2)} mazeed collect karen.`); return; }
 
     let completed: SaleInvoice | null = null;
     try {
@@ -6804,7 +6806,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 const discountDeduction = customDiscountRs > 0
                   ? roundMoney(customDiscountRs)
                   : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
-                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
+                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
 
                 return (
                   <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/30 flex items-center justify-between">
@@ -6830,7 +6832,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 const discountDeduction = customDiscountRs > 0
                   ? roundMoney(customDiscountRs)
                   : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
-                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
+                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
                 const tenderedNum = parsePaidAmount(customerTenderedNote);
                 const changeDue = roundMoney(Math.max(0, tenderedNum - finalTotal));
                 const isShort = tenderedNum > 0 && tenderedNum < finalTotal;
