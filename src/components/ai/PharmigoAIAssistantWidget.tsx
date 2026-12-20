@@ -1611,8 +1611,8 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
     <>
       {/* Universal Floating Draggable Robot AI Launcher (Matching Shopigo) */}
       <div
-        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 60 } : undefined}
-        className={`z-50 select-none touch-none ${!dragPos ? 'fixed bottom-[128px] end-4' : ''}`}
+        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 10 } : undefined}
+        className={`z-10 select-none touch-none ${!dragPos ? 'fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] md:bottom-[128px] end-4' : ''}`}
       >
         <button
           type="button"
