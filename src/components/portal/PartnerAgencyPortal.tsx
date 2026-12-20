@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
+import { computeSaleTotals, fbrFeeForSettings } from '../../utils/saleTotals.ts';
 import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { PosTerminal } from '../pos/PosTerminal.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
@@ -923,7 +924,7 @@ export const PartnerAgencyPortal: React.FC = () => {
       ? roundMoney(customDiscountRs)
       : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
 
-    const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
+    const finalTotal = computeSaleTotals({ subtotal: selectedPendingBill.subtotal, discountAmount: discountDeduction, taxAmount: selectedPendingBill.taxAmount || 0, fbrFee: fbrFeeForSettings(db.getSettings(selectedPendingBill.agencyId)) }).totalAmount;
     const tenderedParsed = parsePaidAmount(customerTenderedNote || billPaidAmount);
     const tendered = tenderedParsed > 0 ? tenderedParsed : finalTotal;
     const billPaidParsed = parsePaidAmount(billPaidAmount);
@@ -6806,7 +6807,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 const discountDeduction = customDiscountRs > 0
                   ? roundMoney(customDiscountRs)
                   : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
-                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
+                const finalTotal = computeSaleTotals({ subtotal: selectedPendingBill.subtotal, discountAmount: discountDeduction, taxAmount: selectedPendingBill.taxAmount || 0, fbrFee: fbrFeeForSettings(db.getSettings(selectedPendingBill.agencyId)) }).totalAmount;
 
                 return (
                   <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/30 flex items-center justify-between">
@@ -6832,7 +6833,7 @@ export const PartnerAgencyPortal: React.FC = () => {
                 const discountDeduction = customDiscountRs > 0
                   ? roundMoney(customDiscountRs)
                   : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
-                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction + (selectedPendingBill.taxAmount || 0)));
+                const finalTotal = computeSaleTotals({ subtotal: selectedPendingBill.subtotal, discountAmount: discountDeduction, taxAmount: selectedPendingBill.taxAmount || 0, fbrFee: fbrFeeForSettings(db.getSettings(selectedPendingBill.agencyId)) }).totalAmount;
                 const tenderedNum = parsePaidAmount(customerTenderedNote);
                 const changeDue = roundMoney(Math.max(0, tenderedNum - finalTotal));
                 const isShort = tenderedNum > 0 && tenderedNum < finalTotal;
