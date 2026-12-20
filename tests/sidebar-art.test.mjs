@@ -28,9 +28,13 @@ t('sidebar art asset exists in public/ as a real WebP', () => {
   assert.ok(head.startsWith('RIFF') && head.includes('WEBP'), 'not a WebP file');
 });
 
-// 2. Sidebar art layer + glass overlay wiring
+// 2. Sidebar art layer + glass overlay wiring (art layer is driven by
+// --sidebar-art-* CSS vars from resolveSidebarBg; fallbacks = default art)
 t('glass-sidebar layers art under a dark gradient with gold edge glow', () => {
-  assert.match(css, /\.glass-sidebar::before\s*\{[^}]*url\('\/sidebar-art\.webp'\) right bottom \/ cover/s);
+  assert.match(css, /\.glass-sidebar::before\s*\{[^}]*background-image: var\(--sidebar-art-image, url\('\/sidebar-art\.webp'\)\)/s, 'art image var with default-art fallback');
+  assert.match(css, /\.glass-sidebar::before\s*\{[^}]*background-position: var\(--sidebar-art-position, right bottom\)/s, 'art position var');
+  assert.match(css, /\.glass-sidebar::before\s*\{[^}]*background-size: var\(--sidebar-art-size, cover\)/s, 'art size var');
+  assert.match(css, /\.glass-sidebar::before\s*\{[^}]*opacity: var\(--sidebar-art-opacity, 1\)/s, 'visibility opacity var');
   assert.match(css, /\.glass-sidebar::before\s*\{[^}]*filter: blur\(1px\)/s, 'glass blur on art layer');
   assert.match(css, /\.glass-sidebar::after\s*\{[^}]*linear-gradient\(90deg, rgba\(5, 11, 9, 0\.90\) 0%, rgba\(5, 11, 9, 0\.78\) 45%, rgba\(5, 11, 9, 0\.56\) 100%\)/s, 'left-to-right dark overlay 90%->56%');
   assert.match(css, /\.glass-sidebar\s*\{[^}]*border-inline-end: 1px solid rgba\(212, 175, 55, 0\.38\)/s, 'gold edge border');
@@ -39,7 +43,7 @@ t('glass-sidebar layers art under a dark gradient with gold edge glow', () => {
 });
 
 t('RTL mirrors art position and gradient direction', () => {
-  assert.match(css, /\[dir="rtl"\] \.glass-sidebar::before\s*\{\s*background-position: left bottom;/s);
+  assert.match(css, /\[dir="rtl"\] \.glass-sidebar::before\s*\{\s*background-position: var\(--sidebar-art-position-rtl, left bottom\);/s);
   assert.match(css, /\[dir="rtl"\] \.glass-sidebar::after\s*\{[^}]*linear-gradient\(270deg, rgba\(5, 11, 9, 0\.90\)/s);
 });
 

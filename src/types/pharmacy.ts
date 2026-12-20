@@ -472,6 +472,16 @@ export interface StoreSettings {
   slipBrandNameScale?: number;       // 100–300 (%), default 100
   slipBrandNameBold?: boolean;       // default true (extra-bold brand name)
   slipHeaderAlign?: 'left' | 'center'; // default: logoPosition, else center
+  // Sidebar background (Settings → Branding). Owner picks what sits
+  // behind the glass sidebar: the default Awais mortar/herbs art, a
+  // custom uploaded image, the store logo (large, subtle), the brand
+  // name as a watermark, or plain glass (no art). Visibility scales
+  // the art layer opacity; the dark gradient overlay always stays so
+  // nav text remains AA-readable. All fields ride settings
+  // persistence + cloud sync + backup like the logo fields.
+  sidebarBgMode?: 'default' | 'custom' | 'logo' | 'brand' | 'none';
+  sidebarBgImageDataUrl?: string;    // custom sidebar image (downscaled ≤1024px)
+  sidebarBgVisibility?: number;      // 0–100 (%), default 100
   brandTheme?: 'emerald' | 'blue' | 'purple' | 'rose' | 'amber' | 'cyan' | 'custom';
   brandCustomColor?: string;
   brandCustomColorEnd?: string;

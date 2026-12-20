@@ -10,6 +10,7 @@ import {
   LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown, RefreshCw
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
+import { resolveSidebarBg, sidebarBgCssVars } from '../../utils/sidebarBg.ts';
 import { BrandLogo } from '../common/BrandLogo.tsx';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 
@@ -53,6 +54,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   const brandStyles = getBrandStyles(settings);
+
+  // Sidebar background (Settings → Branding): owner-customizable art
+  // layer behind the glass — CSS vars drive .glass-sidebar::before;
+  // brand mode renders a watermark text instead of an image.
+  const sidebarBg = resolveSidebarBg(settings);
+  const sidebarBgStyle = sidebarBgCssVars(sidebarBg) as React.CSSProperties;
+  const sidebarWatermark = sidebarBg.brandText ? (
+    <div
+      aria-hidden="true"
+      className="sidebar-brand-watermark"
+      style={{ opacity: sidebarBg.watermarkOpacity }}
+    >
+      {sidebarBg.brandText}
+    </div>
+  ) : null;
 
   // Mobile drawer: Escape closes it (backdrop tap + route select already do).
   React.useEffect(() => {
@@ -429,7 +445,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop Sidebar (hidden on mobile, visible on md and above) */}
-      <aside className={`glass-sidebar dark preserve-dark hidden md:flex ${collapsed ? 'w-[76px]' : 'w-64 lg:w-72'} flex-shrink-0 flex-col h-full min-h-0 select-none transition-all duration-200`}>
+      <aside
+        className={`glass-sidebar dark preserve-dark hidden md:flex ${collapsed ? 'w-[76px]' : 'w-64 lg:w-72'} flex-shrink-0 flex-col h-full min-h-0 select-none transition-all duration-200`}
+        style={sidebarBgStyle}
+        data-sidebar-bg={sidebarBg.effectiveMode}
+      >
+        {sidebarWatermark}
         {renderNavContent(false)}
       </aside>
 
@@ -443,7 +464,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer Content */}
-          <aside className="glass-sidebar dark preserve-dark relative z-50 w-72 max-w-[85vw] flex flex-col h-full min-h-0 overflow-hidden shadow-2xl animate-in slide-in-from-start duration-200 select-none">
+          <aside
+            className="glass-sidebar dark preserve-dark relative z-50 w-72 max-w-[85vw] flex flex-col h-full min-h-0 overflow-hidden shadow-2xl animate-in slide-in-from-start duration-200 select-none"
+            style={sidebarBgStyle}
+            data-sidebar-bg={sidebarBg.effectiveMode}
+          >
+            {sidebarWatermark}
             {/* Drawer Header */}
             <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-950/60 dark:bg-black/40 backdrop-blur-sm">
               <div className="flex items-center gap-2">

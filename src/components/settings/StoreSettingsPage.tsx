@@ -14,6 +14,7 @@ import { SubscriptionLicensingSettings } from './SubscriptionLicensingSettings.t
 import { BRAND_COLOR_PRESETS, getBrandStyles } from '../../utils/brandTheme.ts';
 import { downscaleImageToDataUrl, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage.ts';
 import { clampBrandNameScale, normalizeSlipHeaderMode, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, SlipHeaderMode } from '../../utils/slipHeader.ts';
+import { clampSidebarBgVisibility, normalizeSidebarBgMode, resolveSidebarBg, sidebarBgCssVars, SIDEBAR_BG_VISIBILITY_MIN, SIDEBAR_BG_VISIBILITY_MAX, SidebarBgMode } from '../../utils/sidebarBg.ts';
 import { SlipHeader } from '../print/SlipHeader.tsx';
 import { BrandLogo } from '../common/BrandLogo.tsx';
 import { 
@@ -62,6 +63,8 @@ export const StoreSettingsPage: React.FC = () => {
   const [logoStatus, setLogoStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const slipHeaderImageInputRef = React.useRef<HTMLInputElement>(null);
   const [slipHeaderImageStatus, setSlipHeaderImageStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const sidebarBgImageInputRef = React.useRef<HTMLInputElement>(null);
+  const [sidebarBgImageStatus, setSidebarBgImageStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [newAdminPwd, setNewAdminPwd] = useState('');
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -184,6 +187,27 @@ export const StoreSettingsPage: React.FC = () => {
     setSettings(prev => ({ ...prev, loginHeroImage: '' }));
     setImageUploadStatus('Restored default Pharmigo storefront photo / ڈیفالٹ تصویر بحال ہو گئی۔');
     setTimeout(() => setImageUploadStatus(null), 4000);
+  };
+
+  const handleSidebarBgImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      // Same pipeline as the store logo: validate + downscale to max 1024px
+      const dataUrl = await downscaleImageToDataUrl(file);
+      setSettings(prev => ({ ...prev, sidebarBgImageDataUrl: dataUrl, sidebarBgMode: 'custom' }));
+      setSidebarBgImageStatus({ ok: true, text: 'Sidebar background image load ho gayi! "Save All Settings" dabayen taake sidebar par lag jaye. (Background image loaded — click Save to apply to the sidebar.)' });
+    } catch (err) {
+      setSidebarBgImageStatus({ ok: false, text: err instanceof Error ? err.message : 'Background image upload nahi hui.' });
+    }
+    setTimeout(() => setSidebarBgImageStatus(null), 6000);
+  };
+
+  const handleRemoveSidebarBgImage = () => {
+    setSettings(prev => ({ ...prev, sidebarBgImageDataUrl: '' }));
+    setSidebarBgImageStatus({ ok: true, text: 'Background image hata di — Save karne par Default Art wapas aa jayega. (Background image removed — Save to fall back to Default Art.)' });
+    setTimeout(() => setSidebarBgImageStatus(null), 5000);
   };
 
   React.useEffect(() => {
@@ -4132,6 +4156,162 @@ export const StoreSettingsPage: React.FC = () => {
                       {logoStatus.text}
                     </p>
                   )}
+                </div>
+              </div>
+            </div>
+
+            {/* Sidebar Background — art behind the glass sidebar (Awais style) */}
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <label className="block text-slate-700 dark:text-slate-300 font-bold">
+                🖼️ Sidebar Background — Glass ke Peeche Tasveer (سائیڈ بار پس منظر)
+              </label>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Sidebar ke glass ke peeche konsi tasveer dikhe — default dawai wali art, apni image, store logo, brand name, ya bilkul plain. Save karne par sidebar foran badal jayega. (Choose what shows behind the sidebar glass; applies on Save.)
+              </p>
+              <div className="flex flex-col lg:flex-row gap-4">
+                <div className="flex-1 space-y-3 min-w-0">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {([
+                      { id: 'default', label: 'Default Art', hint: 'Dawai wali art (mortar/herbs)' },
+                      { id: 'custom', label: 'Custom Image', hint: 'Apni tasveer upload karen' },
+                      { id: 'logo', label: 'Logo', hint: 'Store logo bara, halka sa' },
+                      { id: 'brand', label: 'Brand Name', hint: 'Naam watermark style me' },
+                      { id: 'none', label: 'None (Plain Glass)', hint: 'Sirf glass, koi tasveer nahi' },
+                    ] as Array<{ id: SidebarBgMode; label: string; hint: string }>).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSettings(prev => ({ ...prev, sidebarBgMode: opt.id }))}
+                        className={`p-2.5 rounded-xl border text-start transition-all cursor-pointer ${
+                          normalizeSidebarBgMode(settings.sidebarBgMode) === opt.id
+                            ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 ring-2 ring-emerald-500/30'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="text-[11px] font-bold block leading-tight text-slate-800 dark:text-slate-200">{opt.label}</span>
+                        <span className="text-[9px] text-slate-400 block mt-0.5">{opt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {normalizeSidebarBgMode(settings.sidebarBgMode) === 'custom' && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={sidebarBgImageInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={handleSidebarBgImageUpload}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => sidebarBgImageInputRef.current?.click()}
+                          className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Upload className="w-3.5 h-3.5" /> Background Image Upload (PNG/JPG/WebP)
+                        </button>
+                        {settings.sidebarBgImageDataUrl && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveSidebarBgImage}
+                            className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-[11px] border border-rose-500/30 flex items-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Remove Image
+                          </button>
+                        )}
+                      </div>
+                      {settings.sidebarBgImageDataUrl ? (
+                        <img
+                          src={settings.sidebarBgImageDataUrl}
+                          alt="Sidebar background preview"
+                          className="h-20 w-auto max-w-full rounded-xl border border-slate-200 dark:border-slate-700 object-cover"
+                          draggable={false}
+                        />
+                      ) : (
+                        <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          Abhi koi image upload nahi — tab tak Default Art dikhega. (No image yet — Default Art shows until you upload one.)
+                        </p>
+                      )}
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Bari image bhi chalegi — upload par khud 1024px tak chhoti ho jati hai. Gehri/dark tasveer behtar lagegi. (Large images auto-shrink to 1024px; dark images look best.)
+                      </p>
+                    </div>
+                  )}
+
+                  {normalizeSidebarBgMode(settings.sidebarBgMode) === 'logo' && !settings.logoDataUrl && (
+                    <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                      Pehle upar Store Logo upload karen — tab tak Default Art dikhega. (Upload a Store Logo above first — Default Art shows until then.)
+                    </p>
+                  )}
+
+                  {normalizeSidebarBgMode(settings.sidebarBgMode) === 'brand' && (
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Brand name sidebar ke kinare par bare halke harfon me dikhega: <span className="font-bold text-slate-700 dark:text-slate-300">{(settings.brandName || settings.businessName || 'PHARMIGO').toUpperCase()}</span>
+                    </p>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Visibility (tasveer kitni saaf dikhe)</span>
+                      <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">{clampSidebarBgVisibility(settings.sidebarBgVisibility)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={SIDEBAR_BG_VISIBILITY_MIN}
+                      max={SIDEBAR_BG_VISIBILITY_MAX}
+                      step={5}
+                      value={clampSidebarBgVisibility(settings.sidebarBgVisibility)}
+                      onChange={e => setSettings({ ...settings, sidebarBgVisibility: clampSidebarBgVisibility(Number(e.target.value)) })}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                      aria-label="Sidebar background visibility percent"
+                    />
+                    <div className="flex justify-between text-[9px] text-slate-400 font-semibold">
+                      <span>0% chhupa hua</span><span>50% halka</span><span>100% poora saaf</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                      Visibility jitni bhi ho, menu ke harf hamesha saaf parhe jayenge — dark glass layer hamesha rehti hai. (Nav text stays readable at any visibility.)
+                    </p>
+                  </div>
+
+                  {sidebarBgImageStatus && (
+                    <p className={`text-[11px] font-semibold ${sidebarBgImageStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {sidebarBgImageStatus.text}
+                    </p>
+                  )}
+                </div>
+
+                {/* Live mini-sidebar preview (same glass layers as the real sidebar) */}
+                <div className="shrink-0">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1.5">Live Preview</span>
+                  {(() => {
+                    const previewBg = resolveSidebarBg(settings);
+                    return (
+                      <div
+                        className="glass-sidebar dark preserve-dark relative w-44 h-72 rounded-2xl overflow-hidden flex flex-col p-3 select-none"
+                        style={sidebarBgCssVars(previewBg) as React.CSSProperties}
+                        data-sidebar-bg-preview={previewBg.effectiveMode}
+                      >
+                        {previewBg.brandText && (
+                          <div aria-hidden="true" className="sidebar-brand-watermark" style={{ opacity: previewBg.watermarkOpacity }}>
+                            {previewBg.brandText}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2 pb-2 border-b border-white/10">
+                          <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">✚</span>
+                          <span className="text-[11px] font-extrabold text-white truncate">{settings.brandName || settings.businessName || 'PHARMIGO'}</span>
+                        </div>
+                        <div className="mt-2 space-y-1 text-[10px] font-semibold">
+                          <div className="px-2 py-1.5 rounded-lg bg-emerald-600 text-white">Dashboard</div>
+                          <div className="px-2 py-1.5 rounded-lg text-slate-200">POS / Billing</div>
+                          <div className="px-2 py-1.5 rounded-lg text-slate-200">Inventory</div>
+                          <div className="px-2 py-1.5 rounded-lg text-slate-200">Grahak aur Khata</div>
+                          <div className="px-2 py-1.5 rounded-lg text-slate-200">Reports</div>
+                        </div>
+                        <div className="mt-auto text-[9px] text-slate-400 font-semibold">Sidebar preview — asal sidebar Save ke baad aisa dikhega</div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

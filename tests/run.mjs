@@ -110,3 +110,14 @@ execFileSync(process.execPath, [fbrOut], { stdio: 'inherit' });
 
 // Sidebar art tests (plain Node, no bundling needed).
 execFileSync(process.execPath, ['tests/sidebar-art.test.mjs'], { stdio: 'inherit' });
+
+const sidebarBgOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-sidebarbg-tests-')), 'sidebar-bg-custom.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/sidebar-bg-custom.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: sidebarBgOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [sidebarBgOut], { stdio: 'inherit' });

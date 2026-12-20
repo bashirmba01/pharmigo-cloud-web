@@ -702,7 +702,14 @@ html:not(.dark) .tokari-wallet-card {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: url('/sidebar-art.webp') right bottom / cover no-repeat;
+  /* Art layer is owner-customizable (Settings → Sidebar Background):
+     Sidebar.tsx sets --sidebar-art-* vars from resolveSidebarBg().
+     Fallbacks reproduce the default Awais art at full visibility. */
+  background-image: var(--sidebar-art-image, url('/sidebar-art.webp'));
+  background-position: var(--sidebar-art-position, right bottom);
+  background-size: var(--sidebar-art-size, cover);
+  background-repeat: no-repeat;
+  opacity: var(--sidebar-art-opacity, 1);
   filter: blur(1px) saturate(1.15) brightness(0.92);
   transform: scale(1.03);
   pointer-events: none;
@@ -730,7 +737,7 @@ html:not(.dark) .tokari-wallet-card {
 }
 
 [dir="rtl"] .glass-sidebar::before {
-  background-position: left bottom;
+  background-position: var(--sidebar-art-position-rtl, left bottom);
 }
 
 [dir="rtl"] .glass-sidebar::after {
@@ -744,6 +751,30 @@ html:not(.dark) .tokari-wallet-card {
 .glass-sidebar > * {
   position: relative;
   z-index: 1;
+}
+
+/* Brand-name watermark (Sidebar Background → Brand Name mode): large
+   subtle vertical text at the sidebar's outer edge, under the nav
+   content but above the art layer. Opacity comes from the visibility
+   slider (inline style), capped subtle by resolveSidebarBg(). */
+.glass-sidebar > .sidebar-brand-watermark {
+  position: absolute;
+  z-index: 0;
+  inset-inline-end: 6px;
+  bottom: 10px;
+  max-height: 78%;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-weight: 900;
+  font-size: clamp(26px, 4.2vh, 44px);
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: #f5d67b;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Light theme: sidebar keeps the dark art panel (Awais style), never washed out */
