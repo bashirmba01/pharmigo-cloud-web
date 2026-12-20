@@ -146,6 +146,8 @@ export const INITIAL_SETTINGS: StoreSettings = {
   loginHeroImage: "",
   sidebarBgMode: "default",
   sidebarBgVisibility: 100,
+  waAlertsEnabled: false,
+  waTemplateLang: "en_US",
   brandTheme: "emerald",
   brandCustomColor: "#10b981",
   brandCustomColorEnd: "#14b8a6",
