@@ -141,7 +141,13 @@ export const ReturnsManager: React.FC = () => {
       return;
     }
 
-    const created = db.createSupplierDebitNote(selectedSupplierId, batchReturns, debitNoteNotes);
+    let created;
+    try {
+      created = db.createSupplierDebitNote(selectedSupplierId, batchReturns, debitNoteNotes);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Could not create the expiry claim.');
+      return;
+    }
     setShowNewDebitNoteModal(false);
     setSelectedBatchItems({});
     setDebitNoteNotes('');
@@ -154,9 +160,19 @@ export const ReturnsManager: React.FC = () => {
       alert('Please enter distributor credit note memo number.');
       return;
     }
-    db.updateDebitNoteStatus(id, 'credit_received', settleMemoNumber.trim());
+    const result = db.transitionSupplierDebitNote(id, 'credit', 'Staff', { creditMemoNo: settleMemoNumber.trim() });
+    if (!result.success) { alert(result.message); return; }
     setSettlingNoteId(null);
     setSettleMemoNumber('');
+    setRefreshKey(k => k + 1);
+  };
+
+  const handleClaimAction = (id: string, action: 'dispatch' | 'cash' | 'reject') => {
+    let opts: { cashReference?: string; rejectionReason?: string } = {};
+    if (action === 'cash') opts = { cashReference: window.prompt('Cash refund reference (optional):') || undefined };
+    if (action === 'reject') opts = { rejectionReason: window.prompt('Rejection reason:') || undefined };
+    const result = db.transitionSupplierDebitNote(id, action, 'Staff', opts);
+    if (!result.success) alert(result.message);
     setRefreshKey(k => k + 1);
   };
 
@@ -381,7 +397,9 @@ export const ReturnsManager: React.FC = () => {
                         </td>
                         <td className="py-3 text-center">
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                            isSettled
+                            dn.status === 'rejected'
+                              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              : isSettled
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                               : dn.status === 'dispatched_to_distributor'
                               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
@@ -406,7 +424,16 @@ export const ReturnsManager: React.FC = () => {
                               <span>Voucher</span>
                             </button>
 
-                            {!isSettled && (
+                            {dn.status === 'draft' && (
+                              <button type="button" onClick={() => handleClaimAction(dn.id, 'dispatch')} className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 text-xs font-bold border border-cyan-500/30 flex items-center gap-1 cursor-pointer transition-colors"><span>Dispatch</span></button>
+                            )}
+                            {!isSettled && dn.status !== 'rejected' && (
+                              <button type="button" onClick={() => handleClaimAction(dn.id, 'cash')} className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-bold border border-amber-500/30 flex items-center gap-1 cursor-pointer transition-colors"><span>Cash</span></button>
+                            )}
+                            {!isSettled && dn.status !== 'rejected' && (
+                              <button type="button" onClick={() => handleClaimAction(dn.id, 'reject')} className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold border border-rose-500/30 flex items-center gap-1 cursor-pointer transition-colors"><span>Reject</span></button>
+                            )}
+                            {!isSettled && dn.status !== 'rejected' && (
                               <button
                                 type="button"
                                 onClick={() => setSettlingNoteId(dn.id)}
@@ -595,7 +622,7 @@ export const ReturnsManager: React.FC = () => {
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-800">
                 <div className="text-slate-400 text-xs">
-                  * Note: Returned batch quantities will be quarantined and removed from active sales immediately.
+                  * Note: Draft claims reserve the batch quantity; stock is removed when you Dispatch the claim. Rejected claims restore dispatched stock automatically.
                 </div>
                 <div className="flex gap-2">
                   <button
