@@ -331,19 +331,19 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className={`min-h-screen w-full flex items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
+    <div className={`min-h-[100dvh] w-full flex items-start sm:items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
       isDark
         ? 'bg-[radial-gradient(900px_500px_at_15%_0%,rgba(5,150,105,0.22),transparent_60%),radial-gradient(800px_480px_at_100%_100%,rgba(212,175,55,0.14),transparent_60%),linear-gradient(140deg,#0b100e,#111815_55%,#0a0f0d)]'
         : 'bg-gradient-to-br from-slate-100 via-emerald-50/60 to-amber-50/70'
     }`}>
       {/* Main Floating Container */}
-      <div className="relative z-10 w-full max-w-5xl flex flex-col items-stretch gap-4">
+      <div className="relative z-10 w-full max-w-5xl flex flex-col items-stretch gap-3 sm:gap-4">
         
         {/* Two-Card Row */}
         <div className="w-full flex flex-col md:flex-row items-stretch gap-4 md:gap-6">
           
           {/* Left Card: Hero Card with Storefront Photo, Logo & Name */}
-          <div className={`${isDark ? 'login-glass login-art-panel' : 'login-art-panel-light bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between`}>
+          <div className={`${isDark ? 'login-glass login-art-panel' : 'login-art-panel-light bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} flex-1 rounded-3xl p-4 sm:p-6 lg:p-8 flex flex-col justify-between`}>
           <div className="space-y-2.5 sm:space-y-3 text-center">
             {/* Brand Pill */}
             <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-emerald-600/10 dark:bg-white/10 border border-emerald-600/25 dark:border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-emerald-700 dark:text-blue-100">
@@ -370,7 +370,7 @@ export const LoginScreen: React.FC = () => {
             {/* Neon Title */}
             <div>
               <h1 
-                className={`text-2xl sm:text-3xl lg:text-4xl font-black tracking-widest transition-all ${brandStyles.titleGradientClass || 'text-slate-900 dark:text-white'}`}
+                className={`text-xl sm:text-3xl lg:text-4xl font-black tracking-widest transition-all ${brandStyles.titleGradientClass || 'text-slate-900 dark:text-white'}`}
                 style={brandStyles.titleInlineStyle}
               >
                 {brandStyles.brandName}
@@ -380,7 +380,7 @@ export const LoginScreen: React.FC = () => {
               >
                 {brandStyles.subtitle}
               </p>
-              <p className="text-xs text-slate-600 dark:text-slate-200 mt-1 font-medium">
+              <p className="hidden sm:block text-xs text-slate-600 dark:text-slate-200 mt-1 font-medium">
                 {brandStyles.tagline}
               </p>
             </div>
@@ -399,13 +399,13 @@ export const LoginScreen: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-t from-[#061533]/80 via-transparent to-transparent pointer-events-none" />
           </div>
 
-          <div className={`text-center text-[10px] sm:text-[11px] text-slate-500 dark:text-blue-200/90 font-medium tracking-wide mt-2 sm:mt-0 ${fontCls}`}>
+          <div className={`hidden sm:block text-center text-[11px] text-slate-500 dark:text-blue-200/90 font-medium tracking-wide ${fontCls}`}>
             {tr('Multi-Branch Enterprise • Autonomous Franchises & POS Terminals', 'ملٹی برانچ انٹرپرائز • خودکار فرنچائز اور پی او ایس کاؤنٹرز')}
           </div>
         </div>
 
         {/* Right Card: Credentials Login Card with Compact Branch Selector */}
-        <div className={`${isDark ? 'login-glass' : 'bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} w-full md:w-[430px] lg:w-[460px] rounded-3xl p-5 sm:p-6 lg:p-7 flex flex-col justify-between relative`}>
+        <div className={`${isDark ? 'login-glass' : 'bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} w-full md:w-[430px] lg:w-[460px] rounded-3xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between relative`}>
           {/* Top Action Bar: Theme + Mobile Portal + Language (flex row so never overlaps icon) */}
           <div className="flex items-center justify-between gap-2 mb-3">
             <button
