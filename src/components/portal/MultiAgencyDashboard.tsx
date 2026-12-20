@@ -4,6 +4,7 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
 import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
 import { 
   AgencyBranch, ProfitShareModel, PartnerRoleType, Employee, Product, 
   MedicineBatch, SaleInvoice, PartnerDeposit, AgencyOrder, BranchCounter, 
@@ -445,14 +446,15 @@ export const MultiAgencyDashboard: React.FC = () => {
   // Admin Queue: Collect payment for a pending counter bill
   const handleAdminCollectPayment = () => {
     if (!adminSelectedBill) return;
-    const paid = parseFloat(adminPaidAmount) || adminSelectedBill.totalAmount;
-    const change = Math.max(0, paid - adminSelectedBill.totalAmount);
+    const paidParsed = parsePaidAmount(adminPaidAmount);
+    const paid = paidParsed > 0 ? paidParsed : roundMoney(adminSelectedBill.totalAmount);
+    const change = roundMoney(Math.max(0, paid - adminSelectedBill.totalAmount));
 
     let splitDetails;
     if (adminPaymentMode === 'split') {
       splitDetails = {
-        cashAmount: parseFloat(adminSplitCash) || 0,
-        digitalAmount: parseFloat(adminSplitDigital) || 0,
+        cashAmount: parsePaidAmount(adminSplitCash),
+        digitalAmount: parsePaidAmount(adminSplitDigital),
         digitalProvider: 'JazzCash / Easypaisa'
       };
     }
@@ -2586,11 +2588,12 @@ export const MultiAgencyDashboard: React.FC = () => {
                       {adminPaymentMode === 'cash' ? 'Tendered Amount (Customer gave):' : 'Amount Paid:'}
                     </label>
                     <input type="number" value={adminPaidAmount} onChange={e => setAdminPaidAmount(e.target.value)}
-                      placeholder={adminSelectedBill.totalAmount.toString()} autoFocus
+                      onBlur={e => setAdminPaidAmount(normalizePaidInput(e.target.value))}
+                      placeholder={moneyInputValue(adminSelectedBill.totalAmount) || '0.00'} autoFocus
                       className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono font-bold text-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/50" />
-                    {adminPaymentMode === 'cash' && parseFloat(adminPaidAmount) > adminSelectedBill.totalAmount && (
+                    {adminPaymentMode === 'cash' && parsePaidAmount(adminPaidAmount) > adminSelectedBill.totalAmount && (
                       <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs font-bold text-amber-700 dark:text-amber-400 font-mono">
-                        Change to Return: {formatMoney(parseFloat(adminPaidAmount) - adminSelectedBill.totalAmount, settings)}
+                        Change to Return: {formatMoney(roundMoney(parsePaidAmount(adminPaidAmount) - adminSelectedBill.totalAmount), settings)}
                       </div>
                     )}
                   </div>
@@ -2666,7 +2669,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => { setAdminSelectedBill(bill); setAdminPaymentMode('cash'); setAdminPaidAmount(bill.totalAmount.toString()); setAdminSplitCash(''); setAdminSplitDigital(''); }}
+                        onClick={() => { setAdminSelectedBill(bill); setAdminPaymentMode('cash'); setAdminPaidAmount(moneyInputValue(bill.totalAmount)); setAdminSplitCash(''); setAdminSplitDigital(''); }}
                         className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 text-slate-950 font-black text-xs transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-1.5 cursor-pointer">
                         <DollarSign className="w-3.5 h-3.5 stroke-[3]" /><span>Collect Cash (وصولی)</span>
                       </button>
