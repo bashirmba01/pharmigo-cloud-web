@@ -53,3 +53,14 @@ await build({
 });
 execFileSync(process.execPath, [paidOut], { stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/mobile-responsive.test.mjs'], { stdio: 'inherit' });
+
+const uiuxOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-uiux-tests-')), 'uiux-perf.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/uiux-perf.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: uiuxOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [uiuxOut], { stdio: 'inherit' });
