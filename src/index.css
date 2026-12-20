@@ -404,6 +404,27 @@
     margin: 0 auto !important;
     padding: 4mm !important;
   }
+  /* UI/UX print polish: repeat table headers on every printed page,
+     never split a row across pages, and unclip scroll containers so
+     long ledgers print in full instead of one screenful. */
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .table-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}
+
+/* Money figures: tabular numerals so amounts align digit-for-digit
+   in POS totals, ledgers and reports (UI/UX premium pass). */
+.money-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 /* ==================================================== */
