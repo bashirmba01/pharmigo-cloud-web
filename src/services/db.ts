@@ -27,6 +27,7 @@ import { apiUrl, getTenantDomain, authHeaders } from '../utils/apiConfig.ts';
 import { hashPassword, isHashedPassword, generateTempPassword } from '../utils/passwordHash.ts';
 import { normalizeCredentialRecord, normalizeCredentialRows, hasLegacyCredentialField, prepareRowsForSync, redactCredentialsForBackup, mergeRedactedCredentials } from '../utils/credentials.ts';
 import { parseExpiryDate, isBatchSellable, findExpiredCartLines, expiredBlockedMessage } from '../utils/fefo.ts';
+import { computeSaleTotals, fbrFeeForSettings } from '../utils/saleTotals.ts';
 import { getLocalDateKey } from '../utils/dateTime.ts';
 
 const STORAGE_KEYS = {
@@ -1373,6 +1374,29 @@ class PharmacyDbService {
     }
   }
 
+  // When the FBR fee is stamped onto a sale whose payment was
+  // collected against the pre-fee total (legacy caller), move the
+  // payment with the fee so change/balance stay exact.
+  private followFeeInPayment(sale: SaleInvoice, preFeeTotal: number): void {
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    if (sale.paymentMode === 'split' && sale.splitDetails) {
+      const sum = r2(sale.splitDetails.cashAmount + sale.splitDetails.digitalAmount);
+      if (Math.abs(sum - preFeeTotal) <= 0.004) {
+        sale.splitDetails = { ...sale.splitDetails, cashAmount: r2(sale.splitDetails.cashAmount + (sale.totalAmount - preFeeTotal)) };
+        sale.paidAmount = sale.totalAmount;
+      }
+      return;
+    }
+    if (sale.paymentMode === 'credit') return;
+    const paid = sale.paidAmount ?? 0;
+    if (Math.abs(paid - preFeeTotal) <= 0.004) {
+      sale.paidAmount = sale.totalAmount;
+      sale.changeAmount = 0;
+    } else if (paid > preFeeTotal) {
+      sale.changeAmount = r2(Math.max(0, paid - sale.totalAmount));
+    }
+  }
+
   createSale(sale: SaleInvoice): SaleInvoice {
     // HARD BLOCK (Round 7, hardened Round 11): an expired batch can never
     // be sold. Rechecked at checkout against live batch records because a
@@ -1396,26 +1420,32 @@ class PharmacyDbService {
       // tender is never upgraded to paid by normalizeSalePayment below.
       sale.paidAmount = sale.totalAmount;
     }
-    // Master sweep: FBR fiscal stamp is fixed at sale time. The fee is
-    // part of the invoice total and the FBR number is deterministic —
-    // reprints can never change the printed total or invent a number.
+    // FBR fiscal stamp is fixed at sale time and the invoice total is
+    // recomputed from its components via the shared totals function
+    // (subtotal − discount + tax + FBR fee), so the recorded sale can
+    // never disagree with the cart/receipt. Idempotent: a caller that
+    // already included the fee gets the same total back.
     if (sale.status !== 'pending_payment' && sale.fbrInvoiceNo === undefined) {
-      const cfg = this.getSettings(sale.agencyId)?.thermalSlip;
+      const settings = this.getSettings(sale.agencyId);
+      const cfg = settings?.thermalSlip;
+      const fee = fbrFeeForSettings(settings);
+      const totals = computeSaleTotals({
+        subtotal: sale.subtotal ?? sale.totalAmount,
+        discountAmount: sale.discountAmount || 0,
+        taxAmount: sale.taxAmount || 0,
+        fbrFee: fee,
+      });
+      const preFeeTotal = Math.round((totals.totalAmount - fee) * 100) / 100;
+      sale.fbrFee = fee;
+      sale.taxAmount = totals.taxAmount;
+      sale.totalAmount = totals.totalAmount;
+      // Legacy caller collected against the pre-fee total: the fee is
+      // collected with the bill, so paid/change follow the final total.
+      if (fee > 0) this.followFeeInPayment(sale, preFeeTotal);
       if (cfg?.enableFbrIntegration) {
-        const fee = Math.round((Number(cfg.fbrServicesFee) || 0) * 100) / 100;
-        const prevTotal = sale.totalAmount;
-        sale.fbrFee = fee;
-        sale.totalAmount = Math.round((sale.totalAmount + fee) * 100) / 100;
-        // Cash sale auto-filled paid = old total: the fee is collected
-        // with the bill, so paid follows the new total.
-        if (sale.paymentMode === 'cash' && (sale.paidAmount ?? 0) === prevTotal) {
-          sale.paidAmount = sale.totalAmount;
-        }
         const digits = (sale.invoiceNo || '').replace(/\D/g, '');
         const serial = digits || String(Math.abs([...(sale.id || sale.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
         sale.fbrInvoiceNo = `${cfg.fbrPosId || 'POS-01'}FTEA${serial.padStart(7, '0')}`;
-      } else {
-        sale.fbrFee = 0;
       }
     }
 
@@ -1553,11 +1583,25 @@ class PharmacyDbService {
       const capRs = Math.round((sale.subtotal * capPct) / 100 * 100) / 100;
       if (paymentDetails.discountAmount > capRs + 0.004) throw new Error(`Settlement discount exceeds admin cap of ${capPct}% (Rs ${capRs.toFixed(2)})`);
       sale.discountAmount = paymentDetails.discountAmount;
-      sale.totalAmount = Math.max(0, Math.round((sale.subtotal - sale.discountAmount + (sale.taxAmount || 0)) * 100) / 100);
+      sale.totalAmount = computeSaleTotals({
+        subtotal: sale.subtotal,
+        discountAmount: sale.discountAmount,
+        taxAmount: sale.taxAmount || 0,
+        fbrFee: fbrFeeForSettings(this.getSettings(sale.agencyId)),
+      }).totalAmount;
     }
     if (paymentDetails.totalAmount !== undefined && paymentDetails.discountAmount === undefined) {
-      const expected = Math.max(0, Math.round((sale.subtotal - (sale.discountAmount || 0) + (sale.taxAmount || 0)) * 100) / 100);
-      if (Math.abs(paymentDetails.totalAmount - expected) > 0.01) throw new Error('Settlement total does not match the token invoice total');
+      const fee = fbrFeeForSettings(this.getSettings(sale.agencyId));
+      const expected = computeSaleTotals({
+        subtotal: sale.subtotal,
+        discountAmount: sale.discountAmount || 0,
+        taxAmount: sale.taxAmount || 0,
+        fbrFee: fee,
+      }).totalAmount;
+      // Accept a legacy caller total that excluded the FBR fee; the
+      // recorded total always includes it (cart == receipt == record).
+      const preFee = Math.round((expected - fee) * 100) / 100;
+      if (Math.abs(paymentDetails.totalAmount - expected) > 0.01 && Math.abs(paymentDetails.totalAmount - preFee) > 0.01) throw new Error('Settlement total does not match the token invoice total');
       sale.totalAmount = expected;
     }
     if (paymentDetails.cashierId) sale.cashierId = paymentDetails.cashierId;
@@ -1569,16 +1613,26 @@ class PharmacyDbService {
     this.normalizeSalePayment(sale);
 
     if (sale.fbrInvoiceNo === undefined) {
-      const cfg = this.getSettings(sale.agencyId)?.thermalSlip;
+      const settings = this.getSettings(sale.agencyId);
+      const cfg = settings?.thermalSlip;
+      const fee = fbrFeeForSettings(settings);
+      // Total already includes the fee via computeSaleTotals above;
+      // stamp the fee + deterministic FBR number without re-adding.
+      const totals = computeSaleTotals({
+        subtotal: sale.subtotal ?? sale.totalAmount,
+        discountAmount: sale.discountAmount || 0,
+        taxAmount: sale.taxAmount || 0,
+        fbrFee: fee,
+      });
+      const preFeeTotal = Math.round((totals.totalAmount - fee) * 100) / 100;
+      sale.fbrFee = fee;
+      sale.taxAmount = totals.taxAmount;
+      sale.totalAmount = totals.totalAmount;
+      if (fee > 0) this.followFeeInPayment(sale, preFeeTotal);
       if (cfg?.enableFbrIntegration) {
-        const fee = Math.round((Number(cfg.fbrServicesFee) || 0) * 100) / 100;
-        sale.fbrFee = fee;
-        sale.totalAmount = Math.round((sale.totalAmount + fee) * 100) / 100;
         const digits = (sale.invoiceNo || '').replace(/\D/g, '');
         const serial = digits || String(Math.abs([...(sale.id || sale.invoiceNo || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 10000000);
         sale.fbrInvoiceNo = `${cfg.fbrPosId || 'POS-01'}FTEA${serial.padStart(7, '0')}`;
-      } else {
-        sale.fbrFee = 0;
       }
     }
 
@@ -1677,7 +1731,12 @@ class PharmacyDbService {
     }
     const oldDiscount = sale.discountAmount || 0;
     const oldTotal = sale.totalAmount;
-    const newTotal = Math.max(0, Math.round((sale.subtotal - newDiscountAmount + (sale.taxAmount || 0)) * 100) / 100);
+    const newTotal = computeSaleTotals({
+      subtotal: sale.subtotal,
+      discountAmount: newDiscountAmount,
+      taxAmount: sale.taxAmount || 0,
+      fbrFee: sale.fbrFee || 0,
+    }).totalAmount;
     const signedDiff = Math.round((oldTotal - newTotal) * 100) / 100;
     const refundDiff = Math.max(0, signedDiff);
 
