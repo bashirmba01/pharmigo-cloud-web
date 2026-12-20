@@ -13,6 +13,7 @@ import {
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
 import { InvoiceAdjustmentReturnModal } from '../sales/InvoiceAdjustmentReturnModal.tsx';
 import { SalesReportPrintModal } from '../print/SalesReportPrintModal.tsx';
+import { EmptyState } from '../common/EmptyState.tsx';
 import { 
   History, Search, Printer, MessageSquare, CheckCircle2, 
   Building2, Monitor, Stethoscope, Smartphone, Send, 
@@ -886,15 +887,11 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         {viewMode === 'daily' ? (
           <div className="overflow-x-auto custom-scrollbar">
             {dailySummary.length === 0 ? (
-              <div className="text-center py-16 space-y-2 text-slate-400">
-                <Calendar className="w-12 h-12 mx-auto opacity-30 text-indigo-500" />
-                <p className="font-bold text-sm text-slate-600 dark:text-slate-300">
-                  No daily sales records found matching your filters
-                </p>
-                <p className="text-xs text-slate-400">
-                  Try adjusting the counter, employee, or date range filters.
-                </p>
-              </div>
+              <EmptyState
+                icon={<Calendar className="w-6 h-6 text-indigo-500" />}
+                title="No daily sales records found matching your filters"
+                hint="Try adjusting the counter, employee, or date range filters."
+              />
             ) : (
               <table className="w-full min-w-[600px] text-xs text-start">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
@@ -1009,15 +1006,11 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         ) : (
           <div className="overflow-x-auto custom-scrollbar">
           {filteredSales.length === 0 ? (
-            <div className="text-center py-16 space-y-2 text-slate-400">
-              <History className="w-12 h-12 mx-auto opacity-30 text-emerald-500" />
-              <p className="font-bold text-sm text-slate-600 dark:text-slate-300">
-                No invoices found matching your filters
-              </p>
-              <p className="text-xs text-slate-400">
-                Try selecting a different branch, counter, or clear search keyword.
-              </p>
-            </div>
+            <EmptyState
+              icon={<History className="w-6 h-6 text-emerald-500" />}
+              title="No invoices found matching your filters"
+              hint="Try selecting a different branch, counter, or clear search keyword."
+            />
           ) : (
             <table className="w-full min-w-[600px] text-xs text-start">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
