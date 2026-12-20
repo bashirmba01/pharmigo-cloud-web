@@ -312,10 +312,31 @@ export const roundMoney = (value: number | null | undefined): number => {
   return Math.round(n * 100) / 100;
 };
 
-/** Format a money value for a numeric input (max 2dp, no float tail). */
+/**
+ * Format a money value for a numeric input. Auto-filled Paid Amount
+ * values are always exactly 2dp ("62.70"), so the input's underlying
+ * value can never carry a raw float such as 62.70000076293945.
+ * Zero stays '' so empty-cart placeholders keep working.
+ */
 export const moneyInputValue = (value: number | null | undefined): string => {
   const r = roundMoney(value);
-  return r === 0 ? '' : String(r);
+  return r === 0 ? '' : r.toFixed(2);
+};
+
+/** Parse a Paid Amount input string into a rounded 2dp number. */
+export const parsePaidAmount = (raw: string | number | null | undefined): number => {
+  const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? ''));
+  return Number.isFinite(n) ? roundMoney(n) : 0;
+};
+
+/**
+ * Normalize a manually typed Paid Amount on blur: parse + round to
+ * exactly 2dp ("62.7" -> "62.70"). Empty/invalid input stays ''.
+ */
+export const normalizePaidInput = (raw: string | null | undefined): string => {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return '';
+  const n = parseFloat(String(raw));
+  return Number.isFinite(n) ? roundMoney(n).toFixed(2) : '';
 };
 
 /**

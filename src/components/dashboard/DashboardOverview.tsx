@@ -4,6 +4,7 @@ import { useCart } from '../../context/CartContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
 import { NavTab } from '../layout/Sidebar.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
@@ -104,8 +105,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
       const found = allPending.find(b => (invoiceId && b.id === invoiceId) || (tokenNo && b.tokenNo === tokenNo));
       if (found) {
         setSelectedPendingBill(found);
-        setBillPaidAmount(found.totalAmount.toString());
-        setCustomerTenderedNote(found.totalAmount.toString());
+        setBillPaidAmount(moneyInputValue(found.totalAmount));
+        setCustomerTenderedNote(moneyInputValue(found.totalAmount));
       }
       setShowQueueModal(true);
     };
@@ -157,19 +158,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
     const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
     let finalDiscount = selectedPendingBill.discountAmount || 0;
     if (billCustomDiscountRs > 0) {
-      finalDiscount = billCustomDiscountRs;
+      finalDiscount = roundMoney(billCustomDiscountRs);
     } else if (billCustomDiscountPercent > 0) {
-      finalDiscount = Math.round((baseAmount * billCustomDiscountPercent) / 100);
+      finalDiscount = roundMoney((baseAmount * billCustomDiscountPercent) / 100);
     }
-    const finalTotal = Math.max(0, baseAmount - finalDiscount);
-    const paid = parseFloat(billPaidAmount) || finalTotal;
-    const change = Math.max(0, paid - finalTotal);
+    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+    const paidParsed = parsePaidAmount(billPaidAmount);
+    const paid = paidParsed > 0 ? paidParsed : finalTotal;
+    const change = roundMoney(Math.max(0, paid - finalTotal));
 
     let splitDetails;
     if (billPaymentMode === 'split') {
       splitDetails = {
-        cashAmount: parseFloat(billSplitCash) || 0,
-        digitalAmount: parseFloat(billSplitDigital) || 0,
+        cashAmount: parsePaidAmount(billSplitCash),
+        digitalAmount: parsePaidAmount(billSplitDigital),
         digitalProvider: 'JazzCash / Easypaisa'
       };
     }
@@ -2225,11 +2227,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             {selectedPendingBill && (() => {
               const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
               let discountDeduction = billCustomDiscountRs > 0
-                ? billCustomDiscountRs
-                : (billCustomDiscountPercent > 0 ? Math.round((baseAmount * billCustomDiscountPercent) / 100) : (selectedPendingBill.discountAmount || 0));
-              const finalTotal = Math.max(0, baseAmount - discountDeduction);
-              const tenderedNum = parseFloat(customerTenderedNote) || 0;
-              const changeDue = Math.max(0, tenderedNum - finalTotal);
+                ? roundMoney(billCustomDiscountRs)
+                : (billCustomDiscountPercent > 0 ? roundMoney((baseAmount * billCustomDiscountPercent) / 100) : (selectedPendingBill.discountAmount || 0));
+              const finalTotal = roundMoney(Math.max(0, baseAmount - discountDeduction));
+              const tenderedNum = parsePaidAmount(customerTenderedNote);
+              const changeDue = roundMoney(Math.max(0, tenderedNum - finalTotal));
               const isShort = tenderedNum > 0 && tenderedNum < finalTotal;
 
               return (
@@ -2282,12 +2284,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                           type="number"
                           value={billCustomDiscountRs || ''}
                           onChange={e => {
-                            const val = parseFloat(e.target.value) || 0;
+                            const val = roundMoney(parseFloat(e.target.value) || 0);
                             setBillCustomDiscountRs(val);
                             setBillCustomDiscountPercent(0);
-                            const net = Math.max(0, baseAmount - val);
-                            setCustomerTenderedNote(net.toString());
-                            setBillPaidAmount(net.toString());
+                            const net = roundMoney(Math.max(0, baseAmount - val));
+                            setCustomerTenderedNote(moneyInputValue(net));
+                            setBillPaidAmount(moneyInputValue(net));
                           }}
                           placeholder="0"
                           className="w-full py-1.5 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono text-xs font-bold text-slate-900 dark:text-white"
@@ -2302,10 +2304,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                             const pct = parseFloat(e.target.value) || 0;
                             setBillCustomDiscountPercent(pct);
                             setBillCustomDiscountRs(0);
-                            const disc = Math.round((baseAmount * pct) / 100);
-                            const net = Math.max(0, baseAmount - disc);
-                            setCustomerTenderedNote(net.toString());
-                            setBillPaidAmount(net.toString());
+                            const disc = roundMoney((baseAmount * pct) / 100);
+                            const net = roundMoney(Math.max(0, baseAmount - disc));
+                            setCustomerTenderedNote(moneyInputValue(net));
+                            setBillPaidAmount(moneyInputValue(net));
                           }}
                           placeholder="0"
                           className="w-full py-1.5 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono text-xs font-bold text-slate-900 dark:text-white"
@@ -2379,7 +2381,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                               setCustomerTenderedNote(e.target.value);
                               setBillPaidAmount(e.target.value);
                             }}
-                            placeholder={finalTotal.toString()}
+                            onBlur={e => {
+                              const normalized = normalizePaidInput(e.target.value);
+                              setCustomerTenderedNote(normalized);
+                              setBillPaidAmount(normalized);
+                            }}
+                            placeholder={moneyInputValue(finalTotal) || '0.00'}
                             className="w-40 py-2 ps-9 pe-3 bg-white dark:bg-slate-950 border-2 border-emerald-500 rounded-xl text-emerald-600 dark:text-emerald-400 font-mono font-black text-base focus:outline-none focus:ring-2 focus:ring-emerald-400 text-end shadow-sm"
                             autoFocus
                           />
@@ -2391,8 +2398,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         <button
                           type="button"
                           onClick={() => {
-                            setCustomerTenderedNote(finalTotal.toString());
-                            setBillPaidAmount(finalTotal.toString());
+                            setCustomerTenderedNote(moneyInputValue(finalTotal));
+                            setBillPaidAmount(moneyInputValue(finalTotal));
                           }}
                           className="flex-1 min-w-[70px] py-1.5 px-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-black text-xs border border-emerald-500/30 cursor-pointer"
                         >
@@ -2403,8 +2410,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                             key={amt}
                             type="button"
                             onClick={() => {
-                              setCustomerTenderedNote(amt.toString());
-                              setBillPaidAmount(amt.toString());
+                              setCustomerTenderedNote(moneyInputValue(amt));
+                              setBillPaidAmount(moneyInputValue(amt));
                             }}
                             className="flex-1 py-1.5 px-2 rounded-xl bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono font-bold text-xs border border-slate-200 dark:border-slate-800 cursor-pointer"
                           >
@@ -2559,8 +2566,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         type="button"
                         onClick={() => {
                           setSelectedPendingBill(bill);
-                          setBillPaidAmount(bill.totalAmount.toString());
-                          setCustomerTenderedNote(bill.totalAmount.toString());
+                          setBillPaidAmount(moneyInputValue(bill.totalAmount));
+                          setCustomerTenderedNote(moneyInputValue(bill.totalAmount));
                           setBillPaymentMode('cash');
                           setBillCustomDiscountRs(0);
                           setBillCustomDiscountPercent(0);

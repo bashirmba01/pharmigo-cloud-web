@@ -41,4 +41,15 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [r15Out], { stdio: 'inherit' });
+
+const paidOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-paid-tests-')), 'paid-float.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/paid-float.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: paidOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [paidOut], { stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/mobile-responsive.test.mjs'], { stdio: 'inherit' });
