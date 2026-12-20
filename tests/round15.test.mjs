@@ -47,10 +47,10 @@ t('D1 roundMoney kills float tails', () => {
   assert.equal(roundMoney(1078.005), 1078.01);
   assert.equal(roundMoney(NaN), 0);
 });
-t('D1 moneyInputValue never emits float tails', () => {
-  assert.equal(moneyInputValue(59.400001525878906), '59.4');
+t('D1 moneyInputValue never emits float tails (exactly 2dp)', () => {
+  assert.equal(moneyInputValue(59.400001525878906), '59.40');
   assert.equal(moneyInputValue(0), '');
-  assert.equal(moneyInputValue(1178), '1178');
+  assert.equal(moneyInputValue(1178), '1178.00');
 });
 t('D1 POS source: paid amount auto-fill uses moneyInputValue, not toString()', () => {
   const pos = read('src/components/pos/PosTerminal.tsx');
