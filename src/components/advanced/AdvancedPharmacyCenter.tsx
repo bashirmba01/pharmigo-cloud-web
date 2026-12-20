@@ -2,13 +2,14 @@ import React from 'react';
 import {
   Sparkles, PackagePlus, CalendarClock, TrendingUp, BellRing, ShieldAlert,
   RefreshCw, Download, MessageCircle, Printer, CheckCircle2, AlertTriangle,
-  X, ClipboardList, Truck, Wallet, Ban, PhoneCall, Clock3, EyeOff
+  X, ClipboardList, Truck, Wallet, Ban, PhoneCall, Clock3, EyeOff, Send
 } from 'lucide-react';
 import { db } from '../../services/db.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { formatMoney } from '../../utils/money.ts';
 import { formatCleanPhone } from '../../utils/whatsapp.ts';
+import { attemptWhatsAppSend, isWhatsAppCloudReady, shouldMarkRefillContacted } from '../../utils/whatsappCloud.ts';
 import {
   buildBatchProfitReport,
   buildControlledReconciliation,
@@ -246,6 +247,34 @@ export const AdvancedPharmacyCenter: React.FC = () => {
     const text = `Assalam-o-Alaikum ${reminder.customerName}, this is ${settings.businessName || 'your pharmacy'}. Your refill of ${reminder.productName} is ${reminder.effectiveStatus === 'overdue' ? 'overdue' : 'due'} (last purchased ${reminder.lastPurchaseDate}). Please visit us or reply to reserve your refill.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
     setRefillStatus(reminderId, 'contacted');
+  };
+
+  // WhatsApp Cloud API send: marks Contacted only on a real ok from
+  // Meta; failures surface the error and leave the status untouched.
+  const waCloudReady = isWhatsAppCloudReady(settings);
+  const [waSendingId, setWaSendingId] = React.useState<string | null>(null);
+  const refillWhatsAppCloud = async (reminderId: string) => {
+    const reminder = reminders.find(r => r.id === reminderId);
+    if (!reminder || waSendingId) return;
+    setWaSendingId(reminderId);
+    try {
+      const text = `Assalam-o-Alaikum ${reminder.customerName}, this is ${settings.businessName || 'your pharmacy'}. Your refill of ${reminder.productName} is ${reminder.effectiveStatus === 'overdue' ? 'overdue' : 'due'} (last purchased ${reminder.lastPurchaseDate}). Please visit us or reply to reserve your refill.`;
+      const { result, logEntry } = await attemptWhatsAppSend({
+        settings,
+        toRaw: reminder.customerPhone || '',
+        body: text,
+        kind: 'refill',
+      });
+      db.appendWhatsAppLog(logEntry);
+      if (shouldMarkRefillContacted(result)) {
+        setRefillStatus(reminderId, 'contacted');
+        setNotice({ ok: true, text: `WhatsApp sent to ${reminder.customerName} (${result.to}) — marked Contacted.` });
+      } else {
+        setNotice({ ok: false, text: `WhatsApp failed for ${reminder.customerName}: ${result.error || 'send failed'}. Status not changed — try the manual WhatsApp link.` });
+      }
+    } finally {
+      setWaSendingId(null);
+    }
   };
 
   // ---- Controlled state ----
@@ -508,6 +537,11 @@ export const AdvancedPharmacyCenter: React.FC = () => {
         <section className={`${cardCls} p-4`}>
           <h2 className="font-black text-slate-900 dark:text-white flex items-center gap-2"><BellRing className="w-5 h-5 text-emerald-600" /> Customer Refill Reminders</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Due dates come from each customer's real purchase cycle (median gap between purchases). A new purchase automatically resets the reminder for the next cycle.</p>
+          <p className="text-[11px] mt-1 font-bold">
+            {waCloudReady
+              ? <span className="text-emerald-600 dark:text-emerald-300">{tr4('WhatsApp Cloud API is ON — “Send WhatsApp” delivers directly and marks Contacted only on success.', 'واٹس ایپ کلاؤڈ API آن ہے — پیغام براہ راست جائے گا۔')} (Direct send on hai.)</span>
+              : <span className="text-slate-500 dark:text-slate-400">{tr4('WhatsApp Cloud API is off — the WhatsApp button opens wa.me manually. Enable it in Settings → WhatsApp & SMS → WhatsApp Alerts.', 'واٹس ایپ کلاؤڈ API آف ہے — بٹن دستی wa.me کھولتا ہے۔')} (Direct send ke liye Settings me WhatsApp Alerts on karen.)</span>}
+          </p>
           <div className="flex flex-wrap gap-2 mt-4">
             {(['actionable', 'overdue', 'due', 'upcoming', 'closed', 'all'] as const).map(f => (
               <button key={f} onClick={() => setRefillFilter(f)} className={`rounded-lg px-3 py-1.5 text-xs font-bold border ${refillFilter === f ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>{f === 'actionable' ? 'Actionable' : f[0].toUpperCase() + f.slice(1)}</button>
@@ -527,7 +561,12 @@ export const AdvancedPharmacyCenter: React.FC = () => {
                   <td className={tdCls}>{r.dueDate}<div className="text-[11px] text-slate-500">{r.daysUntilDue < 0 ? `${Math.abs(r.daysUntilDue)}d overdue` : r.daysUntilDue === 0 ? 'today' : `in ${r.daysUntilDue}d`}</div></td>
                   <td className={tdCls}><Badge value={r.effectiveStatus} /></td>
                   <td className={tdCls}><span className="flex flex-wrap gap-1.5">
-                    {r.customerPhone && <button className={btnGhost} onClick={() => refillWhatsApp(r.id)}><MessageCircle className="w-3.5 h-3.5" /> WhatsApp</button>}
+                    {r.customerPhone && waCloudReady && (
+                      <button className={btnGhost} disabled={waSendingId === r.id} onClick={() => refillWhatsAppCloud(r.id)}>
+                        <Send className="w-3.5 h-3.5" /> {waSendingId === r.id ? tr4('Sending…', 'بھیج رہے ہیں…') : tr4('Send WhatsApp', 'واٹس ایپ بھیجیں')}
+                      </button>
+                    )}
+                    {r.customerPhone && <button className={btnGhost} onClick={() => refillWhatsApp(r.id)}><MessageCircle className="w-3.5 h-3.5" /> {waCloudReady ? tr4('WhatsApp (manual)', 'واٹس ایپ (دستی)') : 'WhatsApp'}</button>}
                     <button className={btnGhost} onClick={() => setRefillStatus(r.id, 'contacted')}><PhoneCall className="w-3.5 h-3.5" /> Contacted</button>
                     <button className={btnGhost} onClick={() => setRefillStatus(r.id, 'snoozed')}><Clock3 className="w-3.5 h-3.5" /> Snooze 7d</button>
                     <button className={btnGhost} onClick={() => setRefillStatus(r.id, 'completed')}><CheckCircle2 className="w-3.5 h-3.5" /> Done</button>
