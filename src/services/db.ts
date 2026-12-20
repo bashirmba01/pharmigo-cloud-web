@@ -217,8 +217,17 @@ class PharmacyDbService {
                   // Round 12: normalize credential rows on pull too, so
                   // a legacy snapshot's `password` hash becomes
                   // `passwordHash` locally (and re-syncs correctly).
+                  // Mobile-QA fix: pass the previous local rows so a
+                  // snapshot that lacks a credential hash (e.g. seed
+                  // data) never wipes a locally-set passwordHash.
                   if ((key === STORAGE_KEYS.EMPLOYEES || key === STORAGE_KEYS.AGENCIES) && Array.isArray(val)) {
-                    val = normalizeCredentialRows(val);
+                    let prev = this.dataCache.get(key);
+                    if (!Array.isArray(prev)) {
+                      // Pull may beat the IDB load; read stored rows so
+                      // a locally-set hash still survives the snapshot.
+                      try { prev = await idb.get<any>(key, null); } catch { prev = undefined; }
+                    }
+                    val = normalizeCredentialRows(val, Array.isArray(prev) ? prev : undefined);
                   }
                   // All other data tables → dataCache + IDB
                   this.dataCache.set(key, val);
@@ -598,6 +607,12 @@ class PharmacyDbService {
         return;
       }
       this.isReceivingRemoteUpdate = true;
+      // Mobile-QA fix: remote credential rows keep the local hash
+      // when the incoming row carries none (never wipe a set password).
+      if ((table === STORAGE_KEYS.EMPLOYEES || table === STORAGE_KEYS.AGENCIES) && Array.isArray(data)) {
+        const prev = this.dataCache.get(table);
+        data = normalizeCredentialRows(data, Array.isArray(prev) ? prev : undefined);
+      }
       // Write to in-memory cache + IDB (not localStorage)
       if (PharmacyDbService.IDB_TABLES.has(table)) {
         this.dataCache.set(table, data);
@@ -2392,7 +2407,12 @@ class PharmacyDbService {
         }
       }
     });
-    if (updated) {
+    // Mobile-QA boot-race fix: before the IDB load for this table has
+    // completed, getItem() returns the seed defaults — persisting the
+    // merged seed list here would overwrite the real stored rows
+    // (incl. passwordHash) in IDB and break offline login. Only
+    // persist once the table is loaded; until then stay read-only.
+    if (updated && this.idbLoaded.has(STORAGE_KEYS.EMPLOYEES)) {
       this.setItem(STORAGE_KEYS.EMPLOYEES, list);
     }
     return list;
@@ -3421,7 +3441,9 @@ class PharmacyDbService {
     const rawList = this.getItem<AgencyBranch[]>(STORAGE_KEYS.AGENCIES, INITIAL_AGENCIES);
     const migrated = normalizeCredentialRows(rawList);
     const list = migrated;
-    if (list.length !== rawList.length || hasLegacyCredentialField(rawList)) {
+    // Same boot-race guard as getEmployees: never persist seed
+    // defaults over stored agency credentials before IDB load ends.
+    if ((list.length !== rawList.length || hasLegacyCredentialField(rawList)) && this.idbLoaded.has(STORAGE_KEYS.AGENCIES)) {
       this.setItem(STORAGE_KEYS.AGENCIES, list);
     }
     return list;
