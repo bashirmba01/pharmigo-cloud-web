@@ -78,11 +78,18 @@ export interface CartItem {
 
 export interface HoldCart {
   id: string;
+  customerId?: string;
   customerName: string;
   customerPhone?: string;
   items: CartItem[];
   subtotal: number;
   totalAmount: number;
+  discountPercent?: number;
+  manualDiscountRs?: number;
+  doctorName?: string;
+  doctorPhone?: string;
+  patientCnic?: string;
+  billingMode?: 'agency' | 'retail';
   heldAt: string;
   note?: string;
 }
@@ -163,6 +170,8 @@ export interface SaleInvoice {
   paidAmount: number;
   changeAmount: number;
   balanceDue?: number;
+  fbrInvoiceNo?: string; // stamped at sale time; reprints never change it
+  fbrFee?: number;       // FBR services fee charged on this invoice (in totalAmount)
   paymentMode: PaymentMode;
   orderType?: 'agency_wholesale' | 'retail';
   splitDetails?: {
@@ -482,6 +491,7 @@ export interface StoreSettings {
   /** Round 15 (D9): expiry alert window in days (default 90). */
   expiryAlertDays?: number;
   defaultPaymentMode: PaymentMode;
+  maxDiscountAllowedPercent?: number;
   currencySymbol: string;
   currencyCode?: string;
   currencyPosition?: 'prefix' | 'suffix';
@@ -897,6 +907,7 @@ export interface StockIndentItem {
   unitTp: number; // Trade Price
   mrp: number; // Retail MRP
   totalAmount: number; // requestedQty * unitTp
+  batchId?: string;
   batchNo?: string; // batch assigned upon dispatch
   expiryDate?: string;
   shelfLocation?: string; // branch rack / shelf location
