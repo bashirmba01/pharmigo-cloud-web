@@ -5,7 +5,8 @@ import {
   BranchCounter, CashSubmission, PartnerDeposit, SalaryPayment, BookerSettlementRecord, BookerFinancialProfile,
   AgencyNotification, PaymentMode, VoucherConfig, StockIndentItem, StockIndentOrder,
   SupplierDebitNote, SupplierDebitNoteItem, WantBookItem, ClinicalDrugInteractionRule, CartItem,
-  PurchaseOrderDraft, RefillReminderState, ControlledMedicineMovement, ControlledMovementType
+  PurchaseOrderDraft, RefillReminderState, ControlledMedicineMovement, ControlledMovementType,
+  WhatsAppMessageLogEntry
 } from '../types/pharmacy.ts';
 import {
   buildPurchaseOrderDraftGroups, claimReservedQty, controlledLogMissingFields,
@@ -29,6 +30,7 @@ import { normalizeCredentialRecord, normalizeCredentialRows, hasLegacyCredential
 import { parseExpiryDate, isBatchSellable, findExpiredCartLines, expiredBlockedMessage } from '../utils/fefo.ts';
 import { computeSaleTotals, fbrFeeForSettings } from '../utils/saleTotals.ts';
 import { getLocalDateKey } from '../utils/dateTime.ts';
+import { preserveWhatsAppToken, redactWhatsAppTokenForBackup } from '../utils/whatsappCloud.ts';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'pharmigo_products',
@@ -61,7 +63,8 @@ const STORAGE_KEYS = {
   SUPPLIER_PAYMENTS: 'pharmigo_supplier_payments_log',
   PURCHASE_ORDER_DRAFTS: 'pharmigo_purchase_order_drafts',
   REFILL_REMINDER_STATES: 'pharmigo_refill_reminder_states',
-  CONTROLLED_MOVEMENTS: 'pharmigo_controlled_movements'
+  CONTROLLED_MOVEMENTS: 'pharmigo_controlled_movements',
+  WHATSAPP_LOG: 'pharmigo_whatsapp_message_log'
 };
 
 class PharmacyDbService {
@@ -83,7 +86,8 @@ class PharmacyDbService {
     'pharmigo_booker_settlements', 'pharmigo_stock_indents', 'pharmigo_categories',
     'pharmigo_debit_notes', 'pharmigo_want_book', 'pharmigo_products', 'pharmigo_batches',
     'pharmigo_agencies', 'pharmigo_branch_counters', 'pharmigo_supplier_payments_log',
-    'pharmigo_purchase_order_drafts', 'pharmigo_refill_reminder_states', 'pharmigo_controlled_movements'
+    'pharmigo_purchase_order_drafts', 'pharmigo_refill_reminder_states', 'pharmigo_controlled_movements',
+    'pharmigo_whatsapp_message_log'
   ]);
 
   constructor() {
@@ -148,6 +152,7 @@ class PharmacyDbService {
       [STORAGE_KEYS.PURCHASE_ORDER_DRAFTS]: [],
       [STORAGE_KEYS.REFILL_REMINDER_STATES]: [],
       [STORAGE_KEYS.CONTROLLED_MOVEMENTS]: [],
+      [STORAGE_KEYS.WHATSAPP_LOG]: [],
     };
 
     const loadPromises = Array.from(PharmacyDbService.IDB_TABLES).map(async (key) => {
@@ -234,8 +239,12 @@ class PharmacyDbService {
                   idb.set(key, val).catch(() => {});
                   if (key === STORAGE_KEYS.BATCHES) this.batchesCache = null;
                 } else {
-                  // Settings / flags → localStorage
-                  localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+                  // Settings / flags → localStorage. A snapshot that
+                  // lacks the WhatsApp token never wipes a local one.
+                  const mergedVal = (key === STORAGE_KEYS.SETTINGS || key.startsWith('pharmigo_settings_'))
+                    ? preserveWhatsAppToken(val, (() => { try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : null; } catch { return null; } })())
+                    : val;
+                  localStorage.setItem(key, typeof mergedVal === 'string' ? mergedVal : JSON.stringify(mergedVal));
                 }
               }
             } catch (err) {
@@ -623,8 +632,12 @@ class PharmacyDbService {
           this.batchesCache = Array.isArray(data) ? data : null;
         }
       } else {
-        // Settings / flags: keep in localStorage
-        localStorage.setItem(table, typeof data === 'string' ? data : JSON.stringify(data));
+        // Settings / flags: keep in localStorage. A remote snapshot
+        // without the WhatsApp token never wipes a locally saved one.
+        const mergedData = (table === STORAGE_KEYS.SETTINGS || table.startsWith('pharmigo_settings_'))
+          ? preserveWhatsAppToken(data, (() => { try { const r = localStorage.getItem(table); return r ? JSON.parse(r) : null; } catch { return null; } })())
+          : data;
+        localStorage.setItem(table, typeof mergedData === 'string' ? mergedData : JSON.stringify(mergedData));
       }
       if (table === STORAGE_KEYS.SETTINGS || table.startsWith('pharmigo_settings')) {
         window.dispatchEvent(new CustomEvent('pharmigo_settings_updated', { detail: { settings: data } }));
@@ -4458,7 +4471,9 @@ class PharmacyDbService {
     for (const key of Array.from(PharmacyDbService.IDB_TABLES)) {
       backup.tables[key] = this.dataCache.get(key) ?? this.getItem(key, []);
     }
-    backup.tables[STORAGE_KEYS.SETTINGS] = this.getSettings();
+    // WhatsApp token is a secret: backups carry the redacted
+    // placeholder, never the live token (restore keeps the live one).
+    backup.tables[STORAGE_KEYS.SETTINGS] = redactWhatsAppTokenForBackup(this.getSettings());
     try {
       const branchSettings: Record<string, any> = {};
       for (let i = 0; i < localStorage.length; i++) {
@@ -4466,6 +4481,7 @@ class PharmacyDbService {
         if (k && (k.startsWith('pharmigo_settings_') || k === 'pharmigo_tenant_subscription' || k.startsWith('pharmigo_saas') || k === 'pharmigo_web_trial')) {
           const raw = localStorage.getItem(k);
           try { branchSettings[k] = raw ? JSON.parse(raw) : raw; } catch { branchSettings[k] = raw; }
+          if (k.startsWith('pharmigo_settings_')) branchSettings[k] = redactWhatsAppTokenForBackup(branchSettings[k]);
         }
       }
       backup.branchSettings = branchSettings;
@@ -4489,7 +4505,8 @@ class PharmacyDbService {
       for (const key of knownKeys) {
         const value = tables[key];
         if (key === STORAGE_KEYS.SETTINGS) {
-          this.saveSettings(value as StoreSettings);
+          // Redacted/blank token in the backup keeps the live token.
+          this.saveSettings(preserveWhatsAppToken(value as StoreSettings, this.getSettings()) as StoreSettings);
         } else {
           const normalized = (key === STORAGE_KEYS.EMPLOYEES || key === STORAGE_KEYS.AGENCIES) ? normalizeCredentialRows(value as any[]) : value;
           this.setItem(key, normalized);
@@ -4497,7 +4514,11 @@ class PharmacyDbService {
       }
       if (parsed?.branchSettings && typeof parsed.branchSettings === 'object') {
         Object.entries(parsed.branchSettings).forEach(([k, v]) => {
-          if (k.startsWith('pharmigo_settings_')) localStorage.setItem(k, JSON.stringify(v));
+          if (k.startsWith('pharmigo_settings_')) {
+            let localBranch: any = null;
+            try { const rawLocal = localStorage.getItem(k); localBranch = rawLocal ? JSON.parse(rawLocal) : null; } catch {}
+            localStorage.setItem(k, JSON.stringify(preserveWhatsAppToken(v as any, localBranch)));
+          }
         });
       }
       this.batchesCache = null;
@@ -4538,6 +4559,7 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, []);
     this.setItem(STORAGE_KEYS.REFILL_REMINDER_STATES, []);
     this.setItem(STORAGE_KEYS.CONTROLLED_MOVEMENTS, []);
+    this.setItem(STORAGE_KEYS.WHATSAPP_LOG, []);
     this.setItem(STORAGE_KEYS.ATTENDANCE, []);
     this.setItem(STORAGE_KEYS.PAYROLL, []);
     this.setItem(STORAGE_KEYS.LEDGER, []);
@@ -5205,6 +5227,18 @@ class PharmacyDbService {
     else list.unshift(saved);
     this.setItem(STORAGE_KEYS.REFILL_REMINDER_STATES, list);
     return saved;
+  }
+
+  // --- WHATSAPP CLOUD API MESSAGE LOG ---
+  getWhatsAppLog(): WhatsAppMessageLogEntry[] {
+    const list = this.getItem<WhatsAppMessageLogEntry[]>(STORAGE_KEYS.WHATSAPP_LOG, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  appendWhatsAppLog(entry: WhatsAppMessageLogEntry): WhatsAppMessageLogEntry {
+    const list = [entry, ...this.getWhatsAppLog()].slice(0, 300);
+    this.setItem(STORAGE_KEYS.WHATSAPP_LOG, list);
+    return entry;
   }
 
   // --- WANT BOOK (OUT-OF-STOCK DEMANDS) ---
