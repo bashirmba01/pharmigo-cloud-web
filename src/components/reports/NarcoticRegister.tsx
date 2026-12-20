@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
 import { NarcoticLog } from '../../types/pharmacy.ts';
-import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope, Plus, X } from 'lucide-react';
+import { ShieldAlert, Search, Printer, FileCheck2, User, Stethoscope, Plus, X, AlertTriangle, Scale } from 'lucide-react';
+import { buildControlledReconciliation, controlledLogMissingFields } from '../../utils/advancedPharmacy.ts';
 
 export const NarcoticRegister: React.FC = () => {
   const { t, tr4 } = useLanguage();
@@ -20,29 +21,41 @@ export const NarcoticRegister: React.FC = () => {
     medicineName: '',
     batchNo: '',
     quantityDispensed: 1,
-    dispensedBy: 'Pharmacist / Staff'
+    dispensedBy: 'Pharmacist / Staff',
+    batchId: '',
+    deductStock: true
   });
+  const [movements, setMovements] = useState(() => db.getControlledMovements());
+  const controlledBatches = db.getBatches().filter(b => db.getProducts().find(prod => prod.id === b.productId)?.isNarcotic);
+  const reconciliation = buildControlledReconciliation(db.getBatches(), db.getProducts(), logs, movements);
+  const incompleteCount = logs.filter(l => controlledLogMissingFields(l).length > 0).length;
 
   const handleAddManualLog = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLog.medicineName.trim() || !newLog.patientName.trim()) return;
+    const batch = controlledBatches.find(b => b.id === newLog.batchId);
+    if (!batch) { alert('Select a controlled medicine batch from inventory.'); return; }
     const entry: NarcoticLog = {
       id: 'narc_' + Date.now(),
       date: new Date().toISOString(),
       invoiceNo: 'MANUAL-' + Math.floor(1000 + Math.random() * 9000),
       prescriptionNo: newLog.prescriptionNo.trim(),
-      doctorName: newLog.doctorName.trim() || 'Prescribing Physician',
-      doctorPmdc: newLog.doctorPmdc.trim() || 'Pending Verification',
+      doctorName: newLog.doctorName.trim(),
+      doctorPmdc: newLog.doctorPmdc.trim(),
       patientName: newLog.patientName.trim(),
       patientCnic: newLog.patientCnic.trim(),
       patientPhone: newLog.patientPhone.trim(),
-      medicineName: newLog.medicineName.trim(),
-      batchNo: newLog.batchNo.trim() || 'MANUAL',
+      medicineName: batch.productName,
+      batchNo: batch.batchNo,
       quantityDispensed: Math.max(1, Number(newLog.quantityDispensed) || 1),
-      dispensedBy: newLog.dispensedBy.trim() || 'Pharmacist'
+      dispensedBy: newLog.dispensedBy.trim() || 'Pharmacist',
+      productId: batch.productId,
+      batchId: batch.id,
+      unitType: 'pack',
     };
-    db.recordNarcoticLog(entry);
+    const result = db.recordManualControlledDispensing(entry, newLog.deductStock);
+    if (!result.success) { alert(result.message); return; }
     setLogs(db.getNarcoticLogs());
+    setMovements(db.getControlledMovements());
     setShowAddModal(false);
     setNewLog({
       prescriptionNo: '',
@@ -54,7 +67,9 @@ export const NarcoticRegister: React.FC = () => {
       medicineName: '',
       batchNo: '',
       quantityDispensed: 1,
-      dispensedBy: 'Pharmacist / Staff'
+      dispensedBy: 'Pharmacist / Staff',
+      batchId: '',
+      deductStock: true
     });
   };
 
@@ -125,6 +140,31 @@ export const NarcoticRegister: React.FC = () => {
       </div>
 
       {/* Logs Table */}
+      {/* Controlled balance summary (Master round) */}
+      <div className="glass-card rounded-2xl p-4 border border-slate-800 no-print">
+        <div className="flex flex-wrap items-center gap-2">
+          <Scale className="w-4 h-4 text-indigo-400" />
+          <span className="text-xs font-black text-white">Controlled Batch Balances</span>
+          <span className="text-[11px] text-slate-400">physical stock vs controlled ledger — full reconciliation, receipts and adjustments live in Advanced Pharmacy → Controlled Register.</span>
+          {incompleteCount > 0 && (
+            <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 px-2 py-0.5 text-[11px] font-black">
+              <AlertTriangle className="w-3.5 h-3.5" /> {incompleteCount} incomplete entr{incompleteCount === 1 ? 'y' : 'ies'}
+            </span>
+          )}
+        </div>
+        {reconciliation.length === 0 ? (
+          <p className="text-xs text-slate-500 mt-2">No controlled batches yet — mark a product as Schedule-G / narcotic in Inventory.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2 mt-3">
+            {reconciliation.map(r => (
+              <span key={r.batchId} className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold ${r.variance === 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'}`}>
+                {r.productName} · {r.batchNo}: stock {r.physicalStock} / ledger {r.ledgerBalance}{r.variance !== 0 ? ` (variance ${r.variance > 0 ? '+' : ''}${r.variance})` : ''}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="glass-card rounded-3xl p-5 border border-slate-800 overflow-x-auto">
         <div className="print-only text-center mb-6 hidden">
           <h1 className="text-xl font-bold">{settings.businessName}</h1>
@@ -160,6 +200,11 @@ export const NarcoticRegister: React.FC = () => {
                 <td className="py-3">
                   <div className="font-bold text-white flex items-center gap-1.5">
                     <span>{log.medicineName}</span>
+                    {controlledLogMissingFields(log).length > 0 && (
+                      <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black" title={`Missing: ${controlledLogMissingFields(log).join(', ')}`}>
+                        INCOMPLETE
+                      </span>
+                    )}
                     <span className="px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 text-[9px] font-mono">
                       {log.batchNo}
                     </span>
@@ -313,27 +358,27 @@ export const NarcoticRegister: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1 font-bold">Medicine Name *</label>
-                  <input
-                    type="text"
+                  <label className="block text-slate-400 mb-1 font-bold">Controlled Batch *</label>
+                  <select
                     required
-                    value={newLog.medicineName}
-                    onChange={e => setNewLog({ ...newLog, medicineName: e.target.value })}
-                    placeholder="e.g. Xanax 0.5mg Tab"
+                    value={newLog.batchId}
+                    onChange={e => setNewLog({ ...newLog, batchId: e.target.value })}
                     className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
-                  />
+                  >
+                    <option value="">Select controlled batch…</option>
+                    {controlledBatches.map(b => (
+                      <option key={b.id} value={b.id}>{b.productName} · {b.batchNo} (stock {b.stockQty})</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 mb-1 font-bold">Batch No</label>
-                  <input
-                    type="text"
-                    value={newLog.batchNo}
-                    onChange={e => setNewLog({ ...newLog, batchNo: e.target.value })}
-                    placeholder="e.g. BTH-2026"
-                    className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
-                  />
+                  <label className="block text-slate-400 mb-1 font-bold">Stock</label>
+                  <label className="flex items-center gap-2 py-2 text-slate-300 font-semibold">
+                    <input type="checkbox" checked={newLog.deductStock} onChange={e => setNewLog({ ...newLog, deductStock: e.target.checked })} />
+                    Deduct from batch stock
+                  </label>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1 font-bold">Qty Dispensed</label>
