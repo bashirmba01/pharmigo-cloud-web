@@ -4,7 +4,7 @@ import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, realDrugLicense } 
 import { formatMoney } from '../../utils/money.ts';
 import { buildInvoiceWhatsAppUrl } from '../../utils/whatsapp.ts';
 import { useQrCode } from '../../utils/qrCode.ts';
-import { BrandLogo } from '../common/BrandLogo.tsx';
+import { SlipHeader } from './SlipHeader.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { Printer, MessageSquare, X, RefreshCw, Stethoscope } from 'lucide-react';
 
@@ -262,15 +262,17 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                 
                 {/* 1. Header Section */}
                 <div className="text-center space-y-0.5 border-b border-slate-300 pb-3">
-                  <BrandLogo settings={settings} baseHeight={48} block />
+                  <SlipHeader
+                    settings={settings}
+                    baseNamePx={30}
+                    baseImageHeight={48}
+                    nameClassName="tracking-widest text-slate-950 uppercase font-sans"
+                  />
                   <div className="text-[11px] font-black uppercase tracking-wider text-indigo-900 border-b border-slate-200 pb-1 mb-1">
                     {invoice.orderType === 'retail'
                       ? 'RETAIL CASH MEMO / TAX INVOICE'
                       : (a4Cfg.memoTitle || 'AGENCY CASH MEMO / DELIVERY CHALLAN')}
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-black tracking-widest text-slate-950 uppercase font-sans">
-                    {settings.businessName || cfg.pharmacyName || 'PHARMACY'}
-                  </h1>
                   {(a4Cfg.subTitle || settings.businessSubtitle) && (
                     <div className="text-xs sm:text-sm font-bold text-slate-800 tracking-wider">
                       {invoice.orderType === 'retail' ? (settings.businessSubtitle || 'Retail Pharmacy Division') : (a4Cfg.subTitle || settings.businessSubtitle)}
@@ -521,20 +523,19 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
 
               {/* Header: Store Identity & POS No */}
               <div className="text-center space-y-0.5 pb-2">
-                <BrandLogo settings={settings} baseHeight={36} block />
+                <SlipHeader
+                  settings={settings}
+                  baseNamePx={16}
+                  baseImageHeight={36}
+                  nameClassName="tracking-tight text-slate-950"
+                  urduName={settings.businessNameUr && !isPureEnglishMode ? settings.businessNameUr : undefined}
+                  urduNameClassName="text-sm font-black font-urdu text-slate-900"
+                />
                 <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                   {(!invoice.orderType || invoice.orderType === 'retail')
                     ? (cfg.slipTitle && !/purchase slip|agency|wholesale/i.test(cfg.slipTitle) ? cfg.slipTitle : 'RETAIL CASH MEMO')
                     : 'WHOLESALE / AGENCY CASH MEMO'}
                 </div>
-                <div className="text-base font-black tracking-tight text-slate-950">
-                  {settings.businessName || cfg.pharmacyName}
-                </div>
-                {settings.businessNameUr && !isPureEnglishMode && (
-                  <div className="text-sm font-black font-urdu text-slate-900" dir="rtl">
-                    {settings.businessNameUr}
-                  </div>
-                )}
                 {(cfg.address || settings.address) && (
                   <div className="text-[10px] text-slate-700">
                     {cfg.address || settings.address}
