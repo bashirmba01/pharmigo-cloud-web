@@ -121,3 +121,14 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [sidebarBgOut], { stdio: 'inherit' });
+
+const waOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-whatsapp-tests-')), 'whatsapp-cloud.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/whatsapp-cloud.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: waOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [waOut], { stdio: 'inherit' });
