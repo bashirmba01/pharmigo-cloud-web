@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SaleInvoice, StoreSettings, ThermalSlipConfig, A4MemoConfig } from '../../types/pharmacy.ts';
 import { DEFAULT_THERMAL_SLIP_CONFIG, DEFAULT_A4_MEMO_CONFIG, realDrugLicense } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
@@ -110,12 +111,17 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
     ? invoice.balanceDue
     : recomputedDue;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-4xl rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col max-h-[96vh] overflow-hidden my-auto">
+  // Mobile-QA fix: portal to body — inside the POS layout an ancestor
+  // transform made `fixed` page-relative (overlay measured 1783px tall
+  // on a 390x844 phone, footer cut off below the fold). Panel is now
+  // capped at 92dvh with the memo scrolling internally and the header
+  // (Print / Next Customer) always visible.
+  return createPortal(
+    <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-4xl rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden my-auto">
         
         {/* Header Action Bar (Not Printed) */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 no-print">
+        <div className="shrink-0 p-3.5 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 no-print">
           <div className="flex items-center gap-2.5">
             <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
             <div>
@@ -148,12 +154,12 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* View Mode Switcher */}
             <button
               type="button"
               onClick={() => setPrintMode(prev => prev === 'a4' ? 'thermal' : 'a4')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
               <span>{printMode === 'a4' ? 'Switch to 80mm' : 'Switch to A4'}</span>
@@ -168,7 +174,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   window.open(url, '_blank');
                 }}
                 title={`Send digital invoice to ${invoice.customerPhone}`}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 hover:from-green-500 hover:to-emerald-400 text-white border border-green-500/50 text-xs font-black shadow-lg shadow-green-500/30 hover:scale-[1.03] transition-all cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 hover:from-green-500 hover:to-emerald-400 text-white border border-green-500/50 text-xs font-black shadow-lg shadow-green-500/30 hover:scale-[1.03] transition-all cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4" />
                 <span>WhatsApp Invoice</span>
@@ -185,7 +191,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
                   window.open(url, '_blank');
                 }}
                 title={`Send WhatsApp prescription report to Dr. ${(invoice.doctorName || '').replace(/^dr\.?\s+/i, '')}`}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 text-xs font-bold transition-all cursor-pointer"
               >
                 <Stethoscope className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">WhatsApp Doctor</span>
@@ -196,7 +202,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
               <span>{isPureEnglishMode ? 'Print Memo' : 'Print Memo (پرنٹ)'}</span>
@@ -206,7 +212,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all cursor-pointer"
             >
               <span>{isPureEnglishMode ? 'Next Customer (Enter ↵)' : 'Next Customer / اگلا بل (Enter ↵)'}</span>
             </button>
@@ -224,7 +230,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
         </div>
 
         {/* Scrollable Document Container */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-950/80 flex justify-center custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 bg-slate-950/80 flex justify-center custom-scrollbar">
           
           {/* ========================================================================= */}
           {/* MODE A: FULL PAGE A4 AGENCY CASH MEMO (Matching User Reference PDF)       */}
@@ -806,6 +812,7 @@ export const AgencyCashMemoModal: React.FC<AgencyCashMemoModalProps> = ({
 
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
