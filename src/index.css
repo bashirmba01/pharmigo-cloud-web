@@ -678,22 +678,89 @@ html:not(.dark) .tokari-wallet-card {
 /* ROUND 7 PHASE 3 — AWAIS DESIGN SYSTEM                */
 /* ==================================================== */
 
-/* Glass sidebar: frosted charcoal with emerald/gold ambient glow */
+/* Glass sidebar: Awais mortar & herbs artwork under frosted glass.
+   Artwork rides on ::before (slight blur = glass), a dark gradient on
+   ::after keeps nav text AA-readable over the darkest area; nav content
+   layers above via z-index. The panel stays dark in light theme too
+   (Awais style) — Sidebar.tsx carries `dark preserve-dark` so its
+   dark: text tokens apply in both themes. */
 .glass-sidebar {
-  background:
-    radial-gradient(420px 240px at 0% 0%, rgba(5, 150, 105, 0.16), transparent 65%),
-    radial-gradient(360px 220px at 100% 100%, rgba(212, 175, 55, 0.10), transparent 65%),
-    linear-gradient(180deg, rgba(17, 24, 21, 0.92), rgba(11, 16, 14, 0.96)) !important;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, #0d1512, #0a0f0d) !important;
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border-inline-end: 1px solid rgba(212, 175, 55, 0.16) !important;
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03), 12px 0 32px -18px rgba(0, 0, 0, 0.65);
+  border-inline-end: 1px solid rgba(212, 175, 55, 0.38) !important;
+  box-shadow:
+    inset -1px 0 0 rgba(245, 214, 123, 0.22),
+    10px 0 26px -10px rgba(212, 175, 55, 0.20),
+    12px 0 32px -18px rgba(0, 0, 0, 0.65);
 }
 
+.glass-sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: url('/sidebar-art.webp') right bottom / cover no-repeat;
+  filter: blur(1px) saturate(1.15) brightness(0.92);
+  transform: scale(1.03);
+  pointer-events: none;
+}
+
+.glass-sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(420px 240px at 0% 0%, rgba(5, 150, 105, 0.14), transparent 65%),
+    radial-gradient(360px 220px at 100% 100%, rgba(212, 175, 55, 0.08), transparent 65%),
+    linear-gradient(90deg, rgba(5, 11, 9, 0.90) 0%, rgba(5, 11, 9, 0.78) 45%, rgba(5, 11, 9, 0.56) 100%),
+    linear-gradient(180deg, rgba(5, 11, 9, 0.38) 0%, rgba(5, 11, 9, 0.08) 32%, rgba(5, 11, 9, 0.42) 100%);
+  pointer-events: none;
+}
+
+/* RTL: mirror art + gradient so the darkest side stays under the text */
+[dir="rtl"] .glass-sidebar {
+  box-shadow:
+    inset 1px 0 0 rgba(245, 214, 123, 0.22),
+    -10px 0 26px -10px rgba(212, 175, 55, 0.20),
+    -12px 0 32px -18px rgba(0, 0, 0, 0.65);
+}
+
+[dir="rtl"] .glass-sidebar::before {
+  background-position: left bottom;
+}
+
+[dir="rtl"] .glass-sidebar::after {
+  background:
+    radial-gradient(420px 240px at 100% 0%, rgba(5, 150, 105, 0.14), transparent 65%),
+    radial-gradient(360px 220px at 0% 100%, rgba(212, 175, 55, 0.08), transparent 65%),
+    linear-gradient(270deg, rgba(5, 11, 9, 0.90) 0%, rgba(5, 11, 9, 0.78) 45%, rgba(5, 11, 9, 0.56) 100%),
+    linear-gradient(180deg, rgba(5, 11, 9, 0.38) 0%, rgba(5, 11, 9, 0.08) 32%, rgba(5, 11, 9, 0.42) 100%);
+}
+
+.glass-sidebar > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Light theme: sidebar keeps the dark art panel (Awais style), never washed out */
 html:not(.dark) .glass-sidebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 249, 0.96)) !important;
-  border-inline-end: 1px solid rgba(5, 150, 105, 0.18) !important;
-  box-shadow: 12px 0 28px -20px rgba(15, 23, 42, 0.25);
+  background: linear-gradient(180deg, #0d1512, #0a0f0d) !important;
+  border-inline-end: 1px solid rgba(212, 175, 55, 0.38) !important;
+  box-shadow:
+    inset -1px 0 0 rgba(245, 214, 123, 0.22),
+    10px 0 26px -10px rgba(212, 175, 55, 0.20),
+    12px 0 32px -18px rgba(0, 0, 0, 0.65);
+}
+
+html:not(.dark) [dir="rtl"] .glass-sidebar {
+  box-shadow:
+    inset 1px 0 0 rgba(245, 214, 123, 0.22),
+    -10px 0 26px -10px rgba(212, 175, 55, 0.20),
+    -12px 0 32px -18px rgba(0, 0, 0, 0.65);
 }
 
 /* Active nav item: emerald fill + gold glow indicator */
@@ -780,6 +847,57 @@ html:not(.dark) .kpi-card .text-slate-500 {
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   border: 1px solid rgba(212, 175, 55, 0.22);
   box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Login hero art: same mortar & herbs artwork behind the glass card.
+   Dark variant layers art + dark gradient; light variant frosts it
+   white so dark brand text stays readable while art whispers through. */
+.login-art-panel,
+.login-art-panel-light {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.login-art-panel::before,
+.login-art-panel-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: url('/sidebar-art.webp') right bottom / cover no-repeat;
+  filter: blur(1px) saturate(1.15);
+  transform: scale(1.03);
+  pointer-events: none;
+}
+
+.login-art-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(420px 240px at 0% 0%, rgba(5, 150, 105, 0.14), transparent 65%),
+    linear-gradient(180deg, rgba(5, 11, 9, 0.84) 0%, rgba(5, 11, 9, 0.58) 45%, rgba(5, 11, 9, 0.80) 100%),
+    linear-gradient(90deg, rgba(5, 11, 9, 0.72) 0%, rgba(5, 11, 9, 0.40) 100%);
+  pointer-events: none;
+}
+
+.login-art-panel-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(255, 255, 255, 0.86) 50%, rgba(248, 250, 249, 0.80) 100%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.10) 100%);
+  pointer-events: none;
+}
+
+.login-art-panel > *,
+.login-art-panel-light > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* PIN pad keys */

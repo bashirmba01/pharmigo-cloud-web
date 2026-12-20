@@ -343,7 +343,7 @@ export const LoginScreen: React.FC = () => {
         <div className="w-full flex flex-col md:flex-row items-stretch gap-4 md:gap-6">
           
           {/* Left Card: Hero Card with Storefront Photo, Logo & Name */}
-          <div className={`${isDark ? 'login-glass' : 'bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between`}>
+          <div className={`${isDark ? 'login-glass login-art-panel' : 'login-art-panel-light bg-white/95 border border-emerald-700/20 shadow-[0_24px_50px_-20px_rgba(15,23,42,0.35)]'} flex-1 rounded-3xl p-5 sm:p-6 lg:p-8 flex flex-col justify-between`}>
           <div className="space-y-2.5 sm:space-y-3 text-center">
             {/* Brand Pill */}
             <div className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1 rounded-full bg-emerald-600/10 dark:bg-white/10 border border-emerald-600/25 dark:border-blue-200/30 text-[10px] sm:text-[11px] font-extrabold tracking-widest text-emerald-700 dark:text-blue-100">

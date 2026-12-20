@@ -107,3 +107,6 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [fbrOut], { stdio: 'inherit' });
+
+// Sidebar art tests (plain Node, no bundling needed).
+execFileSync(process.execPath, ['tests/sidebar-art.test.mjs'], { stdio: 'inherit' });
