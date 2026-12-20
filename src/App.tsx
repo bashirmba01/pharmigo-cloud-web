@@ -52,6 +52,7 @@ const CustomerLedger = React.lazy(() => import('./components/customers/CustomerL
 const SupplierDirectory = React.lazy(() => import('./components/suppliers/SupplierDirectory.tsx').then(m => ({ default: m.SupplierDirectory })));
 const PricingRulesMatrix = React.lazy(() => import('./components/pricing/PricingRulesMatrix.tsx').then(m => ({ default: m.PricingRulesMatrix })));
 const NarcoticRegister = React.lazy(() => import('./components/reports/NarcoticRegister.tsx').then(m => ({ default: m.NarcoticRegister })));
+const AdvancedPharmacyCenter = React.lazy(() => import('./components/advanced/AdvancedPharmacyCenter.tsx').then(m => ({ default: m.AdvancedPharmacyCenter })));
 const ExpenseTracker = React.lazy(() => import('./components/expenses/ExpenseTracker.tsx').then(m => ({ default: m.ExpenseTracker })));
 const StaffManagement = React.lazy(() => import('./components/staff/StaffManagement.tsx').then(m => ({ default: m.StaffManagement })));
 const PayrollSlips = React.lazy(() => import('./components/staff/PayrollSlips.tsx').then(m => ({ default: m.PayrollSlips })));
@@ -94,7 +95,7 @@ const AppContent: React.FC = () => {
   // Round 15 (D19): current section persists across reloads — restore
   // from URL hash first, then localStorage; keep both in sync.
   const [currentTab, setCurrentTab] = useState<NavTab>(() => {
-    const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
+    const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'advanced', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
     try {
       const fromHash = window.location.hash.replace('#/', '').replace('#', '') as NavTab;
       if (valid.includes(fromHash)) return fromHash;
@@ -116,7 +117,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     const onHashChange = () => {
-      const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
+      const valid: NavTab[] = ['dashboard', 'partners', 'pos', 'purchase', 'returns', 'sales', 'inventory', 'customers', 'suppliers', 'pricing', 'narcotics', 'advanced', 'expenses', 'staff', 'payroll', 'reports', 'settings'];
       const fromHash = window.location.hash.replace('#/', '').replace('#', '') as NavTab;
       if (valid.includes(fromHash)) setCurrentTab(fromHash);
     };
@@ -299,6 +300,7 @@ const AppContent: React.FC = () => {
           {currentTab === 'suppliers' && <SupplierDirectory />}
           {currentTab === 'pricing' && <PricingRulesMatrix />}
           {currentTab === 'narcotics' && <NarcoticRegister />}
+          {currentTab === 'advanced' && <AdvancedPharmacyCenter />}
           {currentTab === 'expenses' && <ExpenseTracker />}
           {currentTab === 'staff' && <StaffManagement />}
           {currentTab === 'payroll' && <PayrollSlips />}
