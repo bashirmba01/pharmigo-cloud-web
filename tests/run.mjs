@@ -64,3 +64,13 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [slipOut], { stdio: 'inherit' });
+const uiuxOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-uiux-tests-')), 'uiux-perf.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/uiux-perf.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: uiuxOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [uiuxOut], { stdio: 'inherit' });

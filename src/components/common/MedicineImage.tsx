@@ -40,7 +40,7 @@ export const DOSAGE_PRESETS: { id: DosageCategory; label: string; icon: string; 
   { id: 'Sachets & Powders', label: 'Sachets (ساشے)', icon: '📦', bg: 'from-teal-500/20 to-emerald-500/10 text-teal-400 border-teal-500/30' }
 ];
 
-export const MedicineImage: React.FC<MedicineImageProps> = ({
+export const MedicineImage: React.FC<MedicineImageProps> = React.memo(function MedicineImage({
   product,
   name,
   category,
@@ -48,7 +48,7 @@ export const MedicineImage: React.FC<MedicineImageProps> = ({
   isNarcotic,
   size = 'md',
   className = ''
-}) => {
+}: MedicineImageProps) {
   const resolvedName = name || product?.name || product?.productName || '';
   const resolvedCategory = category || product?.category || 'Tablets';
   const resolvedImage = image || product?.image;
@@ -67,6 +67,8 @@ export const MedicineImage: React.FC<MedicineImageProps> = ({
         <img
           src={resolvedImage}
           alt={resolvedName}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover"
           onError={(e) => {
             // fallback if custom image fails to load
@@ -171,4 +173,4 @@ export const MedicineImage: React.FC<MedicineImageProps> = ({
       )}
     </div>
   );
-};
+});

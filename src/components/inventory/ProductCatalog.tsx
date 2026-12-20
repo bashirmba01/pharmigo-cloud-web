@@ -15,6 +15,7 @@ import {
 import { sound } from '../../services/soundService.ts';
 import { BulkProductImportModal } from './BulkProductImportModal.tsx';
 import { ModalShell, ConfirmModal } from '../common/ModalShell.tsx';
+import { EmptyState } from '../common/EmptyState.tsx';
 import { exportProductsToCsv, downloadCsvFile } from '../../utils/csvParser.ts';
 
 export const ProductCatalog: React.FC = () => {
@@ -193,15 +194,31 @@ export const ProductCatalog: React.FC = () => {
     setCurrentPage(1);
   }, [search, categoryFilter, selectedBranch]);
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = 
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.salt.toLowerCase().includes(search.toLowerCase()) ||
-      p.sku.toLowerCase().includes(search.toLowerCase()) ||
-      p.company.toLowerCase().includes(search.toLowerCase());
-    const matchesCat = categoryFilter === 'all' || p.category === categoryFilter;
-    return matchesSearch && matchesCat;
-  });
+  // UI/UX performance: memoize the catalog filter (10k+ products) and
+  // group batches by product once, instead of rescanning both lists
+  // on every render / per product card.
+  const filteredProducts = useMemo(() => {
+    const q = search.toLowerCase();
+    return products.filter(p => {
+      const matchesSearch =
+        p.name.toLowerCase().includes(q) ||
+        p.salt.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.company.toLowerCase().includes(q);
+      const matchesCat = categoryFilter === 'all' || p.category === categoryFilter;
+      return matchesSearch && matchesCat;
+    });
+  }, [products, search, categoryFilter]);
+
+  const batchesByProduct = useMemo(() => {
+    const map = new Map<string, MedicineBatch[]>();
+    for (const b of batches) {
+      const list = map.get(b.productId);
+      if (list) list.push(b);
+      else map.set(b.productId, [b]);
+    }
+    return map;
+  }, [batches]);
 
   const totalItems = filteredProducts.length;
   const isAll = pageSize === -1;
@@ -553,10 +570,16 @@ export const ProductCatalog: React.FC = () => {
       </div>
 
       {/* Products & Batches Grid (3 Medicines Per Line) */}
+      {paginatedProducts.length === 0 && (
+        <EmptyState
+          icon="📦"
+          title="Koi dawai nahi mili"
+          hint="Search ya category filter badal kar dekhen — ya nayi dawai add karen."
+        />
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-16">
         {paginatedProducts.map(product => {
-          const prodBatches = batches.filter(b => {
-            if (b.productId !== product.id) return false;
+          const prodBatches = (batchesByProduct.get(product.id) ?? []).filter(b => {
             if (effectiveBranch === 'all') return true;
             const bAg = (b.agencyId || 'central').toLowerCase().trim();
             const eff = (effectiveBranch || 'central').toLowerCase().trim();

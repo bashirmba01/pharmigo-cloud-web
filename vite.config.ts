@@ -482,6 +482,11 @@ export default defineConfig({
         manualChunks: (id: string) => {
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/scheduler')) return 'vendor-react'
           if (id.includes('node_modules/@supabase')) return 'vendor-supabase'
+          // UI/UX performance pass: icons + QR libs change rarely —
+          // keep them in long-lived vendor chunks so app updates
+          // don't invalidate them in the browser cache.
+          if (id.includes('node_modules/lucide-react')) return 'vendor-icons'
+          if (id.includes('node_modules/qrcode')) return 'vendor-qr'
           return undefined
         },
       },
