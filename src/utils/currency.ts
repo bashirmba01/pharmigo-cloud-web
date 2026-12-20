@@ -353,6 +353,19 @@ export const clampDiscountPercent = (
   return { percent: Math.min(req, cap), exceeded: req > cap };
 };
 
+/** Amount-form of the discount cap: clamp a discount amount so its
+ *  effective percent of the base never exceeds the admin cap. */
+export const clampDiscountAmount = (
+  requestedAmount: number | null | undefined,
+  baseAmount: number | null | undefined,
+  maxAllowedPercent: number | null | undefined
+): number => {
+  const base = Math.max(0, Number(baseAmount) || 0);
+  const req = Math.max(0, Number(requestedAmount) || 0);
+  const capAmt = (base * clampDiscountPercent(100, maxAllowedPercent).percent) / 100;
+  return Math.round(Math.min(req, capAmt, base) * 100) / 100;
+};
+
 export const getCurrencySymbol = (settings?: Partial<StoreSettings>): string => {
   return settings?.currencySymbol || 'Rs';
 };
