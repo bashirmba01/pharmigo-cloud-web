@@ -892,7 +892,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
       };
     }
 
-    db.deleteProduct(target.id);
+    const deleted = db.deleteProduct(target.id); if (!deleted) { /* guarded */ }
     window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products' } }));
 
     let text = '';
@@ -1429,7 +1429,10 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
             executedCloudAction = true;
             actionButtons = [{ label: `🚀 Open ${String(act.tab)}`, tab: String(act.tab) as NavTab }];
           } else if (act.type === 'add_medicine' && act.name) {
-            const mrp = Number(String(act.price || '0').replace(/[^0-9.]/g, '')) || 50;
+            const mrp = Number(String(act.price || '0').replace(/[^0-9.]/g, '')) || 0;
+            if (mrp <= 0 || !window.confirm(`AI action: ${String(act.name)} Rs ${mrp} par catalog me add karen?`)) {
+              replyText = `${replyText}\n\n⚠️ Medicine add nahi hua — price/confirmation durust nahi tha.`;
+            } else {
             db.saveProduct({
               id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               name: String(act.name).trim(),
@@ -1453,12 +1456,14 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
             executedCloudAction = true;
             replyText = `${replyText}\n\n✅ **Catalog Updated:** **${String(act.name).trim()}** saved with 0 stock (record Purchase Invoice to add stock).`;
             actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+            }
           } else if (act.type === 'update_medicine' && act.name && act.price) {
             const want = String(act.name).toLowerCase().trim();
-            const target = db.getProducts().find((p) => p.name.toLowerCase().includes(want) || want.includes(p.name.toLowerCase()));
+            const matches = db.getProducts().filter((p) => p.name.toLowerCase() === want);
+            const target = matches.length === 1 ? matches[0] : undefined;
             const newPrice = Number(String(act.price).replace(/[^0-9.]/g, '')) || 0;
-            if (target && newPrice > 0) {
-              db.saveProduct({ ...target, salePrice: newPrice, mrp: newPrice, tp: Math.round(newPrice * 0.85 * 100) / 100 });
+            if (target && newPrice > 0 && window.confirm(`AI action: ${target.name} ki sale price Rs ${newPrice} karen? TP change nahi hoga.`)) {
+              db.saveProduct({ ...target, salePrice: newPrice, mrp: Math.max(target.mrp, newPrice) });
               window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products', count: 1 } }));
               setRefreshKey((k) => k + 1);
               executedCloudAction = true;
@@ -1467,18 +1472,22 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
             }
           } else if (act.type === 'delete_medicine' && act.name) {
             const want = String(act.name).toLowerCase().trim();
-            const target = db.getProducts().find((p) => p.name.toLowerCase().includes(want) || want.includes(p.name.toLowerCase()));
-            if (target) {
-              db.deleteProduct(target.id);
+            const matches = db.getProducts().filter((p) => p.name.toLowerCase() === want);
+            const target = matches.length === 1 ? matches[0] : undefined;
+            if (target && window.confirm(`AI action: ${target.name} delete karen? Stock/history wala product delete nahi hoga.`)) {
+              const deleted = db.deleteProduct(target.id);
+              if (!deleted) { replyText = `${replyText}\n\n⚠️ ${target.name} delete nahi hua — stock ya sale history mojood hai.`; }
+              else {
               window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: 'products', count: 1 } }));
               setRefreshKey((k) => k + 1);
               executedCloudAction = true;
               replyText = `${replyText}\n\n🗑️ **Medicine Removed:** **${target.name}** deleted from catalog.`;
               actionButtons = [{ label: '📦 View Inventory', tab: 'inventory' }];
+              }
             }
           } else if (act.type === 'add_expense' && act.amount) {
             const amt = Number(String(act.amount).replace(/[^0-9.]/g, '')) || 0;
-            if (amt > 0) {
+            if (amt > 0 && amt <= 100000 && window.confirm(`AI action: Rs ${amt} expense record karen?`)) {
               db.addExpense({
                 id: `exp_${Date.now()}`,
                 category: 'Operational',
