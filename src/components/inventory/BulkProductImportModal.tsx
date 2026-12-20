@@ -189,11 +189,16 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
     let totalSkipped = 0;
     let totalBatches = 0;
 
-    const defaultExpDate = (() => {
-      const d = new Date();
-      d.setFullYear(d.getFullYear() + 2);
-      return d.toISOString().split('T')[0];
-    })();
+    const parseSigned = (v: string | undefined): number => {
+      const raw = String(v || '').replace(/,/g, '').trim();
+      const m = raw.match(/-?\d+(?:\.\d+)?/);
+      return m ? Number(m[0]) : NaN;
+    };
+    const stableId = (prefix: string, key: string) => {
+      let h = 7;
+      for (const ch of key) h = ((h * 31) + ch.charCodeAt(0)) | 0;
+      return `${prefix}_${Math.abs(h).toString(36)}`;
+    };
 
     const targetAgencyObj = agencies.find(a => a.id === targetAgency);
 
@@ -210,15 +215,18 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
           return;
         }
 
-        const tp = parseFloat((row[tpCol] || '0').replace(/[^0-9.]/g, '')) || 0;
-        let mrp = parseFloat((row[mrpCol] || '0').replace(/[^0-9.]/g, '')) || 0;
-        if (mrp <= 0 && tp > 0) mrp = Math.round(tp * 1.15); // standard 15% margin fallback
-
-        const packSize = parseInt((row[packCol] || '20').replace(/[^0-9]/g, ''), 10) || 20;
+        const tp = parseSigned(row[tpCol]);
+        const mrp = parseSigned(row[mrpCol]);
+        if (!Number.isFinite(tp) || tp < 0 || !Number.isFinite(mrp) || mrp <= 0 || tp > mrp) {
+          totalSkipped++;
+          return;
+        }
+        const packSizeRaw = parseSigned(row[packCol]);
+        const packSize = Number.isFinite(packSizeRaw) && packSizeRaw > 0 ? Math.round(packSizeRaw) : 20;
         const rawNarc = (row[narcCol] || '').toLowerCase().trim();
         const isNarcotic = rawNarc === 'yes' || rawNarc === '1' || rawNarc === 'true' || rawNarc.includes('ن');
 
-        const prodId = `p_imp_${Date.now()}_${i + rowIdx}_${Math.random().toString(36).slice(2, 6)}`;
+        const prodId = stableId('p_imp', `${(row[skuCol] || '').trim().toLowerCase()}|${prodName.toLowerCase()}|${(row[companyCol] || '').trim().toLowerCase()}`);
 
         const product: Product = {
           id: prodId,
@@ -235,7 +243,7 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
           brand: (row[companyCol] || 'General').trim(),
           rackLocation: (row[rackCol] || 'Shelf A-1').trim(),
           isNarcotic,
-          minStockAlert: parseInt((row[minCol] || '10').replace(/[^0-9]/g, ''), 10) || 10,
+          minStockAlert: Math.max(0, Math.round(parseSigned(row[minCol]) || 10)),
           isActive: true,
           agencyId: targetAgency === 'all' ? undefined : targetAgency,
           agencyName: targetAgencyObj ? targetAgencyObj.name : undefined
@@ -245,13 +253,16 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
 
         // Check if opening stock batch should be created
         if (createOpeningBatches && stockCol) {
-          const stockQty = parseFloat((row[stockCol] || '0').replace(/[^0-9.]/g, '')) || 0;
-          if (stockQty > 0) {
-            const batchNo = (row[batchCol] || '').trim() || `OPN-${Math.floor(1000 + Math.random() * 9000)}`;
-            const expiryDate = (row[expCol] || '').trim() || defaultExpDate;
-
+          const stockQty = parseSigned(row[stockCol]);
+          if (Number.isFinite(stockQty) && stockQty > 0) {
+            const batchNo = (row[batchCol] || '').trim();
+            const expiryDate = (row[expCol] || '').trim();
+            if (!batchNo || !expiryDate || Number.isNaN(Date.parse(expiryDate))) {
+              totalSkipped++;
+              return;
+            }
             const batch: MedicineBatch = {
-              id: `b_opn_${Date.now()}_${i + rowIdx}`,
+              id: stableId('b_opn', `${prodId}|${batchNo.toUpperCase()}|${expiryDate}|${targetAgency}`),
               productId: product.id,
               productName: product.name,
               batchNo: batchNo.toUpperCase(),
@@ -279,7 +290,12 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
       totalSkipped += res.skipped;
 
       if (chunkBatches.length > 0) {
-        const batchesAdded = db.saveBatchesBulk(chunkBatches);
+        const finalProducts = db.getProducts();
+        const resolvedBatches = chunkBatches.map(b => {
+          const final = finalProducts.find(fp => fp.id === b.productId) || finalProducts.find(fp => fp.name.trim().toLowerCase() === b.productName.trim().toLowerCase());
+          return final ? { ...b, productId: final.id, productName: final.name } : b;
+        }).filter(b => finalProducts.some(fp => fp.id === b.productId));
+        const batchesAdded = db.saveBatchesBulk(resolvedBatches);
         totalBatches += batchesAdded;
       }
 
