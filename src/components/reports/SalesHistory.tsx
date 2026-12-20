@@ -3,7 +3,8 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { SaleInvoice, PaymentMode } from '../../types/pharmacy.ts';
-import { formatMoney } from '../../utils/money.ts';
+import { formatMoney, cashCollected, digitalCollected, creditOutstanding, isRevenueSale } from '../../utils/money.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { 
   buildInvoiceWhatsAppUrl, 
   buildInvoiceSmsUrl, 
@@ -49,6 +50,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
   const [datePreset, setDatePreset] = useState<'all' | 'today' | 'yesterday' | '7days' | 'month' | 'custom'>('all');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  const customRangeError = datePreset === 'custom' && startDate && endDate && startDate > endDate ? 'Start date end date se baad hai — dates durust karen.' : '';
   const [showPrintReportModal, setShowPrintReportModal] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -186,7 +188,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
     } else if (datePreset === 'yesterday') {
       list = list.filter(s => toPktDate(s.soldAt) === yesterdayStr);
     } else if (datePreset === '7days') {
-      list = list.filter(s => new Date(s.soldAt).getTime() >= sevenDaysAgo);
+      const sevenDayCutoff = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); list = list.filter(s => toPktDate(s.soldAt) >= sevenDayCutoff);
     } else if (datePreset === 'month') {
       list = list.filter(s => toPktDate(s.soldAt).startsWith(thisMonthPrefix));
     } else if (datePreset === 'custom') {
@@ -234,10 +236,10 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       'Doctor / Clinic',
       'Items Count',
       'Payment Mode',
-      'Gross Total (PKR)',
+      'Subtotal Gross (PKR)',
       'Discount (PKR)',
       'Returned (PKR)',
-      'Net Paid (PKR)',
+      'Net Total (PKR)',
       'Payment Status',
       'Order Type'
     ];
@@ -270,7 +272,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
     });
 
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent.replace(/^data:text\/csv;charset=utf-8,/, ''));
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     const dateLabel = datePreset === 'custom' && startDate && endDate ? `${startDate}_to_${endDate}` : datePreset;
@@ -315,7 +317,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         day.grossRevenue,
         day.discounts,
         day.returned,
-        day.grossRevenue,
+        day.netRevenue,
         day.cash,
         day.digital,
         day.credit
@@ -323,7 +325,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
     });
 
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent.replace(/^data:text\/csv;charset=utf-8,/, ''));
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     const dateLabel = datePreset === 'custom' && startDate && endDate ? `${startDate}_to_${endDate}` : datePreset;
@@ -352,7 +354,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
         return;
       }
 
-      if (s.status === 'returned' || s.totalAmount === 0) {
+      if (s.status === 'returned' || s.status === 'cancelled' || s.totalAmount === 0) {
         totalReturned += (s.returnedAmount || 0);
         return;
       }
@@ -362,36 +364,13 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       totalDiscount += (s.discountAmount || 0);
       totalReturned += (s.returnedAmount || 0);
 
-      // paidAmount & balanceDue are already reduced when refunds are processed in db.processInvoiceReturn
-      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
-
-      if (s.paymentMode === 'cash') {
-        totalCash += effectivePaid;
-      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
-        totalDigital += effectivePaid;
-      } else if (s.paymentMode === 'split') {
-        totalCash += Math.max(0, s.splitDetails?.cashAmount || 0);
-        totalDigital += Math.max(0, s.splitDetails?.digitalAmount || 0);
-      } else if (s.paymentMode === 'credit') {
-        const cust = s.customerId ? db.getCustomers().find(c => c.id === s.customerId) : undefined;
-        if (cust && cust.currentDue <= 0) {
-          totalCash += Math.max(0, s.totalAmount || 0);
-        } else {
-          totalCredit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
-        }
-      }
+      // Master sweep: shared cash/digital/credit definitions — change is
+      // subtracted, the paid part of a credit sale counts as cash, and
+      // cash+digital+credit always foots to revenue.
+      totalCash += cashCollected(s);
+      totalDigital += digitalCollected(s);
+      totalCredit += creditOutstanding(s);
     });
-
-    // Ensure totalCredit reflects net unpaid Khata rather than inflated settled bills
-    const allCustMap = new Map(db.getCustomers().map(c => [c.id, Math.max(0, c.currentDue || 0)]));
-    if (selectedCounter === 'all' && selectedEmployee === 'all' && datePreset === 'all') {
-      const custSeenIds = new Set(filteredSales.filter(s => s.paymentMode === 'credit' && s.customerId).map(s => s.customerId!));
-      if (custSeenIds.size > 0) {
-        let actualUnpaid = 0;
-        custSeenIds.forEach(cid => { actualUnpaid += (allCustMap.get(cid) ?? 0); });
-        totalCredit = Math.min(totalCredit, actualUnpaid);
-      }
-    }
 
     return {
       totalRevenue,
@@ -416,6 +395,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       pendingCount: number;
       pendingRevenue: number;
       grossRevenue: number;
+      netRevenue: number;
       discounts: number;
       cash: number;
       digital: number;
@@ -426,7 +406,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
     }> = {};
 
     filteredSales.forEach(s => {
-      const dStr = s.soldAt ? s.soldAt.split('T')[0] : 'Unknown Date';
+      // Master sweep: group by PKT calendar day — the same day the
+      // filters use (UTC prefix put early-morning PKT sales a day back).
+      const dStr = s.soldAt ? getLocalDateKey(s.soldAt) : 'Unknown Date';
       if (!map[dStr]) {
         map[dStr] = {
           dateStr: dStr,
@@ -435,6 +417,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
           pendingCount: 0,
           pendingRevenue: 0,
           grossRevenue: 0,
+          netRevenue: 0,
           discounts: 0,
           cash: 0,
           digital: 0,
@@ -459,28 +442,20 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
       if (s.status === 'pending_payment') {
         day.pendingCount += 1;
         day.pendingRevenue += (s.totalAmount || 0);
-      } else if (s.status === 'returned' || s.totalAmount === 0) {
+      } else if (s.status === 'returned' || s.status === 'cancelled' || s.totalAmount === 0) {
         day.returned += (s.returnedAmount || 0);
       } else {
         day.settledCount += 1;
-        day.grossRevenue += (s.totalAmount || 0);
+        // Gross = pre-discount subtotal; net revenue = totalAmount.
+        day.grossRevenue += (s.subtotal || 0);
+        day.netRevenue += (s.totalAmount || 0);
         day.discounts += (s.discountAmount || 0);
         day.returned += (s.returnedAmount || 0);
         day.counters[cnt].revenue += (s.totalAmount || 0);
         day.salesmen[emp].revenue += (s.totalAmount || 0);
-
-        const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
-
-        if (s.paymentMode === 'cash') {
-          day.cash += effectivePaid;
-        } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
-          day.digital += effectivePaid;
-        } else if (s.paymentMode === 'split') {
-          day.cash += Math.max(0, s.splitDetails?.cashAmount || 0);
-          day.digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
-        } else if (s.paymentMode === 'credit') {
-          day.credit += Math.max(0, s.balanceDue !== undefined ? s.balanceDue : s.totalAmount);
-        }
+        day.cash += cashCollected(s);
+        day.digital += digitalCollected(s);
+        day.credit += creditOutstanding(s);
       }
     });
 
@@ -601,6 +576,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
                   setDatePreset('all');
                   setStartDate('');
                   setEndDate('');
+                  setSearch('');
                 }}
                 className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 font-bold text-xs flex items-center gap-1 border border-rose-200 dark:border-rose-800/60 transition-colors cursor-pointer"
                 title="Reset all filters to default"
@@ -629,7 +605,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
               <option value="all">📍 All Counters / تمام کاؤنٹرز ({rawSales.length})</option>
               {availableCounters.map(cnt => {
                 const cntMatch = cnt.match(/counter\s*(\d+)/i);
-                const count = rawSales.filter(s => {
+                const count = rawSales.filter(s => s.status !== 'pending_payment' && s.status !== 'cancelled').filter(s => {
                   if (!s.counterNo) return false;
                   if (s.counterNo === cnt) return true;
                   return cntMatch ? (s.counterNo.match(/counter\s*(\d+)/i)?.[1] === cntMatch[1]) : false;
@@ -656,7 +632,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
             >
               <option value="all">👤 All Staff / تمام ملازمین</option>
               {availableEmployees.map(emp => {
-                const count = rawSales.filter(s => 
+                const count = rawSales.filter(s => s.status !== 'pending_payment' && s.status !== 'cancelled').filter(s => 
                   (s.salesmanName && s.salesmanName.toLowerCase().includes(emp.toLowerCase())) ||
                   (s.cashierName && s.cashierName.toLowerCase().includes(emp.toLowerCase()))
                 ).length;
@@ -690,6 +666,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
           </div>
 
           {/* 4. Custom Date Range Pickers (or Quick Stats) */}
+          {customRangeError && <div className="text-[11px] font-bold text-rose-500">{customRangeError}</div>}
           {datePreset === 'custom' ? (
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -977,7 +954,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ branchId, isPartnerP
 
                         {/* Net Settled Revenue */}
                         <td className="py-3.5 px-4 text-end font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                          {formatMoney(day.grossRevenue, settings.currencySymbol)}
+                          {formatMoney(day.netRevenue, settings.currencySymbol)}
                         </td>
 
                         {/* Action: Inspect Day */}
