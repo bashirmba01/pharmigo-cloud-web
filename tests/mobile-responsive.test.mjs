@@ -78,6 +78,29 @@ check('purchase: form grids stack', purchase.includes('grid grid-cols-1 sm:grid-
 // Global: no page-level horizontal scroll
 check('css: html/body overflow-x clip', css.includes('overflow-x: clip'));
 
+// 9. Virtual-mobile QA round (390x844 Playwright, 2026-12-20)
+const memo = read('src/components/print/AgencyCashMemoModal.tsx');
+const thermal = read('src/components/print/ThermalReceiptModal.tsx');
+const login = read('src/components/auth/LoginScreen.tsx');
+const advanced = read('src/components/advanced/AdvancedPharmacyCenter.tsx');
+const aiWidget = read('src/components/ai/PharmigoAIAssistantWidget.tsx');
+const db = read('src/services/db.ts');
+check('receipt modal: portaled to body (fixed not ancestor-relative)', memo.includes('createPortal(') && memo.includes('document.body'));
+check('receipt modal: 92dvh cap + internal scroll', memo.includes('max-h-[92dvh]') && memo.includes('flex-1 min-h-0 overflow-y-auto'));
+check('thermal modal: portaled + 92dvh cap', thermal.includes('createPortal(') && thermal.includes('max-h-[92dvh]'));
+check('css: sticky first col opaque (no show-through overlap)', css.includes('linear-gradient(var(--theme-card-bg), var(--theme-card-bg)), var(--theme-bg)'));
+check('pos: counter select truncates on mobile', pos.includes('max-w-[168px] sm:max-w-none truncate'));
+check('pos: qty buttons 40px tap targets', pos.includes('w-10 h-10 grid place-items-center'));
+check('pos: unit select 40px tap target', pos.includes('min-h-[40px] rounded-lg bg-slate-100'));
+check('login: dvh height + compact mobile hero', login.includes('min-h-[100dvh]') && login.includes('hidden sm:block text-xs text-slate-600'));
+check('advanced: tabs shrink-0 in scroll row', advanced.includes('shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px]'));
+check('advanced: reorder table min width scrolls', advanced.includes('min-w-[620px] w-full'));
+check('inventory: category input min-w-0 (Add not clipped)', catalog.includes('flex-1 min-w-0 py-2 px-3 min-h-[44px]'));
+check('ai widget: below modals, above mobile bars', aiWidget.includes('z-10 select-none') && aiWidget.includes('bottom-[calc(10rem+env(safe-area-inset-bottom))]'));
+check('sidebar: group labels >= 11px', sidebar.includes('text-[11px] font-black uppercase tracking-wider'));
+check('db: boot-race persist guard (no seed clobber before IDB load)', db.includes('this.idbLoaded.has(STORAGE_KEYS.EMPLOYEES)') && db.includes('this.idbLoaded.has(STORAGE_KEYS.AGENCIES)'));
+check('db: pull preserves local credential hash', db.includes('normalizeCredentialRows(val, Array.isArray(prev) ? prev : undefined)'));
+
 if (failures.length) {
   console.error(`mobile-responsive: ${passed} passed, ${failures.length} FAILED`);
   for (const f of failures) console.error('  ✗', f);
