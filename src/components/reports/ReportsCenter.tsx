@@ -2,7 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
-import { formatMoney } from '../../utils/money.ts';
+import { formatMoney, cashCollected, digitalCollected, creditOutstanding, isRevenueSale } from '../../utils/money.ts';
+import { getLocalDateKey } from '../../utils/dateTime.ts';
 import { analyzeBatchExpiry } from '../../utils/fefo.ts';
 import { matchesExpiryFilter } from '../../utils/expiryBuckets.ts';
 import { Product, MedicineBatch, Customer, Expense, SaleInvoice } from '../../types/pharmacy.ts';
@@ -72,9 +73,10 @@ export const ReportsCenter: React.FC = () => {
     return db.getSales(effectiveBranch);
   }, [effectiveBranch, isSuperAdmin, refreshKey]);
 
-  // Strictly exclude pending_payment counter bills from collected sales revenue & financial analytics!
+  // Master sweep: revenue excludes pending AND cancelled bills
+  // (cancelled tokens previously inflated Revenue/P&L/doctor volume).
   const settledSales = useMemo(() => {
-    return rawSales.filter(s => s.status !== 'pending_payment');
+    return rawSales.filter(s => s.status !== 'pending_payment' && s.status !== 'cancelled');
   }, [rawSales]);
 
   const pendingSales = useMemo(() => {
@@ -134,8 +136,8 @@ export const ReportsCenter: React.FC = () => {
     if (salesTimeframe === 'today') {
       list = list.filter(s => toPktDate(s.soldAt) === todayStr);
     } else if (salesTimeframe === '7days') {
-      const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).getTime();
-      list = list.filter(s => new Date(s.soldAt).getTime() >= cutoff);
+      const cutoffKey = getLocalDateKey(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+      list = list.filter(s => toPktDate(s.soldAt) >= cutoffKey);
     } else if (salesTimeframe === 'month') {
       const monthPrefix = todayStr.substring(0, 7);
       list = list.filter(s => toPktDate(s.soldAt).startsWith(monthPrefix));
@@ -168,37 +170,18 @@ export const ReportsCenter: React.FC = () => {
         pendingAmt += (s.totalAmount || 0);
         return;
       }
-      if (s.status === 'returned' || s.totalAmount === 0) {
+      if (s.status === 'returned' || s.status === 'cancelled' || s.totalAmount === 0) {
         return;
       }
       settledCount += 1;
       revenue += (s.totalAmount || 0);
       discounts += (s.discountAmount || 0);
-      const effectivePaid = Math.max(0, s.paidAmount !== undefined ? s.paidAmount : s.totalAmount);
-      if (s.paymentMode === 'cash') {
-        cash += Math.max(0, effectivePaid - (s.changeAmount || 0));
-      } else if (s.paymentMode === 'card' || s.paymentMode === 'bank') {
-        digital += effectivePaid;
-      } else if (s.paymentMode === 'split') {
-        cash += Math.max(0, s.splitDetails?.cashAmount || 0);
-        digital += Math.max(0, s.splitDetails?.digitalAmount || 0);
-      } else if (s.paymentMode === 'credit') {
-        const due = s.balanceDue !== undefined ? Math.max(0, s.balanceDue) : Math.max(0, s.totalAmount - (s.paidAmount || 0));
-        cash += Math.max(0, (s.totalAmount || 0) - due);
-        credit += due;
-      }
+      // Master sweep: one shared cash/digital/credit definition
+      // (utils/money) so every screen foots: cash+digital+credit=revenue.
+      cash += cashCollected(s);
+      digital += digitalCollected(s);
+      credit += creditOutstanding(s);
     });
-
-    if (salesCounterFilter === 'all' && salesTimeframe === 'all') {
-      const custCreditIds = new Set(filteredAuditSales.filter(s => s.paymentMode === 'credit' && s.customerId).map(s => s.customerId!));
-      if (custCreditIds.size > 0) {
-        let actualUnpaid = 0;
-        custCreditIds.forEach(cid => {
-          actualUnpaid += Math.max(0, allCustomers.find(c => c.id === cid)?.currentDue || 0);
-        });
-        credit = Math.min(credit, actualUnpaid);
-      }
-    }
 
     return { revenue, cash, digital, credit, discounts, pendingCount, pendingAmt, settledCount };
   }, [filteredAuditSales, allCustomers, salesCounterFilter, salesTimeframe]);
@@ -246,7 +229,7 @@ export const ReportsCenter: React.FC = () => {
   // already-expired batches appear ONLY under "Already Expired".
   const [expiryFilter, setExpiryFilter] = useState<'all' | 'expired' | '30d' | '90d'>('30d');
   const filteredBatches = useMemo(() => {
-    return batches.filter(b => matchesExpiryFilter(analyzeBatchExpiry(b.expiryDate).daysLeft, expiryFilter));
+    return batches.filter(b => (b.stockQty || 0) > 0 && matchesExpiryFilter(analyzeBatchExpiry(b.expiryDate).daysLeft, expiryFilter));
   }, [batches, expiryFilter]);
   // KPI cards derive from the SAME filtered set as the table rows.
   const expiryKpis = useMemo(() => ({
@@ -256,21 +239,35 @@ export const ReportsCenter: React.FC = () => {
     value: filteredBatches.reduce((s, b) => s + (b.stockQty || 0) * (b.salePrice || b.mrp || 0), 0),
   }), [filteredBatches]);
 
-  // Tab 4: Valuation Computation
+  // Tab 4: Valuation Computation (master sweep: single source —
+  // salePrice basis, expired stock excluded from retail value)
+  const valuation = db.getInventoryValuation(batches);
   const totalStockUnits = batches.reduce((s, b) => s + b.stockQty, 0);
-  const totalCostValue = batches.reduce((s, b) => s + (b.stockQty * (b.purchaseRate !== undefined ? b.purchaseRate : b.tp)), 0);
-  const totalSaleValue = batches.reduce((s, b) => s + (b.stockQty * b.mrp), 0);
-  const potentialGrossMargin = totalSaleValue - totalCostValue;
+  const totalCostValue = valuation.costValue;
+  const totalSaleValue = valuation.retailValue;
+  const potentialGrossMargin = valuation.potentialProfit;
 
-  // Tab 5: Profit & Loss Computation (using settledSales & real batch COGS!)
-  const totalSalesRevenue = Math.round(settledSales.reduce((s, sale) => s + sale.totalAmount, 0) * 100) / 100;
-  const actualCogs = Math.round(settledSales.reduce((s, sale) => s + db.getTotalSaleCost(sale), 0) * 100) / 100;
+  // Tab 5: Profit & Loss Computation (master sweep: period-scoped —
+  // lifetime profit labelled as current was misleading)
+  const [pnlPeriod, setPnlPeriod] = useState<'all' | 'today' | '7days' | 'month'>('month');
+  const pnlInPeriod = (iso?: string) => {
+    if (pnlPeriod === 'all' || !iso) return pnlPeriod === 'all';
+    const key = getLocalDateKey(iso);
+    const todayKey = getLocalDateKey();
+    if (pnlPeriod === 'today') return key === todayKey;
+    if (pnlPeriod === 'month') return key.startsWith(todayKey.slice(0, 7));
+    const cutoffKey = getLocalDateKey(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+    return key >= cutoffKey;
+  };
+  const pnlSales = settledSales.filter(s => pnlInPeriod(s.soldAt));
+  const totalSalesRevenue = Math.round(pnlSales.reduce((s, sale) => s + sale.totalAmount, 0) * 100) / 100;
+  const actualCogs = Math.round(pnlSales.reduce((s, sale) => s + db.getTotalSaleCost(sale), 0) * 100) / 100;
   const grossProfit = Math.round((totalSalesRevenue - actualCogs) * 100) / 100;
   const operatingExpenses = useMemo(() => expenses.filter(e => {
     const cat = (e.category || '').toLowerCase();
-    return !cat.includes('handover') && !cat.includes('distributor payment') && !cat.includes('supplier payment');
+    return !cat.includes('handover') && !cat.includes('distributor payment') && !cat.includes('supplier payment') && !cat.includes('stock purchase');
   }), [expenses]);
-  const totalExpenses = Math.round(operatingExpenses.reduce((s, e) => s + e.amount, 0) * 100) / 100;
+  const totalExpenses = Math.round(operatingExpenses.filter(e => pnlInPeriod(e.spentOn as string)).reduce((s, e) => s + e.amount, 0) * 100) / 100;
   const netProfit = Math.round((grossProfit - totalExpenses) * 100) / 100;
 
   // Tab 6: Expenses Filters (exclude non-operating supplier/distributor/handover settlements from All Operating Expenses)
@@ -302,7 +299,7 @@ export const ReportsCenter: React.FC = () => {
     }
     return list;
   }, [allCustomers, khataBalanceFilter, khataSearch]);
-  const totalKhataDue = filteredCustomers.reduce((s, c) => s + (c.currentDue || 0), 0);
+  const totalKhataDue = allCustomers.reduce((s, c) => s + Math.max(0, c.currentDue || 0), 0);
 
   // Tab 8: VIP Doctor & Referral Commission State
   const [doctorCommissionSearch, setDoctorCommissionSearch] = useState('');
@@ -345,9 +342,11 @@ export const ReportsCenter: React.FC = () => {
     }
   };
 
+  const doctorPayoutPeriod = getLocalDateKey().slice(0, 7);
   const handleToggleDoctorPaid = (docName: string) => {
-    const current = !!doctorPaidStatus[docName];
-    const updated = { ...doctorPaidStatus, [docName]: !current };
+    const key = `${docName}:${doctorPayoutPeriod}`;
+    const current = !!doctorPaidStatus[key];
+    const updated = { ...doctorPaidStatus, [key]: !current };
     setDoctorPaidStatus(updated);
     try {
       localStorage.setItem('pharmigo_doctor_commission_paid', JSON.stringify(updated));
@@ -387,6 +386,7 @@ export const ReportsCenter: React.FC = () => {
   // Tab 8: Doctor Summary Computation (exclude anonymous Walk-in / Direct sales from commissions!)
   const doctorMap: Record<string, { count: number; total: number }> = {};
   settledSales.forEach(s => {
+    if (s.status === 'returned' || (s.totalAmount || 0) <= 0) return;
     const rawDoc = (s.doctorName || '').trim();
     if (!rawDoc || /walk-?in/i.test(rawDoc)) return;
     if (!doctorMap[rawDoc]) doctorMap[rawDoc] = { count: 0, total: 0 };
@@ -397,8 +397,8 @@ export const ReportsCenter: React.FC = () => {
   const doctorList = useMemo(() => {
     return Object.entries(doctorMap).map(([name, stat]) => {
       const rate = doctorRates[name] !== undefined ? doctorRates[name] : defaultDoctorRate;
-      const commission = Math.round((stat.total * rate) / 100);
-      const isPaid = !!doctorPaidStatus[name];
+      const commission = Math.round(((stat.total * rate) / 100) * 100) / 100;
+      const isPaid = !!doctorPaidStatus[`${name}:${doctorPayoutPeriod}`];
       return {
         name,
         count: stat.count,
@@ -430,11 +430,15 @@ export const ReportsCenter: React.FC = () => {
 
   // Generic CSV Export Helper
   const downloadCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
+    const cell = (v: string | number) => {
+      const str = String(v ?? '');
+      return /[",#\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [
-      headers.join(','),
-      ...rows.map(r => r.join(','))
+      headers.map(cell).join(','),
+      ...rows.map(r => r.map(cell).join(','))
     ].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent.replace(/^data:text\/csv;charset=utf-8,/, ''));
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     link.setAttribute('download', `${filename}.csv`);
@@ -445,7 +449,7 @@ export const ReportsCenter: React.FC = () => {
 
   // Export handlers for each tab
   const exportActiveReport = () => {
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = getLocalDateKey();
     const branchLabel = effectiveBranch === 'all' ? 'All_Branches' : effectiveBranch;
 
     if (activeTab === 'sales_audit') {
@@ -563,27 +567,24 @@ export const ReportsCenter: React.FC = () => {
       ]);
       downloadCsv(`Doctor_Commission_Report_${branchLabel}_${dateStr}`, headers, rows);
     } else if (activeTab === 'expiry_return') {
-      const headers = ['Supplier Name', 'Medicine Name', 'Batch No', 'Expiry Date', 'Qty (Packs)', 'TP/Pack (PKR)', 'Total Value (PKR)', 'Status'];
-      const expiryReturnBatches = allBatches.filter(b => {
+      const headers = ['Supplier Name', 'Medicine Name', 'Batch No', 'Expiry Date', 'Qty (Packs)', 'Rate/Pack (PKR)', 'Total Value (PKR)', 'Status'];
+      const expiryReturnBatches = batches.filter(b => {
         if (b.stockQty <= 0) return false;
-        const exp = new Date(b.expiryDate);
-        const today = new Date();
-        const diffDays = (exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24);
-        return diffDays <= 90;
+        return analyzeBatchExpiry(b.expiryDate).daysLeft <= 90;
       });
       const rows = expiryReturnBatches.map(b => {
         const prod = allProducts.find(p => p.id === b.productId);
-        const exp = new Date(b.expiryDate);
-        const today = new Date();
-        const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-        const value = (b.tp || 0) * b.stockQty;
+        const diffDays = analyzeBatchExpiry(b.expiryDate).daysLeft;
+        const claimQty = Math.max(0, b.stockQty - (b.freeBonusQty || 0));
+        const rate = b.purchaseRate ?? b.tp ?? 0;
+        const value = Math.round(rate * claimQty * 100) / 100;
         return [
           `"${(b.supplierName || 'Unknown').replace(/"/g, '""')}"`,
           `"${(prod?.name || b.productId).replace(/"/g, '""')}"`,
           `"${b.batchNo}"`,
           `"${b.expiryDate}"`,
-          b.stockQty,
-          b.tp || 0,
+          claimQty,
+          rate,
           value,
           `"${diffDays < 0 ? 'EXPIRED' : `Expiring in ${diffDays}d`}"`
         ];
@@ -1210,6 +1211,17 @@ export const ReportsCenter: React.FC = () => {
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Profit & Loss Statement — {effectiveBranch === 'all' ? 'All Franchise Branches' : (agencies.find(a => a.id === effectiveBranch)?.name || effectiveBranch)}
               </p>
+              <div className="flex justify-center gap-2 pt-3 font-sans">
+                {(['today', '7days', 'month', 'all'] as const).map(p => (
+                  <button
+                    key={p}
+                    onClick={() => setPnlPeriod(p)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black border ${pnlPeriod === p ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
+                  >
+                    {p === 'today' ? 'Today' : p === '7days' ? 'Last 7 Days' : p === 'month' ? 'This Month' : 'All Time'}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -1801,17 +1813,16 @@ export const ReportsCenter: React.FC = () => {
       {/* ==================== TAB 9: EXPIRY RETURN & DEBIT NOTE ==================== */}
       {activeTab === 'expiry_return' && (() => {
         const today = new Date();
-        const expiringBatches = allBatches.filter(b => {
+        const expiringBatches = batches.filter(b => {
           if (b.stockQty <= 0) return false;
-          const exp = new Date(b.expiryDate);
-          const diffDays = (exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24);
-          return diffDays <= 90;
+          return analyzeBatchExpiry(b.expiryDate).daysLeft <= 90;
         }).map(b => {
           const prod = allProducts.find(p => p.id === b.productId);
-          const exp = new Date(b.expiryDate);
-          const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          const value = (b.tp || 0) * b.stockQty;
-          return { ...b, prod, diffDays, value };
+          const diffDays = analyzeBatchExpiry(b.expiryDate).daysLeft;
+          const claimQty = Math.max(0, b.stockQty - (b.freeBonusQty || 0));
+          const rate = b.purchaseRate ?? b.tp ?? 0;
+          const value = Math.round(rate * claimQty * 100) / 100;
+          return { ...b, prod, diffDays, value, claimQty, rate };
         }).sort((a, b) => a.diffDays - b.diffDays);
 
         // Group by supplier
@@ -1829,7 +1840,7 @@ export const ReportsCenter: React.FC = () => {
         const handleWhatsAppDebitNote = (supplierName: string, items: typeof expiringBatches) => {
           const totalSupplierValue = items.reduce((s, b) => s + b.value, 0);
           const lines = items.map(b =>
-            `• ${b.prod?.name || b.productId} (Batch: ${b.batchNo}) — Qty: ${b.stockQty}, Exp: ${b.expiryDate}, Value: Rs.${b.value.toLocaleString()}`
+            `• ${b.prod?.name || b.productId} (Batch: ${b.batchNo}) — Qty: ${b.claimQty}, Exp: ${b.expiryDate}, Value: Rs.${b.value.toLocaleString()}`
           ).join('\n');
           const msg = encodeURIComponent(
             `*EXPIRY RETURN / DEBIT NOTE*\n` +
@@ -1841,6 +1852,17 @@ export const ReportsCenter: React.FC = () => {
             `Kindly arrange pickup and issue credit note against this batch.`
           );
           window.open(`https://wa.me/?text=${msg}`, '_blank');
+        };
+
+        const handlePrintDebitNote = (supplierName: string, items: typeof expiringBatches) => {
+          const totalSupplierValue = items.reduce((s, b) => s + b.value, 0);
+          const rowsHtml = items.map((b, i) => `<tr><td>${i + 1}</td><td>${b.prod?.name || b.productId}</td><td>${b.batchNo}</td><td>${b.expiryDate}</td><td style="text-align:right">${b.claimQty}</td><td style="text-align:right">${b.rate.toFixed(2)}</td><td style="text-align:right">${b.value.toFixed(2)}</td><td>${b.diffDays < 0 ? 'EXPIRED' : b.diffDays + 'd left'}</td></tr>`).join('');
+          const w = window.open('', '_blank');
+          if (!w) return;
+          w.document.write(`<html><head><title>Debit Note - ${supplierName}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:6px}th{background:#eee}h1{font-size:18px;margin:0 0 4px}.sub{font-size:12px;color:#444;margin-bottom:14px}.total{font-weight:bold;text-align:right;margin-top:10px;font-size:14px}</style></head><body><h1>EXPIRY RETURN / DEBIT NOTE</h1><div class="sub">Pharmacy: ${settings.businessName || settings.brandName || 'Pharmigo'}<br/>Supplier: ${supplierName}<br/>Date: ${getLocalDateKey()}</div><table><thead><tr><th>#</th><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>Rate</th><th>Value</th><th>Status</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="total">Total Claim Value: Rs. ${totalSupplierValue.toFixed(2)}</div><p style="font-size:12px;margin-top:18px">Kindly arrange pickup and issue credit note against this batch.</p></body></html>`);
+          w.document.close();
+          w.focus();
+          w.print();
         };
 
         return (
@@ -1896,7 +1918,7 @@ export const ReportsCenter: React.FC = () => {
                             WhatsApp Debit Note
                           </button>
                           <button
-                            onClick={() => window.print()}
+                            onClick={() => handlePrintDebitNote(supplierName, items)}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
@@ -1914,7 +1936,7 @@ export const ReportsCenter: React.FC = () => {
                               <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">Batch No</th>
                               <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">Expiry</th>
                               <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 text-right">Qty</th>
-                              <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 text-right">TP/Pack</th>
+                              <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 text-right">Rate/Pack</th>
                               <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 text-right">Total Value</th>
                               <th className="px-4 py-2.5 text-xs font-bold text-slate-500 dark:text-slate-400 text-center">Status</th>
                             </tr>
@@ -1925,8 +1947,8 @@ export const ReportsCenter: React.FC = () => {
                                 <td className="px-4 py-2.5 font-semibold text-slate-800 dark:text-slate-200">{b.prod?.name || b.productId}</td>
                                 <td className="px-4 py-2.5 font-mono text-xs text-slate-600 dark:text-slate-400">{b.batchNo}</td>
                                 <td className="px-4 py-2.5 font-mono text-xs text-slate-600 dark:text-slate-400">{b.expiryDate}</td>
-                                <td className="px-4 py-2.5 text-right font-bold text-slate-700 dark:text-slate-300">{b.stockQty}</td>
-                                <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-400">{formatMoney(b.tp || 0, settings.currencySymbol)}</td>
+                                <td className="px-4 py-2.5 text-right font-bold text-slate-700 dark:text-slate-300">{b.claimQty}{(b.freeBonusQty || 0) > 0 ? <span className="block text-[9px] text-slate-400">bonus excluded</span> : null}</td>
+                                <td className="px-4 py-2.5 text-right text-slate-600 dark:text-slate-400">{formatMoney(b.rate || 0, settings.currencySymbol)}</td>
                                 <td className="px-4 py-2.5 text-right font-black text-slate-900 dark:text-white">{formatMoney(b.value, settings.currencySymbol)}</td>
                                 <td className="px-4 py-2.5 text-center">
                                   {b.diffDays < 0 ? (
