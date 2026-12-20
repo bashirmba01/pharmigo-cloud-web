@@ -13,6 +13,8 @@ import {
 import { SubscriptionLicensingSettings } from './SubscriptionLicensingSettings.tsx';
 import { BRAND_COLOR_PRESETS, getBrandStyles } from '../../utils/brandTheme.ts';
 import { downscaleImageToDataUrl, clampLogoScale, logoHeightPx, LOGO_SCALE_MIN, LOGO_SCALE_MAX } from '../../utils/logoImage.ts';
+import { clampBrandNameScale, normalizeSlipHeaderMode, BRAND_NAME_SCALE_MIN, BRAND_NAME_SCALE_MAX, SlipHeaderMode } from '../../utils/slipHeader.ts';
+import { SlipHeader } from '../print/SlipHeader.tsx';
 import { BrandLogo } from '../common/BrandLogo.tsx';
 import { 
   Settings, Save, Download, Upload, Check, Volume2, Monitor, Plus, Trash2, Pencil, 
@@ -58,6 +60,8 @@ export const StoreSettingsPage: React.FC = () => {
   const [imageUploadStatus, setImageUploadStatus] = useState<string | null>(null);
   const logoFileInputRef = React.useRef<HTMLInputElement>(null);
   const [logoStatus, setLogoStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const slipHeaderImageInputRef = React.useRef<HTMLInputElement>(null);
+  const [slipHeaderImageStatus, setSlipHeaderImageStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [newAdminPwd, setNewAdminPwd] = useState('');
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -153,6 +157,27 @@ export const StoreSettingsPage: React.FC = () => {
     setSettings(prev => ({ ...prev, logoDataUrl: '' }));
     setLogoStatus({ ok: true, text: 'Logo hata diya — Save karne par text branding wapas aa jayegi. (Logo removed — Save to revert to text branding.)' });
     setTimeout(() => setLogoStatus(null), 5000);
+  };
+
+  const handleSlipHeaderImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      // Same pipeline as the store logo: validate + downscale to max 1024px
+      const dataUrl = await downscaleImageToDataUrl(file);
+      setSettings(prev => ({ ...prev, slipHeaderImageDataUrl: dataUrl }));
+      setSlipHeaderImageStatus({ ok: true, text: 'Slip header image load ho gayi! "Save All Settings" dabayen taake thermal aur A4 slip ke top par lag jaye. (Header image loaded — click Save to apply on thermal + A4 slips.)' });
+    } catch (err) {
+      setSlipHeaderImageStatus({ ok: false, text: err instanceof Error ? err.message : 'Header image upload nahi hui.' });
+    }
+    setTimeout(() => setSlipHeaderImageStatus(null), 6000);
+  };
+
+  const handleRemoveSlipHeaderImage = () => {
+    setSettings(prev => ({ ...prev, slipHeaderImageDataUrl: '' }));
+    setSlipHeaderImageStatus({ ok: true, text: 'Header image hata di — Save karne par store logo / brand name wapas aa jayega. (Header image removed — Save to fall back to store logo / brand name.)' });
+    setTimeout(() => setSlipHeaderImageStatus(null), 5000);
   };
 
   const handleResetHeroImage = () => {
@@ -529,6 +554,214 @@ export const StoreSettingsPage: React.FC = () => {
     };
     reader.readAsText(file);
   };
+
+  // Slip Header controls (top of POS billing slip) — shared by the
+  // thermal designer and the A4 memo designer; both print surfaces
+  // render through SlipHeader, so one block drives both.
+  const slipHeaderMode = normalizeSlipHeaderMode(settings.slipHeaderMode);
+  const slipHeaderControls = (
+    <div className="space-y-3.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+      <div>
+        <label className="block text-slate-700 dark:text-slate-300 font-bold">
+          🧾 Slip Header — Slip ke Top par (Logo / Brand Name / Custom Image)
+        </label>
+        <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+          Billing slip ke sab se upar kya print ho — store logo, brand name, dono, ya apni custom image. Ye setting thermal (80mm) aur A4 dono slips par lagti hai. (What prints at the very top of the billing slip — applies to both thermal and A4.)
+        </p>
+      </div>
+
+      {/* Mode select */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {([
+          { id: 'logo', label: 'Logo', hint: 'Sirf logo' },
+          { id: 'brand', label: 'Brand Name', hint: 'Sirf naam' },
+          { id: 'logo_name', label: 'Logo + Name', hint: 'Dono' },
+          { id: 'custom_image', label: 'Custom Image', hint: 'Apni image' },
+        ] as Array<{ id: SlipHeaderMode; label: string; hint: string }>).map(opt => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setSettings(prev => ({ ...prev, slipHeaderMode: opt.id }))}
+            className={`px-2 py-2 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
+              slipHeaderMode === opt.id
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {opt.label}
+            <span className="block text-[9px] font-semibold opacity-70">{opt.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Custom header image (separate from store logo) */}
+      {slipHeaderMode === 'custom_image' && (
+        <div className="space-y-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="shrink-0 w-full sm:w-48 h-24 rounded-xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center p-2 overflow-hidden">
+              {settings.slipHeaderImageDataUrl ? (
+                <img
+                  src={settings.slipHeaderImageDataUrl}
+                  alt="Slip header image preview"
+                  style={{ height: `${logoHeightPx(44, settings.slipHeaderImageScale)}px`, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
+                  draggable={false}
+                />
+              ) : (
+                <span className="text-[10px] text-slate-400 font-semibold text-center">Custom image nahi — store logo / naam chalega<br />(No custom image yet)</span>
+              )}
+            </div>
+            <div className="flex-1 space-y-2.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={slipHeaderImageInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={handleSlipHeaderImageUpload}
+                />
+                <button
+                  type="button"
+                  onClick={() => slipHeaderImageInputRef.current?.click()}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Header Image Upload (PNG/JPG/WebP)
+                </button>
+                {settings.slipHeaderImageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveSlipHeaderImage}
+                    className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-[11px] border border-rose-500/30 flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove Image
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Ye image sirf slip ke top ke liye hai (store logo se alag). Bari image khud 1024px tak chhoti ho jati hai. (Slip-top only, separate from the store logo; auto-shrinks to 1024px.)
+              </p>
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Header Image Size (سائز)</span>
+                  <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">{clampLogoScale(settings.slipHeaderImageScale)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={LOGO_SCALE_MIN}
+                  max={LOGO_SCALE_MAX}
+                  step={5}
+                  value={clampLogoScale(settings.slipHeaderImageScale)}
+                  onChange={e => setSettings(prev => ({ ...prev, slipHeaderImageScale: clampLogoScale(Number(e.target.value)) }))}
+                  className="w-full accent-emerald-500 cursor-pointer"
+                  aria-label="Slip header image scale percent"
+                />
+                <div className="flex justify-between text-[9px] text-slate-400 font-semibold">
+                  <span>{LOGO_SCALE_MIN}% chhota</span><span>100% normal</span><span>{LOGO_SCALE_MAX}% bara</span>
+                </div>
+              </div>
+              {slipHeaderImageStatus && (
+                <p className={`text-[11px] font-semibold ${slipHeaderImageStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  {slipHeaderImageStatus.text}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Brand name text + size + bold */}
+      {(slipHeaderMode === 'brand' || slipHeaderMode === 'logo_name') && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-slate-500 dark:text-slate-400 mb-1 font-bold">
+              Brand Name (Slip par naam) — khali chhoda to store name chalega
+            </label>
+            <input
+              type="text"
+              value={settings.slipBrandName || ''}
+              onChange={e => setSettings(prev => ({ ...prev, slipBrandName: e.target.value }))}
+              placeholder={settings.businessName || 'e.g. Life Pharmacy'}
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Brand Name Size (نام کا سائز)</span>
+              <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">{clampBrandNameScale(settings.slipBrandNameScale)}%</span>
+            </div>
+            <input
+              type="range"
+              min={BRAND_NAME_SCALE_MIN}
+              max={BRAND_NAME_SCALE_MAX}
+              step={10}
+              value={clampBrandNameScale(settings.slipBrandNameScale)}
+              onChange={e => setSettings(prev => ({ ...prev, slipBrandNameScale: clampBrandNameScale(Number(e.target.value)) }))}
+              className="w-full accent-emerald-500 cursor-pointer"
+              aria-label="Brand name size percent"
+            />
+            <div className="flex justify-between text-[9px] text-slate-400 font-semibold">
+              <span>{BRAND_NAME_SCALE_MIN}% normal</span><span>200% bara</span><span>{BRAND_NAME_SCALE_MAX}% bohat bara</span>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.slipBrandNameBold !== false}
+              onChange={e => setSettings(prev => ({ ...prev, slipBrandNameBold: e.target.checked }))}
+              className="w-4 h-4 rounded text-emerald-600 cursor-pointer"
+            />
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Brand name extra bold (موٹا نام)</span>
+          </label>
+        </div>
+      )}
+
+      {/* Logo scale (logo modes) — same store-logo scale as Branding */}
+      {(slipHeaderMode === 'logo' || slipHeaderMode === 'logo_name') && (
+        <div>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Logo Size on Slip (لوگو سائز)</span>
+            <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">{clampLogoScale(settings.logoScale)}%</span>
+          </div>
+          <input
+            type="range"
+            min={LOGO_SCALE_MIN}
+            max={LOGO_SCALE_MAX}
+            step={5}
+            value={clampLogoScale(settings.logoScale)}
+            onChange={e => setSettings(prev => ({ ...prev, logoScale: clampLogoScale(Number(e.target.value)) }))}
+            className="w-full accent-emerald-500 cursor-pointer"
+            aria-label="Logo scale percent on slip"
+          />
+          <div className="flex justify-between text-[9px] text-slate-400 font-semibold">
+            <span>{LOGO_SCALE_MIN}% chhota</span><span>100% normal</span><span>{LOGO_SCALE_MAX}% bara</span>
+          </div>
+          {!settings.logoDataUrl && (
+            <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-1">
+              Store logo upload nahi hai — slip par brand name print hoga. Logo Business Profile → Store Logo se upload karen. (No store logo yet — the brand name prints instead.)
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Alignment */}
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Slip Top Alignment:</span>
+        {(['left', 'center'] as const).map(pos => (
+          <button
+            key={pos}
+            type="button"
+            onClick={() => setSettings(prev => ({ ...prev, slipHeaderAlign: pos }))}
+            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors ${
+              (settings.slipHeaderAlign || settings.logoPosition || 'center') === pos
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {pos === 'left' ? 'Left (بائیں)' : 'Center (درمیان)'}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="p-3 lg:p-6 space-y-6 max-w-7xl mx-auto">
@@ -2184,6 +2417,8 @@ export const StoreSettingsPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {slipHeaderControls}
               </div>
 
               {/* Section 2: FBR Digital POS Integration & QR Code */}
@@ -2536,11 +2771,16 @@ export const StoreSettingsPage: React.FC = () => {
                   
                   {/* Top Header */}
                   <div className="text-center space-y-0.5 pb-2">
+                    <SlipHeader
+                      settings={{ ...settings, businessName: settings.businessName || thermalConfig.pharmacyName }}
+                      baseNamePx={16}
+                      baseImageHeight={36}
+                      nameClassName="tracking-tight text-slate-950"
+                      urduName={settings.businessNameUr || undefined}
+                      urduNameClassName="text-sm font-black font-urdu text-slate-900"
+                    />
                     <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                       {thermalConfig.slipTitle || 'Purchase Slip'}
-                    </div>
-                    <div className="text-base font-black tracking-tight text-slate-950">
-                      {thermalConfig.pharmacyName || settings.businessName || 'Pharmacy Name'}
                     </div>
                     {(thermalConfig.address || settings.address) && (
                       <div className="text-[10px] text-slate-700">
@@ -2835,6 +3075,8 @@ export const StoreSettingsPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {slipHeaderControls}
               </div>
 
               {/* Section 2: Watermark Branding */}
@@ -3094,11 +3336,14 @@ export const StoreSettingsPage: React.FC = () => {
                   <div className="relative z-10 space-y-2.5">
                     {/* Header */}
                     <div className="text-center border-b border-slate-300 pb-2">
+                      <SlipHeader
+                        settings={settings}
+                        baseNamePx={16}
+                        baseImageHeight={36}
+                        nameClassName="tracking-wider uppercase text-slate-950"
+                      />
                       <div className="text-[9px] font-black uppercase tracking-wider text-indigo-900 border-b border-slate-200 pb-0.5 mb-1">
                         {a4Config.memoTitle || 'AGENCY CASH MEMO / DELIVERY CHALLAN'}
-                      </div>
-                      <div className="text-base font-black tracking-wider uppercase text-slate-950">
-                        {settings.businessName || 'LIFE PHARMACY'}
                       </div>
                       <div className="text-[10px] font-bold text-slate-700">
                         {a4Config.subTitle || settings.businessSubtitle || 'Wholesale & Distribution Division'}

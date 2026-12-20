@@ -452,6 +452,17 @@ export interface StoreSettings {
   logoDataUrl?: string;
   logoScale?: number; // 50–200 (%), default 100
   logoPosition?: 'left' | 'center';
+  // Slip header (top of POS billing slip — thermal + A4). Owner picks
+  // what sits at the top: store logo, brand-name text, both, or a
+  // custom header image (separate from the store logo). All fields
+  // ride settings persistence + cloud sync like the logo fields.
+  slipHeaderMode?: 'logo' | 'brand' | 'logo_name' | 'custom_image';
+  slipHeaderImageDataUrl?: string;   // custom slip-header image (downscaled ≤1024px)
+  slipHeaderImageScale?: number;     // 50–200 (%), default 100
+  slipBrandName?: string;            // brand-name text for the slip top (fallback: businessName)
+  slipBrandNameScale?: number;       // 100–300 (%), default 100
+  slipBrandNameBold?: boolean;       // default true (extra-bold brand name)
+  slipHeaderAlign?: 'left' | 'center'; // default: logoPosition, else center
   brandTheme?: 'emerald' | 'blue' | 'purple' | 'rose' | 'amber' | 'cyan' | 'custom';
   brandCustomColor?: string;
   brandCustomColorEnd?: string;
