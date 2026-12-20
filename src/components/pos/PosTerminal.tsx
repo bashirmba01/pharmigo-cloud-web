@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { clampDiscountPercent, moneyInputValue, roundMoney } from '../../utils/currency.ts';
+import { clampDiscountPercent, moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
 import { analyzeBatchExpiry, isBatchSellable, isBatchExpired, sortBatchesFEFO, type BlockedCartLine } from '../../utils/fefo.ts';
 import { sound } from '../../services/soundService.ts';
 import { lanSync } from '../../services/lanSync.ts';
@@ -259,7 +259,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       if (found) {
         setSelectedPendingBill(found);
         setBillPaymentMode('cash');
-        setBillPaidAmount(String(found.totalAmount));
+        setBillPaidAmount(moneyInputValue(found.totalAmount));
         setBillCustomDiscountRs(0);
         setBillCustomDiscountPercent(0);
         setShowPendingQueueModal(false);
@@ -580,7 +580,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     if (matchedPending) {
       setSelectedPendingBill(matchedPending);
       setBillPaymentMode('cash');
-      setBillPaidAmount(String(matchedPending.totalAmount));
+      setBillPaidAmount(moneyInputValue(matchedPending.totalAmount));
       setBillCustomDiscountRs(0);
       setBillCustomDiscountPercent(0);
       setSearchQuery('');
@@ -734,14 +734,41 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
     setRevealAllCost(prev => !prev);
   };
 
-  // Auto-fill Paid Amount: (Round 15 D1 — always 2dp, no float tails)
+  // Auto-fill Paid Amount: always exactly 2dp (roundMoney(x).toFixed(2)
+  // via moneyInputValue) on every cart/discount change, so the input
+  // state never holds a raw float such as 62.70000076293945.
   useEffect(() => {
     if (paymentMode === 'cash' || paymentMode === 'card') {
       setPaidAmountInput(moneyInputValue(totalAmount));
     } else if (paymentMode === 'credit') {
-      setPaidAmountInput('0');
+      setPaidAmountInput('0.00');
     }
   }, [totalAmount, paymentMode]);
+
+  // Token settlement: when the cashier adjusts the discount, an
+  // auto-filled (Exact) Cash Received follows the new net payable at
+  // exactly 2dp. A manually tendered note (e.g. 5000.00) is preserved.
+  const billAutoPaidRef = React.useRef<string>('');
+  useEffect(() => {
+    if (!selectedPendingBill) return;
+    const baseAmount = selectedPendingBill.subtotal || selectedPendingBill.totalAmount;
+    const capRs = roundMoney((baseAmount * activePosConfig.maxDiscountAllowedPercent) / 100);
+    let finalDiscount = selectedPendingBill.discountAmount || 0;
+    if (billCustomDiscountRs > 0) {
+      finalDiscount = Math.min(billCustomDiscountRs, capRs);
+    } else if (billCustomDiscountPercent > 0) {
+      finalDiscount = roundMoney((baseAmount * clampDiscountPercent(billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent).percent) / 100);
+    }
+    const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
+    const autoValue = moneyInputValue(finalTotal);
+    setBillPaidAmount(prev => {
+      if (prev === '' || prev === billAutoPaidRef.current || prev === moneyInputValue(selectedPendingBill.totalAmount)) {
+        billAutoPaidRef.current = autoValue;
+        return autoValue;
+      }
+      return prev;
+    });
+  }, [selectedPendingBill, billCustomDiscountRs, billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent]);
 
   // Send To Cashier Execution (Dispenser Counter -> Cashier Queue)
   const handleSendToCashier = () => {
@@ -916,12 +943,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       }
     }
 
-    const parsedPaid = parseFloat(paidAmountInput);
+    const parsedPaid = parsePaidAmount(paidAmountInput);
     let paidNum = 0;
     if (paymentMode === 'credit') {
       paidNum = 0;
     } else if (paymentMode === 'split') {
-      const splitSum = Math.round(((splitCash || 0) + (splitDigital || 0)) * 100) / 100;
+      const splitSum = roundMoney((splitCash || 0) + (splitDigital || 0));
       if (splitSum <= 0 || Math.abs(splitSum - totalAmount) > 0.05) {
         sound.playErrorAlert();
         setShowSplitPaymentModal(true);
@@ -930,13 +957,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       }
       paidNum = splitSum;
     } else {
-      paidNum = (!isNaN(parsedPaid) && parsedPaid > 0) ? parsedPaid : totalAmount;
+      paidNum = parsedPaid > 0 ? parsedPaid : totalAmount;
     }
-    const changeNum = Math.max(0, paidNum - totalAmount);
+    const changeNum = roundMoney(Math.max(0, paidNum - totalAmount));
 
     const isFullPaid = paymentMode !== 'credit';
-    const finalPaidAmount = isFullPaid ? Math.max(paidNum, totalAmount) : 0;
-    const finalBalanceDue = paymentMode === 'credit' ? totalAmount : Math.max(0, totalAmount - (paymentMode === 'split' ? paidNum : finalPaidAmount));
+    const finalPaidAmount = isFullPaid ? roundMoney(Math.max(paidNum, totalAmount)) : 0;
+    const finalBalanceDue = paymentMode === 'credit' ? totalAmount : roundMoney(Math.max(0, totalAmount - (paymentMode === 'split' ? paidNum : finalPaidAmount)));
 
     const newInvoice: SaleInvoice = {
       id: 'sale_' + Date.now(),
@@ -1025,7 +1052,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       return;
     }
     const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
-    const paid = roundMoney(parseFloat(billPaidAmount) || finalTotal);
+    const paidParsed = parsePaidAmount(billPaidAmount);
+    const paid = paidParsed > 0 ? paidParsed : finalTotal;
     const change = roundMoney(Math.max(0, paid - finalTotal));
 
     let completed: SaleInvoice | null = null;
@@ -2393,6 +2421,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       value={paidAmountInput}
                       onFocus={e => e.currentTarget.select()}
                       onChange={e => setPaidAmountInput(e.target.value)}
+                      onBlur={e => setPaidAmountInput(normalizePaidInput(e.target.value))}
                       onKeyDown={e => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -2404,11 +2433,11 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     />
                   </div>
 
-                  {parseFloat(paidAmountInput) > totalAmount && (
+                  {parsePaidAmount(paidAmountInput) > totalAmount && (
                     <div className="flex justify-between text-xs font-bold text-amber-600 dark:text-amber-400 pt-1">
                       <span>{t('change_return')}:</span>
                       <span className="font-mono">
-                        {formatMoney(parseFloat(paidAmountInput) - totalAmount, settings.currencySymbol)}
+                        {formatMoney(roundMoney(parsePaidAmount(paidAmountInput) - totalAmount), settings.currencySymbol)}
                       </span>
                     </div>
                   )}
@@ -2421,7 +2450,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   {(settings.currencyCode === 'USD' ? [10, 20, 50, 100] : settings.currencyCode === 'GBP' ? [5, 10, 20, 50] : settings.currencyCode === 'EUR' ? [10, 20, 50, 100] : settings.currencyCode === 'AED' || settings.currencyCode === 'SAR' ? [50, 100, 200, 500] : [500, 1000, 2000, 5000]).map(amt => (
                     <button
                       key={amt}
-                      onClick={() => setPaidAmountInput(amt.toString())}
+                      onClick={() => setPaidAmountInput(moneyInputValue(amt))}
                       className="flex-1 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[10px] font-bold font-mono text-slate-700 dark:text-slate-300 transition-colors"
                     >
                       {settings.currencySymbol} {amt}
@@ -3244,7 +3273,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             onClick={() => {
                               setSelectedPendingBill(bill);
                               setBillPaymentMode('cash');
-                              setBillPaidAmount(String(bill.totalAmount));
+                              setBillPaidAmount(moneyInputValue(bill.totalAmount));
                               setBillCustomDiscountRs(bill.discountAmount || 0);
                               setBillCustomDiscountPercent(0);
                               setShowPendingQueueModal(false);
@@ -3370,7 +3399,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   finalDiscount = roundMoney((baseAmount * clampDiscountPercent(billCustomDiscountPercent, activePosConfig.maxDiscountAllowedPercent).percent) / 100);
                 }
                 const finalTotal = roundMoney(Math.max(0, baseAmount - finalDiscount));
-                const paid = roundMoney(parseFloat(billPaidAmount) || 0);
+                const paid = parsePaidAmount(billPaidAmount);
                 const change = roundMoney(Math.max(0, paid - finalTotal));
 
                 return (
@@ -3452,6 +3481,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           type="number"
                           value={billPaidAmount}
                           onChange={e => setBillPaidAmount(e.target.value)}
+                          onBlur={e => setBillPaidAmount(normalizePaidInput(e.target.value))}
                           placeholder={moneyInputValue(finalTotal) || '0.00'}
                           className="w-36 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
@@ -3461,7 +3491,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setBillPaidAmount(moneyInputValue(finalTotal))}
+                          onClick={() => { billAutoPaidRef.current = moneyInputValue(finalTotal); setBillPaidAmount(moneyInputValue(finalTotal)); }}
                           className="flex-1 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[10px]"
                         >
                           Exact ({formatMoney(finalTotal, settings)})
@@ -3470,7 +3500,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           <button
                             key={amt}
                             type="button"
-                            onClick={() => setBillPaidAmount(amt.toString())}
+                            onClick={() => setBillPaidAmount(moneyInputValue(amt))}
                             className="flex-1 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono font-bold text-[10px]"
                           >
                             {amt}
