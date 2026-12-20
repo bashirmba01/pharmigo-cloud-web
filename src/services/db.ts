@@ -4,8 +4,13 @@ import {
   NarcoticLog, CustomerLedgerEntry, HoldCart, AgencyBranch, AgencyOrder,
   BranchCounter, CashSubmission, PartnerDeposit, SalaryPayment, BookerSettlementRecord, BookerFinancialProfile,
   AgencyNotification, PaymentMode, VoucherConfig, StockIndentItem, StockIndentOrder,
-  SupplierDebitNote, SupplierDebitNoteItem, WantBookItem, ClinicalDrugInteractionRule, CartItem
+  SupplierDebitNote, SupplierDebitNoteItem, WantBookItem, ClinicalDrugInteractionRule, CartItem,
+  PurchaseOrderDraft, RefillReminderState, ControlledMedicineMovement, ControlledMovementType
 } from '../types/pharmacy.ts';
+import {
+  buildPurchaseOrderDraftGroups, claimReservedQty, controlledLogMissingFields,
+  netPurchaseRate, packEquivalentQty, round2, round3, type ReorderSuggestion
+} from '../utils/advancedPharmacy.ts';
 
 import { 
   INITIAL_PRODUCTS, INITIAL_BATCHES, INITIAL_CUSTOMERS, 
@@ -51,7 +56,10 @@ const STORAGE_KEYS = {
   CATEGORIES: 'pharmigo_categories',
   DEBIT_NOTES: 'pharmigo_debit_notes',
   WANT_BOOK: 'pharmigo_want_book',
-  SUPPLIER_PAYMENTS: 'pharmigo_supplier_payments_log'
+  SUPPLIER_PAYMENTS: 'pharmigo_supplier_payments_log',
+  PURCHASE_ORDER_DRAFTS: 'pharmigo_purchase_order_drafts',
+  REFILL_REMINDER_STATES: 'pharmigo_refill_reminder_states',
+  CONTROLLED_MOVEMENTS: 'pharmigo_controlled_movements'
 };
 
 class PharmacyDbService {
@@ -72,7 +80,8 @@ class PharmacyDbService {
     'pharmigo_partner_deposits', 'pharmigo_salary_payments', 'pharmigo_agency_notifications',
     'pharmigo_booker_settlements', 'pharmigo_stock_indents', 'pharmigo_categories',
     'pharmigo_debit_notes', 'pharmigo_want_book', 'pharmigo_products', 'pharmigo_batches',
-    'pharmigo_agencies', 'pharmigo_branch_counters', 'pharmigo_supplier_payments_log'
+    'pharmigo_agencies', 'pharmigo_branch_counters', 'pharmigo_supplier_payments_log',
+    'pharmigo_purchase_order_drafts', 'pharmigo_refill_reminder_states', 'pharmigo_controlled_movements'
   ]);
 
   constructor() {
@@ -134,6 +143,9 @@ class PharmacyDbService {
       [STORAGE_KEYS.WANT_BOOK]: [],
       [STORAGE_KEYS.PRODUCTS]: [],
       [STORAGE_KEYS.BATCHES]: [],
+      [STORAGE_KEYS.PURCHASE_ORDER_DRAFTS]: [],
+      [STORAGE_KEYS.REFILL_REMINDER_STATES]: [],
+      [STORAGE_KEYS.CONTROLLED_MOVEMENTS]: [],
     };
 
     const loadPromises = Array.from(PharmacyDbService.IDB_TABLES).map(async (key) => {
@@ -1232,7 +1244,14 @@ class PharmacyDbService {
           medicineName: narcItem.productName,
           batchNo: narcItem.batchNo,
           quantityDispensed: narcItem.quantity,
-          dispensedBy: sale.cashierName
+          dispensedBy: sale.cashierName,
+          productId: narcItem.productId,
+          batchId: narcItem.batchId,
+          unitType: narcItem.unitType,
+          packEquivalentQty: packEquivalentQty(narcItem),
+          source: 'pos',
+          agencyId: sale.agencyId,
+          agencyName: sale.agencyName
         });
       });
     }
@@ -2172,15 +2191,272 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.ATTENDANCE, [...records, ...filtered]);
   }
 
-  // --- NARCOTICS REGISTER ---
+  // --- NARCOTICS / CONTROLLED MEDICINE REGISTER ---
   getNarcoticLogs(): NarcoticLog[] {
     return this.getItem<NarcoticLog[]>(STORAGE_KEYS.NARCOTICS, []);
   }
 
-  recordNarcoticLog(log: NarcoticLog): void {
+  getControlledMovements(): ControlledMedicineMovement[] {
+    return this.getItem<ControlledMedicineMovement[]>(STORAGE_KEYS.CONTROLLED_MOVEMENTS, []);
+  }
+
+  private saveControlledMovements(list: ControlledMedicineMovement[]): void {
+    this.setItem(STORAGE_KEYS.CONTROLLED_MOVEMENTS, list);
+  }
+
+  private controlledBatchForLog(log: NarcoticLog): MedicineBatch | undefined {
+    const batches = this.getBatches();
+    if (log.batchId) return batches.find(b => b.id === log.batchId);
+    return batches.find(b => b.batchNo === log.batchNo && b.productName.toLowerCase() === log.medicineName.toLowerCase())
+      || batches.find(b => b.batchNo === log.batchNo);
+  }
+
+  private ensureControlledOpening(batch: MedicineBatch, balanceBeforeMovement: number, recordedBy: string): void {
+    const movements = this.getControlledMovements();
+    if (movements.some(m => m.batchId === batch.id)) return;
+    const opening: ControlledMedicineMovement = {
+      id: `cmv_open_${batch.id}`,
+      date: new Date().toISOString(),
+      productId: batch.productId,
+      productName: batch.productName,
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      type: 'opening',
+      qtyDelta: round3(balanceBeforeMovement),
+      balanceAfter: round3(balanceBeforeMovement),
+      reference: 'Controlled ledger opening balance',
+      recordedBy,
+      agencyId: batch.agencyId,
+      agencyName: batch.agencyName,
+    };
+    this.saveControlledMovements([opening, ...movements]);
+  }
+
+  private appendControlledMovement(
+    batch: MedicineBatch,
+    type: ControlledMovementType,
+    qtyDelta: number,
+    balanceAfter: number,
+    recordedBy: string,
+    extra: Partial<ControlledMedicineMovement> = {}
+  ): ControlledMedicineMovement {
+    const movement: ControlledMedicineMovement = {
+      id: `cmv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      date: new Date().toISOString(),
+      productId: batch.productId,
+      productName: batch.productName,
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      type,
+      qtyDelta: round3(qtyDelta),
+      balanceAfter: round3(balanceAfter),
+      recordedBy,
+      agencyId: batch.agencyId,
+      agencyName: batch.agencyName,
+      ...extra,
+    };
+    this.saveControlledMovements([movement, ...this.getControlledMovements()]);
+    return movement;
+  }
+
+  recordNarcoticLog(log: NarcoticLog): NarcoticLog {
     const list = this.getNarcoticLogs();
-    list.unshift(log);
+    const duplicate = list.find(l =>
+      l.invoiceNo === log.invoiceNo &&
+      (l.batchId && log.batchId ? l.batchId === log.batchId : l.batchNo === log.batchNo) &&
+      l.medicineName.toLowerCase() === log.medicineName.toLowerCase() &&
+      l.patientCnic === log.patientCnic &&
+      l.date === log.date
+    );
+    if (duplicate) return duplicate;
+
+    const batch = this.controlledBatchForLog(log);
+    const packEq = log.packEquivalentQty ?? packEquivalentQty({
+      quantity: log.quantityDispensed,
+      unitType: log.unitType,
+      packSize: this.getProducts().find(p => p.id === (log.productId || batch?.productId))?.packSize,
+    });
+    const enriched: NarcoticLog = {
+      ...log,
+      productId: log.productId || batch?.productId,
+      batchId: log.batchId || batch?.id,
+      packEquivalentQty: packEq,
+      source: log.source || 'manual',
+      agencyId: log.agencyId || batch?.agencyId,
+      agencyName: log.agencyName || batch?.agencyName,
+    };
+
+    if (batch) {
+      // POS sales deduct stock before this call, so the opening balance is
+      // current stock + this dispensing. Manual entries that deduct stock
+      // use recordManualControlledDispensing, which sets balanceAfter.
+      const balanceAfter = enriched.stockBalanceAfter ?? batch.stockQty;
+      this.ensureControlledOpening(batch, round3(balanceAfter + packEq), enriched.dispensedBy);
+      const movement = this.appendControlledMovement(batch, 'dispensing', -packEq, balanceAfter, enriched.dispensedBy, {
+        reference: enriched.prescriptionNo || enriched.invoiceNo,
+        narcoticLogId: enriched.id,
+        invoiceNo: enriched.invoiceNo,
+        patientName: enriched.patientName,
+        doctorName: enriched.doctorName,
+      });
+      enriched.movementId = movement.id;
+      enriched.stockBalanceAfter = balanceAfter;
+    }
+
+    list.unshift(enriched);
     this.setItem(STORAGE_KEYS.NARCOTICS, list);
+    return enriched;
+  }
+
+  recordManualControlledDispensing(
+    log: NarcoticLog,
+    deductStock: boolean
+  ): { success: boolean; message: string; log?: NarcoticLog } {
+    const missing = controlledLogMissingFields(log);
+    if (missing.length > 0) {
+      return { success: false, message: `Controlled register entry incomplete: ${missing.join(', ')} required.` };
+    }
+    const batch = this.controlledBatchForLog(log);
+    if (!batch) return { success: false, message: 'Select a controlled medicine batch that exists in inventory.' };
+    const product = this.getProducts().find(p => p.id === batch.productId);
+    if (!product?.isNarcotic) return { success: false, message: 'Selected medicine is not marked as controlled / Schedule-G.' };
+    const packEq = packEquivalentQty({ quantity: log.quantityDispensed, unitType: log.unitType, packSize: product.packSize });
+    if (deductStock && packEq > batch.stockQty) {
+      return { success: false, message: `Only ${batch.stockQty} packs are available in batch ${batch.batchNo}.` };
+    }
+    this.ensureControlledOpening(batch, batch.stockQty, log.dispensedBy);
+    let balanceAfter = batch.stockQty;
+    if (deductStock) {
+      this.deductStock(batch.id, packEq);
+      balanceAfter = this.getBatchById(batch.id)?.stockQty ?? round3(batch.stockQty - packEq);
+    }
+    const saved = this.recordNarcoticLog({
+      ...log,
+      productId: batch.productId,
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      medicineName: batch.productName,
+      packEquivalentQty: packEq,
+      stockBalanceAfter: balanceAfter,
+      source: 'manual',
+    });
+    return { success: true, message: 'Controlled dispensing entry recorded.', log: saved };
+  }
+
+  updateNarcoticLogDetails(
+    id: string,
+    patch: Partial<Pick<NarcoticLog, 'prescriptionNo' | 'doctorName' | 'doctorPmdc' | 'patientPhone' | 'patientCnic'>>,
+    correctedBy: string,
+    correctionNote?: string
+  ): { success: boolean; message: string; log?: NarcoticLog } {
+    const list = this.getNarcoticLogs();
+    const idx = list.findIndex(l => l.id === id);
+    if (idx < 0) return { success: false, message: 'Controlled register entry not found.' };
+    const updated: NarcoticLog = {
+      ...list[idx],
+      ...patch,
+      correctedAt: new Date().toISOString(),
+      correctedBy,
+      correctionNote: correctionNote?.trim() || list[idx].correctionNote,
+    };
+    list[idx] = updated;
+    this.setItem(STORAGE_KEYS.NARCOTICS, list);
+    return { success: true, message: 'Controlled register entry completed.', log: updated };
+  }
+
+  recordControlledReceipt(
+    batchId: string,
+    qty: number,
+    reference: string,
+    recordedBy: string,
+    notes?: string,
+    alreadyInStock: boolean = false
+  ): { success: boolean; message: string; movement?: ControlledMedicineMovement } {
+    const batch = this.getBatchById(batchId);
+    if (!batch) return { success: false, message: 'Controlled batch not found.' };
+    const product = this.getProducts().find(p => p.id === batch.productId);
+    if (!product?.isNarcotic) return { success: false, message: 'Selected batch is not a controlled medicine.' };
+    const packs = round3(qty);
+    if (!(packs > 0)) return { success: false, message: 'Receipt quantity must be greater than zero.' };
+    // alreadyInStock: the batch was just saved with this quantity included
+    // (purchase commit / PO receive) — ledger entry only, no stock change.
+    this.ensureControlledOpening(batch, alreadyInStock ? round3(batch.stockQty - packs) : batch.stockQty, recordedBy);
+    if (!alreadyInStock) this.restoreStock(batch.id, packs);
+    const balanceAfter = this.getBatchById(batch.id)?.stockQty ?? round3(batch.stockQty + packs);
+    const movement = this.appendControlledMovement(batch, 'receipt', packs, balanceAfter, recordedBy, {
+      reference: reference.trim() || 'Controlled stock receipt',
+      notes: notes?.trim() || undefined,
+    });
+    return { success: true, message: 'Controlled receipt recorded.', movement };
+  }
+
+  recordControlledAdjustment(
+    batchId: string,
+    qtyDelta: number,
+    type: 'damage' | 'adjustment' | 'supplier_return',
+    reason: string,
+    recordedBy: string
+  ): { success: boolean; message: string; movement?: ControlledMedicineMovement } {
+    const batch = this.getBatchById(batchId);
+    if (!batch) return { success: false, message: 'Controlled batch not found.' };
+    const product = this.getProducts().find(p => p.id === batch.productId);
+    if (!product?.isNarcotic) return { success: false, message: 'Selected batch is not a controlled medicine.' };
+    const delta = round3(qtyDelta);
+    if (delta === 0) return { success: false, message: 'Adjustment quantity cannot be zero.' };
+    if (type !== 'adjustment' && delta > 0) return { success: false, message: 'Damage / supplier return quantity must reduce stock.' };
+    if (!reason.trim()) return { success: false, message: 'A reason is required for controlled stock adjustments.' };
+    const nextStock = round3(batch.stockQty + delta);
+    if (nextStock < 0) return { success: false, message: `Adjustment would make batch stock negative (${batch.stockQty} available).` };
+    this.ensureControlledOpening(batch, batch.stockQty, recordedBy);
+    if (delta > 0) this.restoreStock(batch.id, delta);
+    else this.deductStock(batch.id, Math.abs(delta));
+    const balanceAfter = this.getBatchById(batch.id)?.stockQty ?? nextStock;
+    const movement = this.appendControlledMovement(batch, type, delta, balanceAfter, recordedBy, {
+      reference: reason.trim(),
+      notes: reason.trim(),
+    });
+    return { success: true, message: 'Controlled stock adjustment recorded.', movement };
+  }
+
+  /** Idempotent backfill: dispensing movements for pre-ledger POS logs. */
+  backfillControlledMovementsFromLogs(recordedBy = 'System'): number {
+    const logs = this.getNarcoticLogs();
+    let created = 0;
+    logs.forEach(log => {
+      if (log.movementId) return;
+      const batch = this.controlledBatchForLog(log);
+      if (!batch) return;
+      const packEq = log.packEquivalentQty ?? packEquivalentQty({
+        quantity: log.quantityDispensed,
+        unitType: log.unitType,
+        packSize: this.getProducts().find(p => p.id === batch.productId)?.packSize,
+      });
+      const movements = this.getControlledMovements();
+      const already = movements.some(m => m.narcoticLogId === log.id);
+      if (already) return;
+      const dispensedBefore = logs
+        .filter(l => (l.batchId === batch.id || (!l.batchId && l.batchNo === batch.batchNo)) && l.date > log.date)
+        .reduce((s, l) => s + (l.packEquivalentQty ?? l.quantityDispensed ?? 0), 0);
+      const balanceAfter = round3(batch.stockQty + dispensedBefore);
+      this.ensureControlledOpening(batch, round3(batch.stockQty + logs
+        .filter(l => l.batchId === batch.id || (!l.batchId && l.batchNo === batch.batchNo))
+        .reduce((s, l) => s + (l.packEquivalentQty ?? l.quantityDispensed ?? 0), 0)), recordedBy);
+      const movement = this.appendControlledMovement(batch, 'dispensing', -packEq, balanceAfter, log.dispensedBy || recordedBy, {
+        reference: log.prescriptionNo || log.invoiceNo,
+        narcoticLogId: log.id,
+        invoiceNo: log.invoiceNo,
+        patientName: log.patientName,
+        doctorName: log.doctorName,
+      });
+      log.movementId = movement.id;
+      log.productId = log.productId || batch.productId;
+      log.batchId = batch.id;
+      log.packEquivalentQty = packEq;
+      log.stockBalanceAfter = balanceAfter;
+      created += 1;
+    });
+    if (created > 0) this.setItem(STORAGE_KEYS.NARCOTICS, logs);
+    return created;
   }
 
   // --- RETURNS ---
@@ -2200,15 +2476,40 @@ class PharmacyDbService {
     // exchange sales go through createSale and are blocked the same way.
     const batches = this.getBatches();
     ret.items.forEach(it => {
+      const batch =
+        (it.batchId ? batches.find(b => b.id === it.batchId) : undefined) ||
+        batches.find(b => b.batchNo === it.batchNo && (!it.productId || b.productId === it.productId)) ||
+        batches.find(b => b.batchNo === it.batchNo);
+      if (!batch) return;
+      const packQty = this.getPackEquivalentQty({ qty: it.qty, unitType: it.unitType, packSize: it.packSize });
       if (it.condition === 'good') {
-        const batch =
-          (it.batchId ? batches.find(b => b.id === it.batchId) : undefined) ||
-          batches.find(b => b.batchNo === it.batchNo && (!it.productId || b.productId === it.productId)) ||
-          batches.find(b => b.batchNo === it.batchNo);
-        if (batch) {
-          const packQty = this.getPackEquivalentQty({ qty: it.qty, unitType: it.unitType, packSize: it.packSize });
-          this.restoreStock(batch.id, packQty);
-        }
+        this.restoreStock(batch.id, packQty);
+      }
+      // Controlled medicines: every return leaves a ledger trail. Good
+      // stock re-enters the sellable balance; damaged/expired/wrong stock
+      // is quarantined in the register without inflating sellable stock.
+      const returnedProduct = this.getProducts().find(p => p.id === (it.productId || batch.productId));
+      if (returnedProduct?.isNarcotic) {
+        const freshBatch = this.getBatchById(batch.id) || batch;
+        const balanceAfter = freshBatch.stockQty;
+        this.ensureControlledOpening(
+          freshBatch,
+          it.condition === 'good' ? round3(balanceAfter - packQty) : balanceAfter,
+          'Pharmacy Staff'
+        );
+        this.appendControlledMovement(
+          freshBatch,
+          it.condition === 'good' ? 'customer_return' : 'return_quarantine',
+          it.condition === 'good' ? packQty : 0,
+          balanceAfter,
+          'Pharmacy Staff',
+          {
+            reference: ret.returnNo,
+            invoiceNo: ret.originalInvoiceNo,
+            patientName: ret.customerName,
+            notes: `Customer return condition: ${it.condition}`,
+          }
+        );
       }
     });
   }
@@ -3792,6 +4093,9 @@ class PharmacyDbService {
     this.setItem(STORAGE_KEYS.BOOKER_SETTLEMENTS, []);
     this.setItem(STORAGE_KEYS.STOCK_INDENTS, []);
     this.setItem(STORAGE_KEYS.NARCOTICS, []);
+    this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, []);
+    this.setItem(STORAGE_KEYS.REFILL_REMINDER_STATES, []);
+    this.setItem(STORAGE_KEYS.CONTROLLED_MOVEMENTS, []);
     this.setItem(STORAGE_KEYS.ATTENDANCE, []);
     this.setItem(STORAGE_KEYS.PAYROLL, []);
     this.setItem(STORAGE_KEYS.LEDGER, []);
@@ -3980,90 +4284,159 @@ class PharmacyDbService {
     }
   }
 
+  /**
+   * Workflow v2 expiry claim: a draft RESERVES stock (no deduction, so a
+   * rejected claim never corrupts inventory); dispatch physically removes
+   * it; credit reduces supplier payable exactly once; cash refunds are
+   * recorded without touching payable; rejection restores dispatched stock.
+   */
+  createSupplierExpiryClaim(
+    supplierId: string,
+    batchReturns: { batchId: string; returnQty: number; reason: 'near_expiry' | 'expired' | 'damaged' | 'batch_recall' }[],
+    notes?: string,
+    createdByName: string = 'Chief Pharmacist'
+  ): { success: boolean; message: string; note?: SupplierDebitNote } {
+    const supplier = this.getSuppliers().find(s => s.id === supplierId);
+    if (!supplier) return { success: false, message: 'Select a valid supplier for this expiry claim.' };
+    const batches = this.getBatches();
+    const products = this.getProducts();
+    const existingNotes = this.getSupplierDebitNotes();
+    const items: SupplierDebitNoteItem[] = [];
+    let totalQty = 0;
+    let totalClaimAmount = 0;
+
+    for (const br of batchReturns) {
+      const batch = batches.find(b => b.id === br.batchId);
+      if (!batch) return { success: false, message: `Batch ${br.batchId} was not found in inventory.` };
+      if (batch.supplierId && batch.supplierId !== supplierId) {
+        return { success: false, message: `Batch ${batch.batchNo} belongs to ${batch.supplierName || 'another supplier'}, not ${supplier.name}.` };
+      }
+      const reserved = claimReservedQty(batch.id, existingNotes);
+      const claimable = round3(batch.stockQty - reserved);
+      const qty = round3(br.returnQty);
+      if (!(qty > 0)) return { success: false, message: `Claim quantity for batch ${batch.batchNo} must be greater than zero.` };
+      if (qty > claimable) {
+        return { success: false, message: `Batch ${batch.batchNo}: only ${claimable} packs are claimable (${reserved} already reserved on open claims).` };
+      }
+      const product = products.find(p => p.id === batch.productId);
+      const purchaseRate = netPurchaseRate(batch) || netPurchaseRate(product);
+      const lineTotal = round2(qty * purchaseRate);
+      const exp = new Date(batch.expiryDate);
+      const daysRemaining = isNaN(exp.getTime()) ? 0 : Math.round((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+      items.push({
+        batchId: batch.id,
+        productId: batch.productId,
+        productName: batch.productName,
+        batchNo: batch.batchNo,
+        expiryDate: batch.expiryDate,
+        daysRemaining,
+        returnQty: qty,
+        tp: batch.tp,
+        purchaseRate,
+        lineTotal,
+        reason: br.reason,
+      });
+      totalQty = round3(totalQty + qty);
+      totalClaimAmount = round2(totalClaimAmount + lineTotal);
+    }
+    if (items.length === 0) return { success: false, message: 'Select at least one batch for the expiry claim.' };
+
+    const now = new Date();
+    const note: SupplierDebitNote = {
+      id: `dn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      debitNoteNo: `DN-${now.getFullYear()}-${String(existingNotes.length + 1).padStart(4, '0')}`,
+      supplierId,
+      supplierName: supplier.name,
+      supplierPhone: supplier.phone,
+      date: now.toISOString().split('T')[0],
+      items,
+      totalQty,
+      totalClaimAmount,
+      status: 'draft',
+      notes: notes?.trim() || 'Near-expiry batches returned to distributor for credit memo',
+      createdByName,
+      workflowVersion: 2,
+      stockDeducted: false,
+      creditApplied: false,
+      agencyId: batches.find(b => b.id === items[0].batchId)?.agencyId,
+      agencyName: batches.find(b => b.id === items[0].batchId)?.agencyName,
+      statusHistory: [{ status: 'draft', at: now.toISOString(), by: createdByName, note: 'Claim drafted — stock reserved, not deducted' }],
+    };
+    this.saveSupplierDebitNote(note);
+    return { success: true, message: `Expiry claim ${note.debitNoteNo} drafted for ${supplier.name}.`, note };
+  }
+
   createSupplierDebitNote(
     supplierId: string,
     batchReturns: { batchId: string; returnQty: number; reason: 'near_expiry' | 'expired' | 'damaged' | 'batch_recall' }[],
     notes?: string
   ): SupplierDebitNote {
-    const supplier = this.getSuppliers().find(s => s.id === supplierId) || {
-      id: supplierId,
-      name: 'General Distributor',
-      phone: ''
-    };
-    const batches = this.getBatches();
-    const products = this.getProducts();
-
-    const debitNoteItems: SupplierDebitNoteItem[] = [];
-    let totalClaim = 0;
-    let totalPacks = 0;
-
-    batchReturns.forEach(br => {
-      const b = batches.find(x => x.id === br.batchId);
-      if (!b) return;
-
-      const purchaseRate = b.purchaseRate || (b.tp * 0.85);
-      const returnQty = Math.min(br.returnQty, b.stockQty);
-      const lineTotal = returnQty * purchaseRate;
-
-      debitNoteItems.push({
-        batchId: b.id,
-        productId: b.productId,
-        productName: b.productName,
-        batchNo: b.batchNo,
-        expiryDate: b.expiryDate,
-        daysRemaining: b.daysUntilExpiry || 0,
-        returnQty,
-        tp: b.tp,
-        purchaseRate,
-        lineTotal,
-        reason: br.reason,
-      });
-
-      totalClaim += lineTotal;
-      totalPacks += returnQty;
-
-      // Quarantining / deducting from active sales stock
-      b.stockQty = Math.max(0, b.stockQty - returnQty);
-    });
-
-    this.batchesCache = batches;
-    this.setItem(STORAGE_KEYS.BATCHES, batches);
-    idb.set(STORAGE_KEYS.BATCHES, batches).catch(() => {});
-
-    const now = new Date();
-    const noteId = `dn_${Date.now()}`;
-    const debitNoteNo = `DN-${now.getFullYear()}-${String(this.getSupplierDebitNotes().length + 1).padStart(4, '0')}`;
-
-    const newNote: SupplierDebitNote = {
-      id: noteId,
-      debitNoteNo,
-      supplierId: supplier.id,
-      supplierName: supplier.name,
-      supplierPhone: supplier.phone,
-      date: now.toISOString().split('T')[0],
-      items: debitNoteItems,
-      totalQty: totalPacks,
-      totalClaimAmount: Math.round(totalClaim),
-      status: 'draft',
-      notes: notes || 'Near-expiry batches returned to distributor for credit memo',
-      createdByName: 'Chief Pharmacist'
-    };
-
-    this.saveSupplierDebitNote(newNote);
-    return newNote;
+    const result = this.createSupplierExpiryClaim(supplierId, batchReturns, notes);
+    if (!result.success || !result.note) throw new Error(result.message);
+    return result.note;
   }
 
-  updateDebitNoteStatus(id: string, status: SupplierDebitNote['status'], memoNo?: string): void {
+  transitionSupplierDebitNote(
+    id: string,
+    action: 'dispatch' | 'credit' | 'cash' | 'reject',
+    actor: string = 'Staff',
+    opts: { creditMemoNo?: string; cashReference?: string; rejectionReason?: string } = {}
+  ): { success: boolean; message: string; note?: SupplierDebitNote } {
     const list = this.getSupplierDebitNotes();
-    const note = list.find(d => d.id === id);
-    if (note) {
-      const prevStatus = note.status;
+    const idx = list.findIndex(n => n.id === id);
+    if (idx < 0) return { success: false, message: 'Expiry claim not found.' };
+    const note: SupplierDebitNote = { ...list[idx], items: list[idx].items.map(i => ({ ...i })) };
+    const terminal: SupplierDebitNote['status'][] = ['credit_received', 'cash_refunded', 'rejected'];
+    if (terminal.includes(note.status)) {
+      return { success: false, message: `Claim ${note.debitNoteNo} is already ${note.status.replace(/_/g, ' ')} and cannot change.` };
+    }
+    const now = new Date().toISOString();
+    const pushHistory = (status: SupplierDebitNote['status'], text: string) => {
       note.status = status;
-      if (memoNo) note.distributorCreditMemoNo = memoNo;
-      this.setItem(STORAGE_KEYS.DEBIT_NOTES, list);
+      note.statusHistory = [...(note.statusHistory || []), { status, at: now, by: actor, note: text }];
+    };
+    const deductClaimStock = (): { ok: boolean; message: string } => {
+      if (note.stockDeducted === true || note.stockDeducted === undefined) {
+        // Legacy notes deducted at creation; v2 dispatched notes already did.
+        note.stockDeducted = true;
+        return { ok: true, message: '' };
+      }
+      for (const item of note.items) {
+        const batch = this.getBatchById(item.batchId);
+        if (!batch || batch.stockQty < item.returnQty) {
+          return { ok: false, message: `Batch ${item.batchNo} has ${batch?.stockQty ?? 0} packs; ${item.returnQty} are needed to dispatch this claim.` };
+        }
+      }
+      note.items.forEach(item => {
+        this.deductStock(item.batchId, item.returnQty);
+        const product = this.getProducts().find(p => p.id === item.productId);
+        if (product?.isNarcotic) {
+          const batch = this.getBatchById(item.batchId);
+          if (batch) {
+            this.ensureControlledOpening(batch, round3(batch.stockQty + item.returnQty), actor);
+            this.appendControlledMovement(batch, 'supplier_return', -item.returnQty, batch.stockQty, actor, {
+              reference: note.debitNoteNo,
+              notes: 'Controlled stock returned to supplier on expiry claim dispatch',
+            });
+          }
+        }
+      });
+      note.stockDeducted = true;
+      note.dispatchedAt = now;
+      note.dispatchedBy = actor;
+      return { ok: true, message: '' };
+    };
 
-      // Deduct claimed credit from supplier payable once when distributor credit memo is received
-      if (status === 'credit_received' && prevStatus !== 'credit_received' && note.supplierId && note.totalClaimAmount > 0) {
+    if (action === 'dispatch') {
+      if (note.status !== 'draft') return { success: false, message: 'Only a draft claim can be dispatched.' };
+      const deducted = deductClaimStock();
+      if (!deducted.ok) return { success: false, message: deducted.message };
+      pushHistory('dispatched_to_distributor', 'Stock dispatched to distributor');
+    } else if (action === 'credit') {
+      if (!opts.creditMemoNo?.trim()) return { success: false, message: 'Distributor credit memo number is required.' };
+      const deducted = deductClaimStock();
+      if (!deducted.ok) return { success: false, message: deducted.message };
+      if (!note.creditApplied) {
         const supp = this.getSuppliers().find(s => s.id === note.supplierId);
         if (supp) {
           this.saveSupplier({
@@ -4071,8 +4444,324 @@ class PharmacyDbService {
             currentPayable: Math.max(0, Math.round((supp.currentPayable - note.totalClaimAmount) * 100) / 100),
           });
         }
+        note.creditApplied = true;
       }
+      note.distributorCreditMemoNo = opts.creditMemoNo.trim();
+      note.settledAt = now;
+      note.settledBy = actor;
+      pushHistory('credit_received', `Credit memo ${note.distributorCreditMemoNo} applied to supplier payable`);
+    } else if (action === 'cash') {
+      const deducted = deductClaimStock();
+      if (!deducted.ok) return { success: false, message: deducted.message };
+      note.cashRefundAmount = note.totalClaimAmount;
+      note.cashRefundReference = opts.cashReference?.trim() || undefined;
+      note.settledAt = now;
+      note.settledBy = actor;
+      pushHistory('cash_refunded', `Cash refund of Rs ${note.totalClaimAmount.toLocaleString()} received`);
+    } else if (action === 'reject') {
+      if (note.stockDeducted === true) {
+        note.items.forEach(item => {
+          this.restoreStock(item.batchId, item.returnQty);
+          const product = this.getProducts().find(p => p.id === item.productId);
+          if (product?.isNarcotic) {
+            const batch = this.getBatchById(item.batchId);
+            if (batch) {
+              this.appendControlledMovement(batch, 'adjustment', item.returnQty, batch.stockQty, actor, {
+                reference: note.debitNoteNo,
+                notes: 'Controlled stock restored after supplier rejected the expiry claim',
+              });
+            }
+          }
+        });
+        note.stockDeducted = false;
+      }
+      note.rejectedAt = now;
+      note.rejectionReason = opts.rejectionReason?.trim() || 'Rejected by distributor';
+      pushHistory('rejected', note.rejectionReason);
     }
+
+    list[idx] = note;
+    this.setItem(STORAGE_KEYS.DEBIT_NOTES, list);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pharmigo_database_updated', { detail: { table: STORAGE_KEYS.DEBIT_NOTES } }));
+    }
+    return { success: true, message: `Claim ${note.debitNoteNo} updated to ${note.status.replace(/_/g, ' ')}.`, note };
+  }
+
+  updateDebitNoteStatus(id: string, status: SupplierDebitNote['status'], memoNo?: string): void {
+    const action = status === 'dispatched_to_distributor' ? 'dispatch'
+      : status === 'credit_received' ? 'credit'
+      : status === 'cash_refunded' ? 'cash'
+      : status === 'rejected' ? 'reject'
+      : null;
+    if (!action) return;
+    const result = this.transitionSupplierDebitNote(id, action, 'Staff', { creditMemoNo: memoNo });
+    if (!result.success) throw new Error(result.message);
+  }
+  // --- PURCHASE ORDER DRAFTS (reorder / low-stock) ---
+  getPurchaseOrderDrafts(agencyId?: string): PurchaseOrderDraft[] {
+    const list = this.getItem<PurchaseOrderDraft[]>(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, []);
+    if (agencyId && agencyId !== 'all') return list.filter(p => !p.agencyId || p.agencyId === agencyId);
+    return list;
+  }
+
+  private recomputePurchaseOrderTotals(po: PurchaseOrderDraft): PurchaseOrderDraft {
+    const lines = po.lines.map(l => ({
+      ...l,
+      orderedQty: Math.max(0, Math.round(l.orderedQty) || 0),
+      receivedQty: Math.max(0, round3(l.receivedQty) || 0),
+      lineTotal: round2(Math.max(0, Math.round(l.orderedQty) || 0) * (l.unitCost || 0)),
+    }));
+    return {
+      ...po,
+      lines,
+      totalQty: lines.reduce((s, l) => s + l.orderedQty, 0),
+      receivedQty: round3(lines.reduce((s, l) => s + l.receivedQty, 0)),
+      estimatedTotal: round2(lines.reduce((s, l) => s + l.lineTotal, 0)),
+    };
+  }
+
+  savePurchaseOrderDraft(po: PurchaseOrderDraft): PurchaseOrderDraft {
+    const recomputed = { ...this.recomputePurchaseOrderTotals(po), updatedAt: new Date().toISOString() };
+    const list = this.getPurchaseOrderDrafts();
+    const idx = list.findIndex(p => p.id === recomputed.id);
+    if (idx >= 0) list[idx] = recomputed;
+    else list.unshift(recomputed);
+    this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, list);
+    return recomputed;
+  }
+
+  createPurchaseOrderDraftsFromSuggestions(
+    suggestions: ReorderSuggestion[],
+    qtyOverrides: Record<string, number>,
+    createdBy: string,
+    agencyId?: string,
+    agencyName?: string,
+    source: PurchaseOrderDraft['source'] = 'reorder'
+  ): PurchaseOrderDraft[] {
+    const groups = buildPurchaseOrderDraftGroups(suggestions, qtyOverrides);
+    const existing = this.getPurchaseOrderDrafts();
+    const year = new Date().getFullYear();
+    const created: PurchaseOrderDraft[] = [];
+    groups.forEach((group, i) => {
+      const now = new Date().toISOString();
+      const po: PurchaseOrderDraft = {
+        id: `po_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        poNo: `PO-${year}-${String(existing.length + created.length + 1).padStart(4, '0')}`,
+        supplierId: group.supplierId,
+        supplierName: group.supplierName,
+        supplierPhone: group.supplierPhone,
+        status: 'draft',
+        source,
+        lines: group.lines,
+        totalQty: group.totalQty,
+        receivedQty: 0,
+        estimatedTotal: group.estimatedTotal,
+        leadTimeDays: group.leadTimeDays,
+        expectedDate: group.expectedDate,
+        createdBy,
+        createdAt: now,
+        updatedAt: now,
+        agencyId,
+        agencyName,
+        statusHistory: [{ status: 'draft', at: now, by: createdBy, note: 'Created from reorder suggestions' }],
+      };
+      created.push(this.recomputePurchaseOrderTotals(po));
+    });
+    if (created.length > 0) {
+      this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, [...created, ...existing]);
+    }
+    return created;
+  }
+
+  updatePurchaseOrderDraft(
+    id: string,
+    patch: { supplierId?: string; supplierName?: string; supplierPhone?: string; notes?: string; lines?: PurchaseOrderDraft['lines'] },
+    actor: string
+  ): { success: boolean; message: string; po?: PurchaseOrderDraft } {
+    const list = this.getPurchaseOrderDrafts();
+    const idx = list.findIndex(p => p.id === id);
+    if (idx < 0) return { success: false, message: 'Purchase order draft not found.' };
+    const po = list[idx];
+    if (po.status !== 'draft') return { success: false, message: `Only draft purchase orders can be edited (current: ${po.status}).` };
+    const updated: PurchaseOrderDraft = {
+      ...po,
+      ...patch,
+      lines: patch.lines ? patch.lines.filter(l => (Math.round(l.orderedQty) || 0) > 0) : po.lines,
+      updatedAt: new Date().toISOString(),
+    };
+    if (updated.lines.length === 0) return { success: false, message: 'A purchase order needs at least one line with quantity.' };
+    const saved = this.savePurchaseOrderDraft(updated);
+    void actor;
+    return { success: true, message: `${saved.poNo} updated.`, po: saved };
+  }
+
+  transitionPurchaseOrderDraft(
+    id: string,
+    action: 'approve' | 'send' | 'cancel',
+    actor: string,
+    cancellationReason?: string
+  ): { success: boolean; message: string; po?: PurchaseOrderDraft } {
+    const list = this.getPurchaseOrderDrafts();
+    const idx = list.findIndex(p => p.id === id);
+    if (idx < 0) return { success: false, message: 'Purchase order draft not found.' };
+    const po: PurchaseOrderDraft = { ...list[idx], lines: list[idx].lines.map(l => ({ ...l })) };
+    const now = new Date().toISOString();
+    if (action === 'approve') {
+      if (po.status !== 'draft') return { success: false, message: 'Only a draft purchase order can be approved.' };
+      if (po.supplierId === 'unassigned') return { success: false, message: 'Assign a supplier before approving this purchase order.' };
+      po.status = 'approved';
+      po.approvedAt = now;
+      po.approvedBy = actor;
+    } else if (action === 'send') {
+      if (po.status !== 'approved') return { success: false, message: 'Approve the purchase order before marking it sent.' };
+      po.status = 'sent';
+      po.sentAt = now;
+    } else if (action === 'cancel') {
+      if (po.receivedQty > 0) return { success: false, message: 'This purchase order has received stock and cannot be cancelled.' };
+      if (po.status === 'received' || po.status === 'cancelled') return { success: false, message: `Purchase order is already ${po.status}.` };
+      po.status = 'cancelled';
+      po.cancelledAt = now;
+      po.cancellationReason = cancellationReason?.trim() || 'Cancelled by user';
+    }
+    po.updatedAt = now;
+    po.statusHistory = [...(po.statusHistory || []), { status: po.status, at: now, by: actor, note: action === 'cancel' ? po.cancellationReason : undefined }];
+    list[idx] = po;
+    this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, list);
+    return { success: true, message: `${po.poNo} is now ${po.status}.`, po };
+  }
+
+  receivePurchaseOrderDraft(
+    id: string,
+    receipts: Array<{
+      lineIndex: number;
+      batchNo: string;
+      mfgDate?: string;
+      expiryDate: string;
+      qty: number;
+      bonusQty?: number;
+      unitCost?: number;
+      mrp?: number;
+    }>,
+    paymentType: 'credit' | 'cash',
+    actor: string
+  ): { success: boolean; message: string; po?: PurchaseOrderDraft; receivedCost?: number } {
+    const list = this.getPurchaseOrderDrafts();
+    const idx = list.findIndex(p => p.id === id);
+    if (idx < 0) return { success: false, message: 'Purchase order draft not found.' };
+    const po: PurchaseOrderDraft = { ...list[idx], lines: list[idx].lines.map(l => ({ ...l, batchIds: [...(l.batchIds || [])] })) };
+    if (!['approved', 'sent', 'partially_received'].includes(po.status)) {
+      return { success: false, message: `Stock can only be received against an approved/sent PO (current: ${po.status}).` };
+    }
+    if (receipts.length === 0) return { success: false, message: 'Enter at least one received batch.' };
+
+    // Validate everything before mutating inventory (all-or-nothing).
+    const products = this.getProducts();
+    for (const receipt of receipts) {
+      const line = po.lines[receipt.lineIndex];
+      if (!line) return { success: false, message: `Receipt line ${receipt.lineIndex + 1} does not exist on ${po.poNo}.` };
+      const product = products.find(p => p.id === line.productId);
+      if (!product) return { success: false, message: `Product ${line.productName} no longer exists.` };
+      const qty = Math.round(receipt.qty) || 0;
+      if (qty <= 0) return { success: false, message: `Received quantity for ${line.productName} must be greater than zero.` };
+      const remaining = line.orderedQty - line.receivedQty;
+      if (qty > remaining) return { success: false, message: `${line.productName}: only ${remaining} packs remain on this PO.` };
+      if (!receipt.batchNo.trim()) return { success: false, message: `Batch number is required for ${line.productName}.` };
+      const exp = new Date(receipt.expiryDate);
+      if (isNaN(exp.getTime())) return { success: false, message: `Expiry date for ${line.productName} batch ${receipt.batchNo} is invalid.` };
+      if (exp.getTime() <= Date.now()) return { success: false, message: `Batch ${receipt.batchNo} of ${line.productName} is already expired — expired stock cannot be received.` };
+    }
+
+    const supplier = this.getSuppliers().find(s => s.id === po.supplierId);
+    let receivedCost = 0;
+    receipts.forEach(receipt => {
+      const line = po.lines[receipt.lineIndex];
+      const product = products.find(p => p.id === line.productId)!;
+      const qty = Math.round(receipt.qty);
+      const bonusQty = Math.max(0, Math.round(receipt.bonusQty || 0));
+      const unitCost = receipt.unitCost !== undefined && receipt.unitCost > 0 ? round2(receipt.unitCost) : line.unitCost;
+      const batch: MedicineBatch = {
+        id: `b_po_${Date.now()}_${receipt.lineIndex}_${Math.random().toString(36).slice(2, 6)}`,
+        productId: product.id,
+        productName: product.name,
+        batchNo: receipt.batchNo.trim(),
+        mfgDate: receipt.mfgDate || new Date().toISOString().slice(0, 10),
+        expiryDate: receipt.expiryDate,
+        stockQty: qty + bonusQty,
+        freeBonusQty: bonusQty,
+        purchaseRate: unitCost,
+        tp: product.tp,
+        mrp: receipt.mrp && receipt.mrp > 0 ? receipt.mrp : (line.mrp || product.mrp || product.salePrice),
+        salePrice: product.salePrice,
+        discountPercent: product.discountPercent || 0,
+        supplierId: po.supplierId,
+        supplierName: po.supplierName,
+        agencyId: po.agencyId,
+        agencyName: po.agencyName,
+      } as MedicineBatch;
+      this.saveBatch(batch);
+      if (product.isNarcotic) {
+        // saveBatch already added the physical stock; record the ledger
+        // receipt against an opening of stock-minus-received.
+        this.ensureControlledOpening(batch, 0, actor);
+        this.appendControlledMovement(batch, 'receipt', qty + bonusQty, batch.stockQty, actor, {
+          reference: po.poNo,
+          notes: `Received against ${po.poNo}`,
+        });
+      }
+      line.receivedQty = round3(line.receivedQty + qty);
+      line.batchIds = [...(line.batchIds || []), batch.id];
+      receivedCost = round2(receivedCost + qty * unitCost);
+    });
+
+    if (paymentType === 'credit') {
+      if (supplier) {
+        this.saveSupplier({ ...supplier, currentPayable: round2((supplier.currentPayable || 0) + receivedCost) });
+      }
+    } else if (receivedCost > 0) {
+      this.addExpense({
+        id: `exp_po_${Date.now()}`,
+        category: 'Purchase',
+        amount: receivedCost,
+        spentOn: new Date().toISOString().slice(0, 10),
+        note: `Cash purchase received against ${po.poNo} (${po.supplierName})`,
+        recordedBy: actor,
+        agencyId: po.agencyId,
+        agencyName: po.agencyName,
+      });
+    }
+
+    const recomputed = this.recomputePurchaseOrderTotals(po);
+    recomputed.paymentType = paymentType;
+    recomputed.receivedTotal = round2((po.receivedTotal || 0) + receivedCost);
+    const fullyReceived = recomputed.lines.every(l => l.receivedQty >= l.orderedQty);
+    recomputed.status = fullyReceived ? 'received' : 'partially_received';
+    if (fullyReceived) recomputed.receivedAt = new Date().toISOString();
+    recomputed.updatedAt = new Date().toISOString();
+    recomputed.statusHistory = [...(po.statusHistory || []), {
+      status: recomputed.status,
+      at: recomputed.updatedAt,
+      by: actor,
+      note: `Received Rs ${receivedCost.toLocaleString()} (${paymentType})`,
+    }];
+    list[idx] = recomputed;
+    this.setItem(STORAGE_KEYS.PURCHASE_ORDER_DRAFTS, list);
+    return { success: true, message: `${po.poNo}: stock received (Rs ${receivedCost.toLocaleString()}, ${paymentType}).`, po: recomputed, receivedCost };
+  }
+
+  // --- REFILL REMINDER STATES ---
+  getRefillReminderStates(): RefillReminderState[] {
+    return this.getItem<RefillReminderState[]>(STORAGE_KEYS.REFILL_REMINDER_STATES, []);
+  }
+
+  saveRefillReminderState(state: RefillReminderState): RefillReminderState {
+    const list = this.getRefillReminderStates();
+    const idx = list.findIndex(s => s.id === state.id);
+    const saved = { ...state, updatedAt: new Date().toISOString() };
+    if (idx >= 0) list[idx] = saved;
+    else list.unshift(saved);
+    this.setItem(STORAGE_KEYS.REFILL_REMINDER_STATES, list);
+    return saved;
   }
 
   // --- WANT BOOK (OUT-OF-STOCK DEMANDS) ---
