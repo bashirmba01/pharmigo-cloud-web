@@ -144,6 +144,8 @@ export const INITIAL_SETTINGS: StoreSettings = {
   businessSubtitle: "Pharmigo Cloud ERP",
   tagline: "Smart Pharmacy Management Simplified.",
   loginHeroImage: "",
+  sidebarBgMode: "default",
+  sidebarBgVisibility: 100,
   brandTheme: "emerald",
   brandCustomColor: "#10b981",
   brandCustomColorEnd: "#14b8a6",
