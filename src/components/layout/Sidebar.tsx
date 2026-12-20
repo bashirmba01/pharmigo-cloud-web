@@ -6,7 +6,7 @@ import { db } from '../../services/db.ts';
 import { 
   LayoutDashboard, Building2, ShoppingCart, PackagePlus, RotateCcw, 
   History, Boxes, Users, Truck, Tag, ShieldAlert, 
-  Receipt, UserCheck, Wallet, BarChart3, Settings, 
+  Receipt, UserCheck, Wallet, BarChart3, Settings, Sparkles,
   LogOut, AlertTriangle, X, ChevronsLeft, ChevronsRight, ChevronDown, RefreshCw
 } from 'lucide-react';
 import { getBrandStyles } from '../../utils/brandTheme.ts';
@@ -16,7 +16,7 @@ import { subscriptionService } from '../../services/subscriptionService.ts';
 export type NavTab = 
   | 'dashboard' | 'partners' | 'pos' | 'purchase' | 'returns' 
   | 'sales' | 'inventory' | 'customers' | 'suppliers' 
-  | 'pricing' | 'narcotics' | 'expenses' | 'staff' 
+  | 'pricing' | 'narcotics' | 'advanced' | 'expenses' | 'staff' 
   | 'payroll' | 'reports' | 'settings';
 
 interface SidebarProps {
@@ -137,7 +137,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'customers' as NavTab, label: t('nav_customers'), icon: Users },
         { id: 'suppliers' as NavTab, label: t('nav_suppliers'), icon: Truck },
         { id: 'pricing' as NavTab, label: t('nav_pricing'), icon: Tag },
-        { id: 'narcotics' as NavTab, label: t('nav_narcotics'), icon: ShieldAlert, badge: 'DRAP', badgeColor: 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30' }
+        { id: 'narcotics' as NavTab, label: t('nav_narcotics'), icon: ShieldAlert, badge: 'DRAP', badgeColor: 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30' },
+        { id: 'advanced' as NavTab, label: tr4('Advanced Pharmacy', 'ایڈوانسڈ فارمیسی', 'پرمختللې درملتون', 'الصيدلية المتقدمة'), icon: Sparkles, badge: 'NEW', badgeColor: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' }
       ]
     },
     {

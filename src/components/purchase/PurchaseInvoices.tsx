@@ -296,6 +296,18 @@ export const PurchaseInvoices: React.FC = () => {
         agencyName: targetAgency ? targetAgency.name : (destinationAgencyId === 'retail_pos' ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'))
       };
       db.saveBatch(newBatch);
+      // Controlled medicines: ledger receipt for the controlled register.
+      const purchasedProduct = products.find(p => p.id === it.productId);
+      if (purchasedProduct?.isNarcotic) {
+        db.recordControlledReceipt(
+          newBatch.id,
+          newBatch.stockQty,
+          invoiceNo.trim() || 'Purchase Invoice',
+          'Purchase Station',
+          'Received via purchase invoice',
+          true
+        );
+      }
     });
 
     // Update supplier payable (credit) or record cash payment expense

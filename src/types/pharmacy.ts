@@ -531,6 +531,134 @@ export interface NarcoticLog {
   batchNo: string;
   quantityDispensed: number;
   dispensedBy: string;
+  // Advanced controlled-register linkage (Master round). Older logs may
+  // not carry these fields; reconciliation treats them as pack quantities.
+  productId?: string;
+  batchId?: string;
+  unitType?: UnitDispenseType;
+  packEquivalentQty?: number;
+  source?: 'pos' | 'manual' | 'return';
+  movementId?: string;
+  stockBalanceAfter?: number;
+  agencyId?: string;
+  agencyName?: string;
+  correctedAt?: string;
+  correctedBy?: string;
+  correctionNote?: string;
+}
+
+export type ControlledMovementType =
+  | 'opening'
+  | 'receipt'
+  | 'dispensing'
+  | 'customer_return'
+  | 'return_quarantine'
+  | 'supplier_return'
+  | 'damage'
+  | 'adjustment';
+
+export interface ControlledMedicineMovement {
+  id: string;
+  date: string;
+  productId: string;
+  productName: string;
+  batchId: string;
+  batchNo: string;
+  type: ControlledMovementType;
+  /** Signed pack-equivalent quantity change. */
+  qtyDelta: number;
+  /** Ledger balance for this batch immediately after this movement. */
+  balanceAfter: number;
+  reference?: string;
+  narcoticLogId?: string;
+  invoiceNo?: string;
+  patientName?: string;
+  doctorName?: string;
+  recordedBy: string;
+  notes?: string;
+  agencyId?: string;
+  agencyName?: string;
+}
+
+export interface PurchaseOrderDraftLine {
+  id: string;
+  productId: string;
+  productName: string;
+  salt?: string;
+  company?: string;
+  packSize?: number;
+  orderedQty: number;
+  receivedQty: number;
+  unitCost: number;
+  mrp: number;
+  lineTotal: number;
+  currentStock: number;
+  avgDailySales?: number;
+  daysOfCover?: number | null;
+  reorderPoint?: number;
+  batchIds?: string[];
+  notes?: string;
+}
+
+export type PurchaseOrderDraftStatus =
+  | 'draft'
+  | 'approved'
+  | 'sent'
+  | 'partially_received'
+  | 'received'
+  | 'cancelled';
+
+export interface PurchaseOrderDraft {
+  id: string;
+  poNo: string;
+  supplierId: string;
+  supplierName: string;
+  supplierPhone?: string;
+  status: PurchaseOrderDraftStatus;
+  source: 'reorder' | 'low_stock' | 'manual';
+  lines: PurchaseOrderDraftLine[];
+  totalQty: number;
+  receivedQty: number;
+  estimatedTotal: number;
+  receivedTotal?: number;
+  leadTimeDays: number;
+  expectedDate?: string;
+  paymentType?: 'credit' | 'cash';
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  sentAt?: string;
+  receivedAt?: string;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  agencyId?: string;
+  agencyName?: string;
+  statusHistory?: Array<{
+    status: PurchaseOrderDraftStatus;
+    at: string;
+    by: string;
+    note?: string;
+  }>;
+}
+
+export type RefillReminderStatus = 'pending' | 'contacted' | 'snoozed' | 'dismissed' | 'completed';
+
+export interface RefillReminderState {
+  id: string;
+  customerId: string;
+  productId: string;
+  status: RefillReminderStatus;
+  /** Purchase cycle this state belongs to; a newer purchase resets it. */
+  lastPurchaseDate: string;
+  lastInvoiceNo?: string;
+  snoozeUntil?: string;
+  note?: string;
+  updatedBy: string;
+  updatedAt: string;
+  agencyId?: string;
 }
 
 export type ProfitShareModel = 'equal' | 'equity_percent' | 'medicine_margin';
@@ -836,6 +964,28 @@ export interface SupplierDebitNote {
   distributorCreditMemoNo?: string;
   notes?: string;
   createdByName?: string;
+  // Advanced expiry-claim workflow (Master round). workflowVersion 2
+  // notes reserve stock as drafts and deduct only on dispatch; legacy
+  // notes (no version) deducted stock at creation time.
+  workflowVersion?: 2;
+  stockDeducted?: boolean;
+  creditApplied?: boolean;
+  cashRefundAmount?: number;
+  cashRefundReference?: string;
+  dispatchedAt?: string;
+  dispatchedBy?: string;
+  settledAt?: string;
+  settledBy?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  agencyId?: string;
+  agencyName?: string;
+  statusHistory?: Array<{
+    status: SupplierDebitNote['status'];
+    at: string;
+    by: string;
+    note?: string;
+  }>;
 }
 
 export interface WantBookItem {

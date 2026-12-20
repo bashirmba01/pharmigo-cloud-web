@@ -74,3 +74,14 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [uiuxOut], { stdio: 'inherit' });
+
+const advOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-advanced-tests-')), 'advanced-pharmacy.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/advanced-pharmacy.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: advOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [advOut], { stdio: 'inherit' });
