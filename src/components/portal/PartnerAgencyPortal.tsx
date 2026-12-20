@@ -4,6 +4,7 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { moneyInputValue, normalizePaidInput, parsePaidAmount, roundMoney } from '../../utils/currency.ts';
 import { generateTempPassword } from '../../utils/passwordHash.ts';
 import { PosTerminal } from '../pos/PosTerminal.tsx';
 import { MedicineImage } from '../common/MedicineImage.tsx';
@@ -618,8 +619,8 @@ export const PartnerAgencyPortal: React.FC = () => {
         setBillPaymentMode('cash');
         setCustomDiscountRs(0);
         setCustomDiscountPercent(0);
-        setBillPaidAmount(target.totalAmount.toString());
-        setCustomerTenderedNote(target.totalAmount.toString());
+        setBillPaidAmount(moneyInputValue(target.totalAmount));
+        setCustomerTenderedNote(moneyInputValue(target.totalAmount));
         setTimeout(() => {
           tenderedInputRef.current?.focus();
           tenderedInputRef.current?.select();
@@ -918,18 +919,20 @@ export const PartnerAgencyPortal: React.FC = () => {
     if (e) e.preventDefault();
     if (!selectedPendingBill) return;
 
-    const discountDeduction = customDiscountRs > 0 
-      ? customDiscountRs 
-      : (customDiscountPercent > 0 ? (selectedPendingBill.subtotal * customDiscountPercent) / 100 : 0);
-    
-    const finalTotal = Math.max(0, selectedPendingBill.subtotal - discountDeduction);
-    const tendered = parseFloat(customerTenderedNote || billPaidAmount) || finalTotal;
-    const paidAmt = billPaymentMode === 'cash' ? tendered : (parseFloat(billPaidAmount) || finalTotal);
-    const changeAmt = billPaymentMode === 'cash' ? Math.max(0, tendered - finalTotal) : Math.max(0, paidAmt - finalTotal);
+    const discountDeduction = customDiscountRs > 0
+      ? roundMoney(customDiscountRs)
+      : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
+
+    const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
+    const tenderedParsed = parsePaidAmount(customerTenderedNote || billPaidAmount);
+    const tendered = tenderedParsed > 0 ? tenderedParsed : finalTotal;
+    const billPaidParsed = parsePaidAmount(billPaidAmount);
+    const paidAmt = billPaymentMode === 'cash' ? tendered : (billPaidParsed > 0 ? billPaidParsed : finalTotal);
+    const changeAmt = roundMoney(billPaymentMode === 'cash' ? Math.max(0, tendered - finalTotal) : Math.max(0, paidAmt - finalTotal));
 
     const splitDet = billPaymentMode === 'split' ? {
-      cashAmount: parseFloat(splitCash) || (finalTotal / 2),
-      digitalAmount: parseFloat(splitDigital) || (finalTotal / 2),
+      cashAmount: parsePaidAmount(splitCash) || roundMoney(finalTotal / 2),
+      digitalAmount: parsePaidAmount(splitDigital) || roundMoney(finalTotal / 2),
       digitalProvider: 'JazzCash / Card'
     } : undefined;
 
@@ -972,8 +975,8 @@ export const PartnerAgencyPortal: React.FC = () => {
         setBillPaymentMode('cash');
         setCustomDiscountRs(0);
         setCustomDiscountPercent(0);
-        setBillPaidAmount(String(nextBill.totalAmount));
-        setCustomerTenderedNote(String(nextBill.totalAmount));
+        setBillPaidAmount(moneyInputValue(nextBill.totalAmount));
+        setCustomerTenderedNote(moneyInputValue(nextBill.totalAmount));
         setTimeout(() => {
           tenderedInputRef.current?.focus();
           tenderedInputRef.current?.select();
@@ -995,8 +998,8 @@ export const PartnerAgencyPortal: React.FC = () => {
       setBillPaymentMode('cash');
       setCustomDiscountRs(0);
       setCustomDiscountPercent(0);
-      setBillPaidAmount(String(nextBill.totalAmount));
-      setCustomerTenderedNote(String(nextBill.totalAmount));
+      setBillPaidAmount(moneyInputValue(nextBill.totalAmount));
+      setCustomerTenderedNote(moneyInputValue(nextBill.totalAmount));
       setTimeout(() => {
         tenderedInputRef.current?.focus();
         tenderedInputRef.current?.select();
@@ -1023,7 +1026,7 @@ export const PartnerAgencyPortal: React.FC = () => {
       setBillPaymentMode('cash');
       setCustomDiscountRs(0);
       setCustomDiscountPercent(0);
-      setBillPaidAmount(String(found.totalAmount));
+      setBillPaidAmount(moneyInputValue(found.totalAmount));
     }
     setRefreshKey(prev => prev + 1);
   };
@@ -4207,8 +4210,8 @@ export const PartnerAgencyPortal: React.FC = () => {
                               setBillPaymentMode('cash');
                               setCustomDiscountRs(0);
                               setCustomDiscountPercent(0);
-                              setBillPaidAmount(bill.totalAmount.toString());
-                              setCustomerTenderedNote(bill.totalAmount.toString());
+                              setBillPaidAmount(moneyInputValue(bill.totalAmount));
+                              setCustomerTenderedNote(moneyInputValue(bill.totalAmount));
                               setTimeout(() => {
                                 tenderedInputRef.current?.focus();
                                 tenderedInputRef.current?.select();
@@ -6715,11 +6718,12 @@ export const PartnerAgencyPortal: React.FC = () => {
                       type="number"
                       value={customDiscountRs || ''}
                       onChange={e => {
-                        const val = parseFloat(e.target.value) || 0;
+                        const val = roundMoney(parseFloat(e.target.value) || 0);
                         setCustomDiscountRs(val);
                         setCustomDiscountPercent(0);
-                        const net = Math.max(0, selectedPendingBill.subtotal - val);
-                        setBillPaidAmount(net.toString());
+                        const net = roundMoney(Math.max(0, selectedPendingBill.subtotal - val));
+                        setBillPaidAmount(moneyInputValue(net));
+                        setCustomerTenderedNote(moneyInputValue(net));
                       }}
                       placeholder="e.g. 50"
                       className="w-full py-2 px-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-rose-600 dark:text-rose-400 font-mono font-bold focus:outline-none focus:border-indigo-500"
@@ -6734,9 +6738,10 @@ export const PartnerAgencyPortal: React.FC = () => {
                         const pct = parseFloat(e.target.value) || 0;
                         setCustomDiscountPercent(pct);
                         setCustomDiscountRs(0);
-                        const disc = (selectedPendingBill.subtotal * pct) / 100;
-                        const net = Math.max(0, selectedPendingBill.subtotal - disc);
-                        setBillPaidAmount(net.toString());
+                        const disc = roundMoney((selectedPendingBill.subtotal * pct) / 100);
+                        const net = roundMoney(Math.max(0, selectedPendingBill.subtotal - disc));
+                        setBillPaidAmount(moneyInputValue(net));
+                        setCustomerTenderedNote(moneyInputValue(net));
                       }}
                       placeholder="e.g. 5 or 10"
                       className="w-full py-2 px-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-rose-600 dark:text-rose-400 font-mono font-bold focus:outline-none focus:border-indigo-500"
@@ -6796,10 +6801,10 @@ export const PartnerAgencyPortal: React.FC = () => {
 
               {/* Net Payable Summary */}
               {(() => {
-                const discountDeduction = customDiscountRs > 0 
-                  ? customDiscountRs 
-                  : (customDiscountPercent > 0 ? (selectedPendingBill.subtotal * customDiscountPercent) / 100 : 0);
-                const finalTotal = Math.max(0, selectedPendingBill.subtotal - discountDeduction);
+                const discountDeduction = customDiscountRs > 0
+                  ? roundMoney(customDiscountRs)
+                  : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
+                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
 
                 return (
                   <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/30 flex items-center justify-between">
@@ -6822,12 +6827,12 @@ export const PartnerAgencyPortal: React.FC = () => {
 
               {/* Cash Tendered Note & Change Return (گاہک کا کیش نوٹ اور بقیہ رقم) */}
               {billPaymentMode === 'cash' && (() => {
-                const discountDeduction = customDiscountRs > 0 
-                  ? customDiscountRs 
-                  : (customDiscountPercent > 0 ? (selectedPendingBill.subtotal * customDiscountPercent) / 100 : 0);
-                const finalTotal = Math.max(0, selectedPendingBill.subtotal - discountDeduction);
-                const tenderedNum = parseFloat(customerTenderedNote) || 0;
-                const changeDue = Math.max(0, tenderedNum - finalTotal);
+                const discountDeduction = customDiscountRs > 0
+                  ? roundMoney(customDiscountRs)
+                  : (customDiscountPercent > 0 ? roundMoney((selectedPendingBill.subtotal * customDiscountPercent) / 100) : 0);
+                const finalTotal = roundMoney(Math.max(0, selectedPendingBill.subtotal - discountDeduction));
+                const tenderedNum = parsePaidAmount(customerTenderedNote);
+                const changeDue = roundMoney(Math.max(0, tenderedNum - finalTotal));
                 const isShort = tenderedNum > 0 && tenderedNum < finalTotal;
 
                 return (
@@ -6853,7 +6858,12 @@ export const PartnerAgencyPortal: React.FC = () => {
                             setCustomerTenderedNote(e.target.value);
                             setBillPaidAmount(e.target.value);
                           }}
-                          placeholder={finalTotal.toString()}
+                          onBlur={e => {
+                            const normalized = normalizePaidInput(e.target.value);
+                            setCustomerTenderedNote(normalized);
+                            setBillPaidAmount(normalized);
+                          }}
+                          placeholder={moneyInputValue(finalTotal) || '0.00'}
                           className="w-40 py-2 ps-9 pe-3 bg-white dark:bg-slate-950 border-2 border-emerald-500 rounded-xl text-emerald-600 dark:text-emerald-400 font-mono font-black text-base focus:outline-none focus:ring-2 focus:ring-emerald-400 text-end shadow-sm"
                         />
                       </div>
@@ -6864,8 +6874,8 @@ export const PartnerAgencyPortal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setCustomerTenderedNote(finalTotal.toString());
-                          setBillPaidAmount(finalTotal.toString());
+                          setCustomerTenderedNote(moneyInputValue(finalTotal));
+                          setBillPaidAmount(moneyInputValue(finalTotal));
                         }}
                         className="flex-1 min-w-[70px] py-1.5 px-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-black text-[11px] border border-emerald-500/30 cursor-pointer transition-all"
                       >
@@ -6876,11 +6886,11 @@ export const PartnerAgencyPortal: React.FC = () => {
                           key={amt}
                           type="button"
                           onClick={() => {
-                            setCustomerTenderedNote(amt.toString());
-                            setBillPaidAmount(amt.toString());
+                            setCustomerTenderedNote(moneyInputValue(amt));
+                            setBillPaidAmount(moneyInputValue(amt));
                           }}
                           className={`flex-1 min-w-[60px] py-1.5 px-2 rounded-xl font-mono font-black text-[11px] border cursor-pointer transition-all ${
-                            parseFloat(customerTenderedNote) === amt
+                            parsePaidAmount(customerTenderedNote) === amt
                               ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md font-black'
                               : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
