@@ -85,11 +85,11 @@ t('Settings Branding has upload, scale slider, position, remove', () => {
   assert.ok(page.includes('logoPosition: pos'), 'position control missing');
 });
 
-// 6. Render wiring: every brand surface uses BrandLogo with scale
+// 6. Render wiring: app surfaces use BrandLogo with scale; print
+// surfaces render the logo through SlipHeader (slip-top modes), which
+// applies the same logoScale in logo modes.
 t('logo renders scaled on receipt, invoice, header, sidebar, POS, login', () => {
   const surfaces = {
-    'src/components/print/ThermalReceiptModal.tsx': 36,
-    'src/components/print/AgencyCashMemoModal.tsx': 48,
     'src/components/layout/Header.tsx': 40,
     'src/components/layout/Sidebar.tsx': 32,
     'src/components/pos/PosTerminal.tsx': 32,
@@ -100,6 +100,14 @@ t('logo renders scaled on receipt, invoice, header, sidebar, POS, login', () => 
     assert.ok(src.includes('BrandLogo'), `${file} does not render BrandLogo`);
     assert.ok(src.includes(`baseHeight={${base}}`), `${file} base height ${base} missing`);
   }
+  const thermal = read('src/components/print/ThermalReceiptModal.tsx');
+  assert.ok(thermal.includes('<SlipHeader'), 'ThermalReceiptModal must render SlipHeader');
+  assert.ok(thermal.includes('baseImageHeight={36}'), 'thermal slip image base height 36 missing');
+  const memo = read('src/components/print/AgencyCashMemoModal.tsx');
+  assert.ok(memo.includes('baseImageHeight={48}'), 'A4 memo image base height 48 missing');
+  assert.ok(memo.includes('baseImageHeight={36}'), 'thermal memo image base height 36 missing');
+  const slipHeader = read('src/utils/slipHeader.ts');
+  assert.ok(slipHeader.includes('clampLogoScale(mode === \'custom_image\' ? settings.slipHeaderImageScale : settings.logoScale)'), 'SlipHeader must apply logoScale in logo modes');
   const brandLogo = read('src/components/common/BrandLogo.tsx');
   assert.ok(brandLogo.includes('logoHeightPx(baseHeight, settings.logoScale)'), 'BrandLogo must apply logoScale');
   assert.ok(brandLogo.includes('if (!logo) return <>{fallback}</>'), 'no-logo fallback missing');
