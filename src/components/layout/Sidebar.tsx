@@ -205,7 +205,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {rail ? (
               <div className="mx-2 border-t border-slate-700/50" />
             ) : (
-              <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-300 dark:text-slate-400 font-mono mb-1 flex items-center gap-1.5">
+              <div className="px-3 text-[11px] font-black uppercase tracking-wider text-slate-300 dark:text-slate-400 font-mono mb-1 flex items-center gap-1.5">
                 <span className="w-1 h-1 rounded-full bg-emerald-500/70 shadow-[0_0_6px_#10b981]" />
                 <span>{group.title}</span>
               </div>
@@ -251,7 +251,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                         )}
                         {item.badge && (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shadow-sm ${item.badgeColor || 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono shadow-sm ${item.badgeColor || 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}>
                             {item.badge}
                           </span>
                         )}
@@ -316,7 +316,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }}
         className="preserve-dark shrink-0 mx-3 mb-3 p-3 rounded-2xl bg-gradient-to-br from-[#0e1b16] to-[#08100d] border border-lime-400/25 text-white cursor-pointer hover:border-lime-400/55 transition-all shadow-lg"
       >
-        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
           <span>{tr4('Branch Fleet', 'برانچ نیٹ ورک', 'د څانګو شبکه', 'شبكة الفروع')}</span>
           <span className="flex items-center gap-1.5">
             <button
@@ -346,7 +346,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="text-base font-black tracking-tight tabular-nums">
                 {agencies.length || 1} {tr4((agencies.length || 1) > 1 ? 'Branches' : 'Branch', 'برانچ', 'څانګه', 'فرع')}
               </span>
-              <span className="text-[10px] font-mono text-emerald-300">
+              <span className="text-[11px] font-mono text-emerald-300">
                 {lowStockCount} {tr4('low SKU', 'کم اسٹاک', 'کم درمل', 'نقص مخزون')}
               </span>
             </div>
@@ -371,7 +371,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {!rail && (
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.fullName}</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">
+              <p className="text-[11px] text-slate-500 dark:text-slate-300 uppercase tracking-wider">
                 {user.portalType === 'admin' ? 'SUPER ADMIN' : (user.employeeRole || user.role)}
               </p>
             </div>
@@ -494,7 +494,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {brandStyles.brandName}
                   </span>
                   <span 
-                    className={`text-[10px] block font-semibold leading-none mt-0.5 ${brandStyles.accentTextClass}`}
+                    className={`text-[11px] block font-semibold leading-none mt-0.5 ${brandStyles.accentTextClass}`}
                     style={brandStyles.accentTextInlineStyle}
                   >
                     {brandStyles.subtitle || 'Navigation Menu'}

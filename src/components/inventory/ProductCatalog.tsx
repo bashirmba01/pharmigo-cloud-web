@@ -1935,18 +1935,18 @@ export const ProductCatalog: React.FC = () => {
                 <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold text-xs">
                   New Category Name (کیٹلاگ کا نام) *
                 </label>
-                <div className="flex gap-2">
+                <div className="flex gap-2 min-w-0">
                   <input
                     type="text"
                     required
                     placeholder="e.g. Surgicals, Baby Milk, Dental Care..."
                     value={newCategoryInput}
                     onChange={e => setNewCategoryInput(e.target.value)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-xs"
+                    className="flex-1 min-w-0 py-2 px-3 min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-xs"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1.5 flex-shrink-0"
+                    className="px-4 py-2 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1.5 flex-shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add</span>

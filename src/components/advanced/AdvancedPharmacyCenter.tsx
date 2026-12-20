@@ -285,12 +285,12 @@ export const AdvancedPharmacyCenter: React.FC = () => {
         </div>
       )}
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
         {tabs.map(t => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold whitespace-nowrap border transition ${tab === t.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-emerald-500/50'}`}
+            className={`shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-sm font-bold whitespace-nowrap border transition ${tab === t.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-emerald-500/50'}`}
           >
             <t.icon className="w-4 h-4" /> {t.label}
             {typeof t.count === 'number' && t.count > 0 && <span className={`rounded-full px-1.5 text-[11px] font-black ${tab === t.id ? 'bg-white/25' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`}>{t.count}</span>}
@@ -328,15 +328,15 @@ export const AdvancedPharmacyCenter: React.FC = () => {
               <button className={btnPrimary} onClick={createPos} disabled={selectedProducts.size === 0}><ClipboardList className="w-4 h-4" /> Create PO Drafts ({selectedProducts.size} lines)</button>
               <span className="text-xs text-slate-500 dark:text-slate-400">{suggestions.length} suggestion(s) · estimated {formatMoney(suggestions.filter(s => selectedProducts.has(s.productId)).reduce((sum, s) => sum + (qtyOverrides[s.productId] ?? s.suggestedQty) * s.unitCost, 0))}</span>
             </div>
-            <div className="overflow-x-auto mt-4">
-              <table className="min-w-full">
+            <div className="overflow-x-auto mt-4 custom-scrollbar">
+              <table className="min-w-[620px] w-full">
                 <thead><tr className="border-b border-slate-200 dark:border-slate-800">
                   <th className={thCls}>Order</th><th className={thCls}>Medicine</th><th className={thCls}>Supplier</th><th className={thCls}>Sellable</th><th className={thCls}>Sold ({lookbackDays}d)</th><th className={thCls}>Avg/day</th><th className={thCls}>Cover</th><th className={thCls}>Reorder Pt</th><th className={thCls}>Suggest</th><th className={thCls}>Qty</th><th className={thCls}>Est. Cost</th><th className={thCls}>Urgency</th>
                 </tr></thead>
                 <tbody>
                   {suggestions.map(s => (
                     <tr key={s.productId} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className={tdCls}><input type="checkbox" checked={selectedProducts.has(s.productId)} onChange={e => setSelectedProducts(prev => { const next = new Set(prev); if (e.target.checked) next.add(s.productId); else next.delete(s.productId); return next; })} /></td>
+                      <td className={tdCls}><label className="flex items-center justify-center min-h-[40px] min-w-[40px] cursor-pointer"><input type="checkbox" className="w-5 h-5 accent-emerald-600 cursor-pointer" checked={selectedProducts.has(s.productId)} onChange={e => setSelectedProducts(prev => { const next = new Set(prev); if (e.target.checked) next.add(s.productId); else next.delete(s.productId); return next; })} /></label></td>
                       <td className={tdCls}><div className="font-bold">{s.productName}</div><div className="text-[11px] text-slate-500">{s.salt} · {s.company} · basis: {s.basis}{s.expiredStock > 0 ? ` · ${s.expiredStock} expired excluded` : ''}</div></td>
                       <td className={tdCls}>{s.supplierName}</td>
                       <td className={tdCls}>{s.sellableStock}</td>

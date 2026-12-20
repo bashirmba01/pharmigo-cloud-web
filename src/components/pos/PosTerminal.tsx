@@ -1210,13 +1210,13 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <span>{user.fullName.charAt(0)}</span>
               )}
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-slate-900 dark:text-white text-xs">{user.fullName}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-black text-slate-900 dark:text-white text-xs truncate max-w-[120px] sm:max-w-none">{user.fullName}</span>
                 <select
                   value={activeCounterNo}
                   onChange={e => setActiveCounterNo(e.target.value)}
-                  className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold font-mono text-[11px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="max-w-[168px] sm:max-w-none truncate px-2 py-1 min-h-[36px] rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold font-mono text-[11px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   title={tLabel('Switch Active Counter', 'کاؤنٹر تبدیل کریں')}
                 >
                   {availableCounters.map(cnt => (
@@ -1912,7 +1912,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           <MedicineImage product={item} size="sm" />
                           <div className="min-w-0">
                             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
-                              <span>{item.productName}</span>
+                              <span className="truncate max-w-[150px] sm:max-w-[220px]">{item.productName}</span>
                               {item.isNarcotic && (
                                 <span className="px-1 py-0.2 rounded bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-[8px] font-black">
                                   NARCOTIC
@@ -1953,7 +1953,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             value={item.unitType}
                             onChange={e => changeUnitType(item.id, e.target.value as UnitDispenseType)}
                             tabIndex={-1}
-                            className="py-1 px-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold focus:outline-none"
+                            className="py-1.5 px-2 min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold focus:outline-none"
                           >
                             <option value="pack">{t('unit_pack')}</option>
                             <option value="strip">{t('unit_strip')}</option>
@@ -1969,9 +1969,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
                             tabIndex={-1}
-                            className="p-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-10 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="w-4 h-4" />
                           </button>
                           <input
                             ref={el => { qtyInputRefs.current[item.batchId] = el; }}
@@ -2028,9 +2028,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             tabIndex={-1}
-                            className="p-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-10 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="w-4 h-4" />
                           </button>
                         </div>
                       </td>

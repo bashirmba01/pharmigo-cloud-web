@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SaleInvoice, StoreSettings, ThermalSlipConfig } from '../../types/pharmacy.ts';
 import { DEFAULT_THERMAL_SLIP_CONFIG } from '../../services/seedData.ts';
 import { formatMoney } from '../../utils/money.ts';
@@ -75,11 +76,13 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     return raw;
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col max-h-[95vh] overflow-hidden my-auto">
+  // Mobile-QA fix: portal to body (ancestor transforms break `fixed`
+  // inside page layouts) + dvh cap so header/footer stay on-screen.
+  return createPortal(
+    <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden my-auto">
         {/* Header Action Bar (Not Printed) */}
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between no-print bg-slate-900/90">
+        <div className="shrink-0 p-4 border-b border-slate-800 flex items-center justify-between no-print bg-slate-900/90">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
             <div>
@@ -93,7 +96,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
         </div>
 
         {/* 80mm / 88mm Thermal Receipt Content (Rendered on paper-white background) */}
-        <div className="flex-1 overflow-y-auto p-4 bg-slate-950 flex justify-center custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-950 flex justify-center custom-scrollbar">
           <div 
             ref={receiptRef}
             className="print-receipt-80mm relative overflow-hidden bg-[#fcfbf7] text-slate-950 p-4 sm:p-5 rounded-lg shadow-2xl w-full font-mono text-[10.5px] leading-tight select-none border-t-8 border-b-8 border-dashed border-slate-300"
@@ -366,7 +369,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
         </div>
 
         {/* Footer Action Buttons (No Print) */}
-        <div className="p-4 border-t border-slate-800 bg-slate-900/90 flex gap-2.5 no-print">
+        <div className="shrink-0 p-4 border-t border-slate-800 bg-slate-900/90 flex gap-2.5 no-print">
           <button
             type="button"
             onClick={handlePrint}
@@ -386,6 +389,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
