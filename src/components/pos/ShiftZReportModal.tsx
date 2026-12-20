@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { formatMoney } from '../../utils/money.ts';
-import { StoreSettings } from '../../types/pharmacy.ts';
+import { StoreSettings, CashSubmission } from '../../types/pharmacy.ts';
+import { db } from '../../services/db.ts';
 import {
   X, Printer, CheckCircle2, AlertTriangle,
   DollarSign, TrendingUp, ShoppingCart, Clock,
@@ -40,6 +41,7 @@ export const ShiftZReportModal: React.FC<ShiftZReportModalProps> = ({
   const [handoverTo, setHandoverTo] = useState('');
   const [remarks, setRemarks] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
   const printRef = useRef<HTMLDivElement>(null);
 
   if (!isOpen) return null;
@@ -196,6 +198,7 @@ export const ShiftZReportModal: React.FC<ShiftZReportModalProps> = ({
                   placeholder="Handover to (Name / Supervisor)"
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-slate-400"
                 />
+                {confirmError && <div className="text-xs font-bold text-rose-600 dark:text-rose-400">{confirmError}</div>}
                 <textarea
                   value={remarks}
                   onChange={e => setRemarks(e.target.value)}
@@ -248,7 +251,38 @@ export const ShiftZReportModal: React.FC<ShiftZReportModalProps> = ({
           <div className="flex items-center gap-2">
             {!confirmed ? (
               <button
-                onClick={() => setConfirmed(true)}
+                onClick={() => {
+                  if (physicalCash.trim() === '' || !handoverTo.trim()) {
+                    setConfirmError('Physical cash count aur handover receiver dono lazmi hain.');
+                    return;
+                  }
+                  if (physical > systemCash + 0.004 && systemCash >= 0) {
+                    // Over-count is recorded in remarks but submission cannot exceed system drawer cash.
+                  }
+                  const submitAmount = Math.min(physical, systemCash);
+                  if (submitAmount > 0) {
+                    const sub: CashSubmission = {
+                      id: `zsub_${Date.now()}`,
+                      submissionNo: `Z-${new Date().toISOString().slice(2,10).replace(/-/g,'')}-${Date.now().toString().slice(-6)}`,
+                      counterId: counterNo,
+                      counterName: counterNo,
+                      cashierId: cashierName,
+                      cashierName,
+                      amount: Math.round(submitAmount * 100) / 100,
+                      receivedBy: handoverTo.trim(),
+                      timestamp: new Date().toISOString(),
+                      status: 'pending',
+                      notes: `Z-Report shift close. System Rs ${systemCash.toFixed(2)}, physical Rs ${physical.toFixed(2)}, diff Rs ${difference.toFixed(2)}. ${remarks}`.trim(),
+                    } as CashSubmission;
+                    const ok = db.createCashSubmission(sub);
+                    if (!ok) {
+                      setConfirmError('Z-Report cash submission save nahi hua — drawer balance check karen.');
+                      return;
+                    }
+                  }
+                  setConfirmError('');
+                  setConfirmed(true);
+                }}
                 className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm flex items-center gap-2 cursor-pointer transition-all"
               >
                 <Clock className="w-4 h-4" />
