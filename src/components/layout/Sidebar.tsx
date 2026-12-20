@@ -189,7 +189,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {rail ? (
               <div className="mx-2 border-t border-slate-700/50" />
             ) : (
-              <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 font-mono mb-1 flex items-center gap-1.5">
+              <div className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-300 dark:text-slate-400 font-mono mb-1 flex items-center gap-1.5">
                 <span className="w-1 h-1 rounded-full bg-emerald-500/70 shadow-[0_0_6px_#10b981]" />
                 <span>{group.title}</span>
               </div>
@@ -376,7 +376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* MBA Software Hub Branding Watermark */}
         {!rail && (
-        <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[9.5px] text-slate-400 dark:text-slate-500 font-mono">
+        <div className="mt-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[9.5px] text-slate-300 dark:text-slate-400 font-mono">
           <span className="flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-400">
             <span className="text-emerald-500">⚡</span>
             <span>MBA Software Hub</span>
@@ -429,7 +429,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop Sidebar (hidden on mobile, visible on md and above) */}
-      <aside className={`glass-sidebar hidden md:flex ${collapsed ? 'w-[76px]' : 'w-64 lg:w-72'} flex-shrink-0 flex-col h-full min-h-0 select-none transition-all duration-200`}>
+      <aside className={`glass-sidebar dark preserve-dark hidden md:flex ${collapsed ? 'w-[76px]' : 'w-64 lg:w-72'} flex-shrink-0 flex-col h-full min-h-0 select-none transition-all duration-200`}>
         {renderNavContent(false)}
       </aside>
 
@@ -443,9 +443,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer Content */}
-          <aside className="glass-sidebar relative z-50 w-72 max-w-[85vw] flex flex-col h-full min-h-0 overflow-hidden shadow-2xl animate-in slide-in-from-start duration-200 select-none">
+          <aside className="glass-sidebar dark preserve-dark relative z-50 w-72 max-w-[85vw] flex flex-col h-full min-h-0 overflow-hidden shadow-2xl animate-in slide-in-from-start duration-200 select-none">
             {/* Drawer Header */}
-            <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
+            <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-950/60 dark:bg-black/40 backdrop-blur-sm">
               <div className="flex items-center gap-2">
                 <BrandLogo
                   settings={settings}
