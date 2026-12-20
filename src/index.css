@@ -1340,7 +1340,10 @@ html, body {
   position: sticky;
   inset-inline-start: 0;
   z-index: 2;
-  background-color: var(--theme-card-bg);
+  /* Mobile-QA fix: card bg is translucent in dark themes, so rows
+     scrolling under the pinned column showed through (text overlap).
+     Layer it over the solid theme bg for an opaque pinned cell. */
+  background: linear-gradient(var(--theme-card-bg), var(--theme-card-bg)), var(--theme-bg);
 }
 .sticky-first-col > thead > tr > :first-child {
   z-index: 3;
@@ -1373,7 +1376,7 @@ html, body {
 
   /* Form controls: 40px tall, 16px text so iOS Safari does not
      auto-zoom the page on focus. Dense in-table inputs (POS qty /
-     TP% / discount) keep their compact size but still reach 36px. */
+     TP% / discount) also reach 40px tap height on phones. */
   input:not(td input):not(th input),
   select:not(td select):not(th select),
   textarea {
@@ -1381,7 +1384,7 @@ html, body {
     font-size: 16px;
   }
   td input, th input, td select, th select {
-    min-height: 36px;
+    min-height: 40px;
   }
 
   /* Charts and media never push past their card. */
