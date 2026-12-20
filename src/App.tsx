@@ -73,10 +73,13 @@ const RouteFallback: React.FC = () => (
       <div className="skeleton h-52 rounded-3xl" />
       <div className="skeleton h-52 rounded-3xl" />
     </div>
-    <div className="skeleton h-40 rounded-3xl" />
+    <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 p-4">
+      <SkeletonRows rows={4} label="Loading list" />
+    </div>
   </div>
 );
 import { CounterSlipNotificationToast } from './components/common/CounterSlipNotificationToast.tsx';
+import { SkeletonRows } from './components/common/SkeletonRows.tsx';
 import { subscriptionService, SubscriptionHealth } from './services/subscriptionService.ts';
 import { SubscriptionExpiredScreen } from './components/auth/SubscriptionExpiredScreen.tsx';
 import { LicenseWarningBanner } from './components/common/LicenseWarningBanner.tsx';
@@ -133,6 +136,20 @@ const AppContent: React.FC = () => {
     const lic = subscriptionService.getStandaloneLicense();
     return !lic.isActivated && !subscriptionService.getWebTrialInfo().isActive;
   });
+
+  // UI/UX performance: once signed in, prefetch the POS chunk during
+  // idle time so the first jump to billing never waits on the network.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const prefetch = () => { void import('./components/pos/PosTerminal.tsx').catch(() => undefined); };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) {
+      ric(prefetch, { timeout: 3000 });
+    } else {
+      const t = setTimeout(prefetch, 1200);
+      return () => clearTimeout(t);
+    }
+  }, [isAuthenticated]);
 
   // Initialize LAN Wi-Fi Real-time Synchronization across all connected devices
   // and eager license check from host PC
