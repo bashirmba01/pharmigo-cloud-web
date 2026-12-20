@@ -460,10 +460,12 @@ export const MultiAgencyDashboard: React.FC = () => {
     }
 
     try {
-      db.completePendingSale(adminSelectedBill.id, {
+      const settled = db.completePendingSale(adminSelectedBill.id, {
         paymentMode: adminPaymentMode,
-        paidAmount: paid,
+        paidAmount: String(adminPaymentMode) === 'credit' ? Math.min(adminSelectedBill.totalAmount, Math.max(0, paid)) : paid,
         changeAmount: change,
+        discountAmount: adminSelectedBill.discountAmount || 0,
+        totalAmount: adminSelectedBill.totalAmount,
         cashierId: user?.id,
         cashierName: user?.fullName,
         splitDetails
@@ -486,6 +488,7 @@ export const MultiAgencyDashboard: React.FC = () => {
   // Admin Queue: Cancel a pending counter bill (void + restore stock)
   const handleAdminCancelBill = (bill: SaleInvoice) => {
     if (!confirm(`Cancel bill ${bill.invoiceNo} (${bill.tokenNo})? This will void the sale and restore stock.`)) return;
+    db.cancelPendingSale(bill.id); setRefreshKey(prev => prev + 1); return;
     const sales = db.getSales();
     const idx = sales.findIndex(s => s.id === bill.id);
     if (idx !== -1) {
