@@ -37,7 +37,7 @@ export const getDynamicAccounts = (): UserSession[] => {
     if (emps && emps.length > 0) {
       emps.forEach(emp => {
         // Only employees who can login should have a system portal account
-        if (emp.canLogin === false) return;
+        if (emp.canLogin === false || emp.isActive === false) return;
 
         let portalType: PortalType = 'cashier';
         if (emp.role === 'Order Booker / Salesman' || emp.partnerType === 'Sales Rep / Booker') {
@@ -75,7 +75,7 @@ export const getDynamicAccounts = (): UserSession[] => {
 
     // Merge registered Partner Agencies so any partner can log into their dedicated Branch Portal with equal access
     const agencies = db.getAgencies();
-    agencies.forEach(ag => {
+    agencies.filter(ag => String(ag.status || 'active') !== 'suspended' && String(ag.status || 'active') !== 'inactive').forEach(ag => {
       const uname = (ag.username || ag.code.toLowerCase().replace('-', '')).toLowerCase();
       const existing = accounts.find(a => a.username.toLowerCase() === uname);
       if (!existing) {
@@ -162,20 +162,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed = JSON.parse(saved);
         if (parsed && parsed.username) {
           const fresh = dynamicList.find(a => a.username.toLowerCase() === parsed.username.toLowerCase() || a.id === parsed.id);
-          const isSuper = parsed.username?.toLowerCase() === 'admin' || parsed.portalType === 'admin' || fresh?.portalType === 'admin';
-          return {
-            ...DEFAULT_ADMIN,
-            ...(fresh || {}),
-            ...parsed,
-            role: isSuper ? 'admin' : ((fresh?.role) || parsed.role || 'cashier'),
-            portalType: isSuper ? 'admin' : ((fresh?.portalType) || parsed.portalType || 'cashier'),
-            employeeRole: isSuper ? 'Super Admin' : ((fresh?.employeeRole) || parsed.employeeRole || 'Staff'),
-            cnic: (fresh && fresh.cnic) || parsed.cnic,
-            photo: (fresh && fresh.photo) || parsed.photo,
-            counterNo: parsed.counterNo || (fresh && fresh.counterNo) || 'Counter 1',
-            counterId: (fresh && fresh.counterId) || parsed.counterId,
-            partnerType: parsed.partnerType || (fresh && fresh.partnerType) || 'Lead Partner'
-          };
+          if (!fresh) return PLACEHOLDER_SESSION;
+          return { ...fresh, password: undefined, counterNo: parsed.counterNo || fresh.counterNo || 'Counter 1' };
         }
       } catch (e) {
         console.error('Error parsing stored user session', e);
@@ -251,11 +239,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         error: 'Is account ka password is device par set nahi hai. Neeche tasdeeq karke naya password lagayen. / Password is not set on this device. Verify below to set a new password.'
       };
     }
+    const pwLock = readPinLock(`pw_${cleanUser}`);
+    if (pwLock.lockedUntil > Date.now()) return { success: false, error: 'Password login band hai. Kuch dair baad dobara koshish karen.' };
     const isPasswordCorrect = verifyPassword(cleanPass, candidate.password);
 
     if (!isPasswordCorrect) {
+      const next = { count: pwLock.count + 1, lockedUntil: 0 };
+      if (next.count >= 5) { next.lockedUntil = Date.now() + PIN_LOCK_MS; next.count = 0; }
+      localStorage.setItem(pinLockKey(`pw_${cleanUser}`), JSON.stringify(next));
       return { success: false, error: 'Incorrect Password / غلط پاس ورڈ درج کیا گیا ہے' };
     }
+    localStorage.removeItem(pinLockKey(`pw_${cleanUser}`));
 
     // Upgrade legacy plaintext storage to hashed form on successful login.
     if (!isHashedPassword(candidate.password)) {
@@ -307,9 +301,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // token ONLY. The cloud password is never saved locally.
   const establishCloudSession = (token?: string): { success: boolean } => {
     if (token) setSessionToken(token);
-    if (!getSessionToken()) {
-      setSessionToken(`local_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`);
-    }
+    const tok = getSessionToken();
+    if (!tok || tok.startsWith('local_')) return { success: false };
     const accounts = getDynamicAccounts();
     const admin = accounts.find(a => a.portalType === 'admin') || accounts[0];
     setUser(admin ? { ...admin, password: undefined } : { ...PLACEHOLDER_SESSION, id: 'cloud_admin', username: 'admin', fullName: 'Super Admin HQ', role: 'admin', portalType: 'admin', partnerType: 'Lead Partner', agencyId: 'central', agencyName: 'Central HQ Administration' });
@@ -350,7 +343,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setEmployeePin = (employeeId: string, pin: string): { success: boolean; message?: string } => {
     const clean = pin.trim();
-    if (!/^\d{4,6}$/.test(clean)) return { success: false, message: 'PIN 4 se 6 digits ka hona chahiye.' };
+    if (!/^\d{6}$/.test(clean) || ['000000','111111','123456','654321'].includes(clean)) return { success: false, message: 'PIN 6 digits ka ho aur aam PIN (123456 waghera) na ho.' };
     const emps = db.getEmployees();
     const emp = emps.find(e => e.id === employeeId);
     if (!emp) return { success: false, message: 'Staff nahi mila.' };
@@ -373,7 +366,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const emps = db.getEmployees();
     const emp = emps.find(e => (e.username || '').toLowerCase() === cleanUser || e.id.toLowerCase() === cleanUser);
-    if (!emp || emp.canLogin === false) {
+    if (!emp || emp.canLogin === false || emp.isActive === false) {
       return { success: false, error: 'Ye staff login nahi kar sakta. Admin se rabta karen.' };
     }
     if (!emp.pinHash) {
@@ -395,7 +388,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const candidate = accounts.find(a => a.id === emp.id);
     if (!candidate) return { success: false, error: 'Account nahi mila.' };
 
-    if (branchId && branchId !== 'hq') {
+    if (branchId === 'hq') {
+      const candidateAgency = (candidate.agencyId || 'central').toLowerCase();
+      if (candidate.portalType !== 'admin' && candidateAgency !== 'central' && candidateAgency !== 'hq' && candidateAgency !== 'main') {
+        return { success: false, error: 'Branch staff apni branch portal se login kare.' };
+      }
+      setSelectedAgencyId('central');
+    } else if (branchId) {
       const candidateAgency = candidate.agencyId || 'central';
       if (candidate.portalType !== 'admin' && candidateAgency !== branchId) {
         return { success: false, error: 'Ye staff is branch ka nahi hai. Apni branch chunen.' };
@@ -415,6 +414,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginAs = (role: UserRole) => {
+    if (!isAuthenticated || user.portalType !== 'admin') return;
     const list = getDynamicAccounts();
     const pick = role === 'admin'
       ? list.find(a => a.portalType === 'admin')
@@ -423,6 +423,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchAccount = (account: UserSession) => {
+    if (!isAuthenticated || user.portalType !== 'admin') return;
+    const fresh = getDynamicAccounts().find(a => a.id === account.id);
+    if (!fresh) return;
+    account = fresh;
     setUser({ ...account, password: undefined });
     if (account.portalType === 'partner' && account.agencyId) {
       setSelectedAgencyId(account.agencyId);
@@ -445,8 +449,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetAdminPassword = (newPassword: string): { success: boolean; username: string; message?: string } => {
     const cleanPwd = newPassword.trim();
-    if (cleanPwd.length < 4) {
-      return { success: false, username: 'admin', message: 'Password must be at least 4 characters.' };
+    if (cleanPwd.length < 8) {
+      return { success: false, username: 'admin', message: 'Password must be at least 8 characters.' };
     }
     localStorage.removeItem('pharmigo_admin_custom_pwd');
     const emps = db.getEmployees();
