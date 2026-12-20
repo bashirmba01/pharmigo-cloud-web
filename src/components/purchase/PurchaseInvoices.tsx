@@ -57,6 +57,7 @@ export const PurchaseInvoices: React.FC = () => {
   const [destinationAgencyId, setDestinationAgencyId] = useState<string>('central');
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [paymentType, setPaymentType] = useState<'credit' | 'cash'>('credit');
+  const [committing, setCommitting] = useState(false);
 
   // Multi-Item Purchase Draft Sheet (Cart)
   const [draftItems, setDraftItems] = useState<PurchaseDraftItem[]>([]);
@@ -105,14 +106,8 @@ export const PurchaseInvoices: React.FC = () => {
   // Add a single product to draft
   const addProductToDraft = (product: Product, customQty: number = 50) => {
     setDraftItems(prev => {
-      const existingIdx = prev.findIndex(item => item.productId === product.id);
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        updated[existingIdx].qty += customQty;
-        return updated;
-      }
 
-      const itemMrp = Math.round((product.mrp || product.salePrice || 100) * 100) / 100;
+      const itemMrp = Math.round((product.mrp || product.salePrice || 0) * 100) / 100;
       const itemTpPercent = 15;
       const itemTp = Math.round((product.tp || Math.round(itemMrp * (1 - itemTpPercent / 100) * 100) / 100) * 100) / 100;
 
@@ -125,9 +120,9 @@ export const PurchaseInvoices: React.FC = () => {
         category: product.category,
         packSize: product.packSize || 20,
         rackLocation: product.rackLocation,
-        batchNo: generateBatchNo(prev.length),
-        mfgDate: defaultMfgDate,
-        expiryDate: defaultExpiryDate,
+        batchNo: '',
+        mfgDate: '',
+        expiryDate: '',
         qty: customQty,
         freeBonusQty: 0,
         tp: itemTp,
@@ -181,26 +176,31 @@ export const PurchaseInvoices: React.FC = () => {
     setDraftItems(prev => prev.map(item => {
       if (item.tempId !== tempId) return item;
       const updated = { ...item, ...patch };
+      updated.qty = Math.max(0, Number(updated.qty) || 0);
+      updated.freeBonusQty = Math.max(0, Number(updated.freeBonusQty) || 0);
+      updated.mrp = Math.max(0, Number(updated.mrp) || 0);
+      updated.tp = Math.max(0, Number(updated.tp) || 0);
+      updated.purchaseRate = Math.max(0, Number(updated.purchaseRate) || 0);
 
       if (patch.tpPercent !== undefined) {
-        const tpPct = Math.round(Number(patch.tpPercent) || 0);
+        const tpPct = Math.min(100, Math.max(0, Math.round(Number(patch.tpPercent) || 0)));
         updated.tpPercent = tpPct;
         const mrp = updated.mrp || 1;
         updated.tp = Math.round(mrp * (1 - tpPct / 100) * 100) / 100;
-        const disc = Math.round(updated.discountPercent || 0);
+        const disc = Math.min(100, Math.max(0, Math.round(updated.discountPercent || 0)));
         updated.purchaseRate = Math.round(updated.tp * (1 - disc / 100) * 100) / 100;
       } else if (patch.mrp !== undefined) {
         const pct = Math.round(updated.tpPercent !== undefined ? updated.tpPercent : 15);
         updated.tp = Math.round(patch.mrp * (1 - pct / 100) * 100) / 100;
-        const disc = Math.round(updated.discountPercent || 0);
+        const disc = Math.min(100, Math.max(0, Math.round(updated.discountPercent || 0)));
         updated.purchaseRate = Math.round(updated.tp * (1 - disc / 100) * 100) / 100;
       } else if (patch.discountPercent !== undefined) {
-        const disc = Math.round(Number(patch.discountPercent) || 0);
+        const disc = Math.min(100, Math.max(0, Math.round(Number(patch.discountPercent) || 0)));
         updated.discountPercent = disc;
         const tp = updated.tp || 0;
         updated.purchaseRate = Math.round(tp * (1 - disc / 100) * 100) / 100;
       } else if (patch.purchaseRate !== undefined) {
-        const rate = Number(patch.purchaseRate) || 0;
+        const rate = Math.max(0, Number(patch.purchaseRate) || 0);
         updated.purchaseRate = rate;
         const tp = updated.tp || 0;
         updated.discountPercent = tp > 0 ? Math.max(0, Math.round(((tp - rate) / tp) * 100)) : 0;
@@ -232,9 +232,9 @@ export const PurchaseInvoices: React.FC = () => {
     const itemsCount = draftItems.length;
     const totalPacks = draftItems.reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
     const totalBonus = draftItems.reduce((acc, it) => acc + (Number(it.freeBonusQty) || 0), 0);
-    const totalCost = draftItems.reduce((acc, it) => acc + ((Number(it.qty) || 0) * (it.purchaseRate !== undefined ? Number(it.purchaseRate) : (Number(it.tp) || 0))), 0);
-    const totalRetail = draftItems.reduce((acc, it) => acc + ((Number(it.qty) || 0) * (Number(it.mrp) || 0)), 0);
-    const profitRs = totalRetail - totalCost;
+    const totalCost = Math.round(draftItems.reduce((acc, it) => acc + ((Number(it.qty) || 0) * (it.purchaseRate !== undefined ? Number(it.purchaseRate) : (Number(it.tp) || 0))), 0) * 100) / 100;
+    const totalRetail = Math.round(draftItems.reduce((acc, it) => acc + (((Number(it.qty) || 0) + (Number(it.freeBonusQty) || 0)) * (Number(it.mrp) || 0)), 0) * 100) / 100;
+    const profitRs = Math.round((totalRetail - totalCost) * 100) / 100;
     const marginPercent = totalCost > 0 ? ((profitRs / totalCost) * 100).toFixed(1) : '0.0';
 
     return { itemsCount, totalPacks, totalBonus, totalCost, totalRetail, profitRs, marginPercent };
@@ -251,11 +251,30 @@ export const PurchaseInvoices: React.FC = () => {
       return;
     }
 
-    // Validate batch numbers
-    const invalidBatch = draftItems.find(it => !it.batchNo.trim());
-    if (invalidBatch) {
-      alert(`Batch number is missing for "${invalidBatch.productName}". Please enter a batch number.`);
+    if (committing) return;
+    if (paymentType === 'credit' && !selectedSupplier) {
+      alert('Credit purchase ke liye supplier select karna lazmi hai.');
       return;
+    }
+    const invalidBatch = draftItems.find(it => !it.batchNo.trim() || !it.expiryDate || !it.mfgDate);
+    if (invalidBatch) {
+      alert(`Batch number, MFG date aur expiry date "${invalidBatch.productName}" ke liye lazmi hain.`);
+      return;
+    }
+    const invalidLine = draftItems.find(it => (Number(it.qty) || 0) <= 0 || (Number(it.mrp) || 0) <= 0 || (Number(it.purchaseRate) || 0) < 0 || (Number(it.discountPercent) || 0) > 100);
+    if (invalidLine) {
+      alert(`"${invalidLine.productName}" ki qty/MRP/rate durust karen.`);
+      return;
+    }
+    const invKey = invoiceNo.trim().toLowerCase();
+    if (invKey) {
+      try {
+        const ledger = JSON.parse(localStorage.getItem('pharmigo_purchase_invoices_v1') || '[]');
+        if (Array.isArray(ledger) && ledger.some((r: any) => r.supplierId === selectedSupplier && String(r.invoiceNo || '').trim().toLowerCase() === invKey)) {
+          alert(`Supplier invoice ${invoiceNo} pehle se save hai — duplicate GRN block kar diya gaya.`);
+          return;
+        }
+      } catch {}
     }
 
     const expiredItems = draftItems.filter(it => analyzeBatchExpiry(it.expiryDate || defaultExpiryDate).status === 'expired');
@@ -269,82 +288,110 @@ export const PurchaseInvoices: React.FC = () => {
   };
 
   const commitBulkPurchase = () => {
-
+    if (committing) return;
+    setCommitting(true);
+    try {
     const isCentralOrRetail = destinationAgencyId === 'central' || destinationAgencyId === 'retail_pos';
     const targetAgency = isCentralOrRetail ? null : agencies.find(a => a.id === destinationAgencyId);
+    const agencyId = targetAgency ? targetAgency.id : 'central';
+    const agencyName = targetAgency ? targetAgency.name : (destinationAgencyId === 'retail_pos' ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'));
+    const savedInvNo = invoiceNo.trim() || `GRN-${invoiceDate.replace(/-/g, '')}-${Date.now().toString().slice(-6)}`;
 
-    // Create all batches in db
     draftItems.forEach((it, idx) => {
       const effectivePurchaseRate = Math.round((it.purchaseRate !== undefined ? Number(it.purchaseRate) : (Number(it.tp) || 0)) * 100) / 100;
-      const newBatch: MedicineBatch = {
-        id: `b_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-        productId: it.productId,
-        productName: it.productName,
-        batchNo: it.batchNo.trim().toUpperCase(),
-        mfgDate: it.mfgDate || defaultMfgDate,
-        expiryDate: it.expiryDate || defaultExpiryDate,
-        tp: Math.round((Number(it.tp) || 0) * 100) / 100,
-        tpPercent: it.tpPercent !== undefined ? Number(it.tpPercent) : undefined,
-        discountPercent: it.discountPercent !== undefined ? Number(it.discountPercent) : 0,
-        purchaseRate: effectivePurchaseRate,
-        mrp: Math.round((Number(it.mrp) || 0) * 100) / 100,
-        salePrice: Math.round((Number(it.mrp) || 0) * 100) / 100,
-        stockQty: Number(it.qty) + Number(it.freeBonusQty || 0),
-        freeBonusQty: Number(it.freeBonusQty) || 0,
-        supplierId: selectedSupplier,
-        agencyId: targetAgency ? targetAgency.id : 'central',
-        agencyName: targetAgency ? targetAgency.name : (destinationAgencyId === 'retail_pos' ? `${settings.businessName || 'Main Store'} (POS Shelf)` : (settings.businessName || 'Central Warehouse HQ'))
-      };
-      db.saveBatch(newBatch);
-      // Controlled medicines: ledger receipt for the controlled register.
-      const purchasedProduct = products.find(p => p.id === it.productId);
-      if (purchasedProduct?.isNarcotic) {
-        db.recordControlledReceipt(
-          newBatch.id,
-          newBatch.stockQty,
-          invoiceNo.trim() || 'Purchase Invoice',
-          'Purchase Station',
-          'Received via purchase invoice',
-          true
-        );
+      const batchNo = it.batchNo.trim().toUpperCase();
+      const existing = db.getBatches().find(b => b.productId === it.productId && b.batchNo.toUpperCase() === batchNo && b.expiryDate === it.expiryDate && (b.agencyId || 'central') === agencyId);
+      const qty = Math.max(0, Number(it.qty) || 0);
+      const bonus = Math.max(0, Number(it.freeBonusQty || 0));
+      const receivedBatchId = existing ? existing.id : `b_grn_${savedInvNo.replace(/[^a-zA-Z0-9]/g, '')}_${it.productId}_${batchNo}_${idx}`;
+      if (existing) {
+        db.saveBatch({
+          ...existing,
+          mfgDate: it.mfgDate,
+          tp: Math.round((Number(it.tp) || 0) * 100) / 100,
+          tpPercent: it.tpPercent !== undefined ? Number(it.tpPercent) : existing.tpPercent,
+          discountPercent: it.discountPercent !== undefined ? Number(it.discountPercent) : 0,
+          purchaseRate: effectivePurchaseRate,
+          mrp: Math.round((Number(it.mrp) || 0) * 100) / 100,
+          salePrice: Math.round((Number(it.mrp) || 0) * 100) / 100,
+          stockQty: Math.round((existing.stockQty + qty + bonus) * 1000) / 1000,
+          freeBonusQty: (existing.freeBonusQty || 0) + bonus,
+          supplierId: selectedSupplier,
+          agencyId,
+          agencyName,
+        });
+      } else {
+        db.saveBatch({
+          id: receivedBatchId,
+          productId: it.productId,
+          productName: it.productName,
+          batchNo,
+          mfgDate: it.mfgDate,
+          expiryDate: it.expiryDate,
+          tp: Math.round((Number(it.tp) || 0) * 100) / 100,
+          tpPercent: it.tpPercent !== undefined ? Number(it.tpPercent) : undefined,
+          discountPercent: it.discountPercent !== undefined ? Number(it.discountPercent) : 0,
+          purchaseRate: effectivePurchaseRate,
+          mrp: Math.round((Number(it.mrp) || 0) * 100) / 100,
+          salePrice: Math.round((Number(it.mrp) || 0) * 100) / 100,
+          stockQty: qty + bonus,
+          freeBonusQty: bonus,
+          supplierId: selectedSupplier,
+          agencyId,
+          agencyName,
+        });
+      }
+      const prod = db.getProducts().find(pr => pr.id === it.productId);
+      if (prod) {
+        db.saveProduct({ ...prod, mrp: Math.round((Number(it.mrp) || prod.mrp) * 100) / 100, salePrice: Math.round((Number(it.mrp) || prod.salePrice) * 100) / 100, tp: Math.round((Number(it.tp) || prod.tp) * 100) / 100 });
+        // Controlled medicines: ledger receipt for the controlled register.
+        if (prod.isNarcotic) {
+          db.recordControlledReceipt(
+            receivedBatchId,
+            qty + bonus,
+            invoiceNo.trim() || 'Purchase Invoice',
+            'Purchase Station',
+            'Received via purchase invoice',
+            true
+          );
+        }
       }
     });
 
-    // Update supplier payable (credit) or record cash payment expense
     const supp = suppliers.find(s => s.id === selectedSupplier);
-    if (paymentType === 'credit' && supp) {
-      db.saveSupplier({
-        ...supp,
-        currentPayable: Math.round(((supp.currentPayable || 0) + totals.totalCost) * 100) / 100
-      });
+    if (paymentType === 'credit') {
+      if (!supp) throw new Error('Credit purchase ke liye supplier lazmi hai');
+      db.saveSupplier({ ...supp, currentPayable: Math.round(((supp.currentPayable || 0) + totals.totalCost) * 100) / 100 });
     } else if (paymentType === 'cash' && totals.totalCost > 0) {
       db.addExpense({
-        id: `exp_pur_${Date.now()}`,
+        id: `exp_pur_${savedInvNo.replace(/[^a-zA-Z0-9]/g, '')}`,
         category: 'Stock Purchase (Cash)',
-        amount: Math.round(totals.totalCost),
-        spentOn: new Date().toISOString(),
-        note: `Cash purchase #${invoiceNo} from ${supp?.name || 'Distributor'} (${draftItems.length} items)`,
+        amount: Math.round(totals.totalCost * 100) / 100,
+        spentOn: invoiceDate,
+        note: `Cash purchase #${savedInvNo} from ${supp?.name || 'Distributor'} (${draftItems.length} items)`,
         recordedBy: 'Purchase Station',
-        agencyId: targetAgency ? targetAgency.id : 'central',
-        agencyName: targetAgency ? targetAgency.name : 'Central HQ'
+        agencyId,
+        agencyName,
       });
     }
+    try {
+      const ledger = JSON.parse(localStorage.getItem('pharmigo_purchase_invoices_v1') || '[]');
+      const next = Array.isArray(ledger) ? ledger : [];
+      next.unshift({ invoiceNo: savedInvNo, supplierId: selectedSupplier, invoiceDate, paymentType, totalCost: totals.totalCost, items: draftItems.length, agencyId, createdAt: new Date().toISOString() });
+      localStorage.setItem('pharmigo_purchase_invoices_v1', JSON.stringify(next));
+    } catch {}
 
-    const savedInvNo = invoiceNo.trim() || `INV-${new Date().getFullYear()}-${batches.length + draftItems.length + 1}`;
     sound.playSuccessChime();
-    setSuccessBanner({
-      count: draftItems.length,
-      cost: totals.totalCost,
-      invNo: savedInvNo
-    });
-
-    // Clear draft and refresh
+    setSuccessBanner({ count: draftItems.length, cost: totals.totalCost, invNo: savedInvNo });
     setDraftItems([]);
     setInvoiceNo('');
     setRefreshKey(prev => prev + 1);
-
-    // Scroll to top to see confirmation
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      alert(err?.message || 'Purchase save nahi hua');
+    } finally {
+      setCommitting(false);
+    }
   };
 
   // Filter products for Catalog Picker Modal
@@ -385,7 +432,8 @@ export const PurchaseInvoices: React.FC = () => {
 
   const handleDeleteBatch = (b: MedicineBatch) => {
     if (window.confirm(`Are you sure you want to delete purchase batch "${b.batchNo}" of ${b.productName}? This will permanently adjust inventory.`)) {
-      db.deleteBatch(b.id);
+      const ok = db.deleteBatch(b.id);
+      if (!ok) { alert('Ye batch delete nahi ho sakta — stock ya sale history mojood hai.'); return; }
       sound.playSuccessChime();
       setRefreshKey(prev => prev + 1);
     }
@@ -394,7 +442,7 @@ export const PurchaseInvoices: React.FC = () => {
   const handleUpdateBatch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBatch) return;
-    db.saveBatch(editingBatch);
+    try { db.saveBatch(editingBatch); } catch (err: any) { alert(err?.message || 'Batch save nahi hua'); return; }
     sound.playSuccessChime();
     setShowEditModal(false);
     setEditingBatch(null);
