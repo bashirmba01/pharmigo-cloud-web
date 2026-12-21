@@ -160,3 +160,17 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [stuOut], { stdio: 'inherit' });
+
+// Opening-expiry default regression (2026-12-21): Add Medicine shows
+// a +2y default expiry but state stayed empty until touched, so
+// opening-stock save false-alarmed "expiry lazmi hai".
+const oedOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-oed-tests-')), 'opening-expiry-default.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/opening-expiry-default.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: oedOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [oedOut], { stdio: 'inherit' });

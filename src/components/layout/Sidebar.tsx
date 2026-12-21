@@ -13,6 +13,7 @@ import { getBrandStyles } from '../../utils/brandTheme.ts';
 import { resolveSidebarBg, sidebarBgCssVars } from '../../utils/sidebarBg.ts';
 import { BrandLogo } from '../common/BrandLogo.tsx';
 import { subscriptionService } from '../../services/subscriptionService.ts';
+import { getSessionToken, getTenantDomain, getApiBaseUrl, needsCloudTokenUpgrade } from '../../utils/apiConfig.ts';
 
 export type NavTab = 
   | 'dashboard' | 'partners' | 'pos' | 'purchase' | 'returns' 
@@ -114,6 +115,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Round 15 (D15): manual sync with visible feedback (syncing -> result).
   const [syncState, setSyncState] = React.useState<{ busy: boolean; message: string; ok: boolean } | null>(null);
+  // Honest sync label: on a cloud tenant without a real backend JWT
+  // (local_ placeholder session) every /api/db call 401s, so claiming
+  // "Sync Active" would be false. Recompute on sync completion events.
+  const [cloudTokenTick, setCloudTokenTick] = React.useState(0);
+  React.useEffect(() => {
+    const bump = () => setCloudTokenTick(n => n + 1);
+    window.addEventListener('pharmigo_remote_sync', bump);
+    window.addEventListener('pharmigo_database_updated', bump);
+    return () => {
+      window.removeEventListener('pharmigo_remote_sync', bump);
+      window.removeEventListener('pharmigo_database_updated', bump);
+    };
+  }, []);
+  const cloudSyncLocalOnly = !!getApiBaseUrl() && needsCloudTokenUpgrade(getSessionToken(), getTenantDomain());
+  void cloudTokenTick;
   const handleManualSync = async (e: React.SyntheticEvent) => {
     e.stopPropagation();
     if (syncState?.busy) return;
@@ -326,7 +342,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="flex items-center gap-1 text-lime-400 font-bold hover:text-lime-300 cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${syncState?.busy ? 'animate-spin' : ''}`} />
-              <span>{syncState?.busy ? tr4('Syncing…', 'سنک ہو رہا ہے…', 'هممهاله کېږي…', 'جارٍ المزامنة…') : tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
+              <span>{syncState?.busy ? tr4('Syncing…', 'سنک ہو رہا ہے…', 'هممهاله کېږي…', 'جارٍ المزامنة…') : cloudSyncLocalOnly ? tr4('Local Only', 'صرف لوکل', 'یوازې ځایی', 'محلي فقط') : tr4('Sync Active', 'کلاؤڈ سنک فعال', 'سنک فعال دی', 'المزامنة نشطة')}</span>
             </button>
             <button
               type="button"

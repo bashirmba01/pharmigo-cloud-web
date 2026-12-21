@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Product, MedicineBatch } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { analyzeBatchExpiry, openingMfgDate } from '../../utils/fefo.ts';
+import { analyzeBatchExpiry, openingMfgDate, resolveOpeningExpiry } from '../../utils/fefo.ts';
 import { MedicineImage, DOSAGE_PRESETS, DosageCategory } from '../common/MedicineImage.tsx';
 import { 
   Boxes, Search, Plus, Filter, ShieldAlert, 
@@ -249,7 +249,7 @@ export const ProductCatalog: React.FC = () => {
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProduct.name || !newProduct.salt) return;
-    const openingExpiry = (newProduct as any).openingExpiry as string | undefined;
+    const openingExpiry = resolveOpeningExpiry((newProduct as any).openingExpiry, newBatch.expiryDate);
     const openingQtyCheck = Number((newProduct as any).openingQty) || 0;
     if (openingQtyCheck > 0 && (!((newProduct as any).openingBatchNo || '').trim() || !openingExpiry)) {
       alert('Opening stock ke liye batch number aur expiry date lazmi hain.');
@@ -311,8 +311,8 @@ export const ProductCatalog: React.FC = () => {
           // Opening MFG is unknown: derive a valid one (today, or
           // expiry − 24 months for already-expired stock) so expired
           // opening stock never trips mfg > expiry validation.
-          mfgDate: openingMfgDate((newProduct as any).openingExpiry),
-          expiryDate: (newProduct as any).openingExpiry,
+          mfgDate: openingMfgDate(resolveOpeningExpiry((newProduct as any).openingExpiry, newBatch.expiryDate)),
+          expiryDate: resolveOpeningExpiry((newProduct as any).openingExpiry, newBatch.expiryDate) || newBatch.expiryDate,
           tp: tpVal,
           tpPercent: tpPct,
           discountPercent: prod.discountPercent || 0,
