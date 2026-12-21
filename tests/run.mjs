@@ -145,3 +145,18 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [mfgOut], { stdio: 'inherit' });
+
+// Session-token upgrade regression (2026-12-21): a locally-established
+// session (Set Password / local-hash login) must upgrade its local_
+// placeholder token to a backend JWT and pull cloud data, or sync
+// dies silently on fresh devices.
+const stuOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-stu-tests-')), 'session-token-upgrade.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/session-token-upgrade.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: stuOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [stuOut], { stdio: 'inherit' });
