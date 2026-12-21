@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { formatMoney } from '../../utils/money.ts';
 import { formatCleanPhone } from '../../utils/whatsapp.ts';
-import { attemptWhatsAppSend, isWhatsAppCloudReady, shouldMarkRefillContacted } from '../../utils/whatsappCloud.ts';
+import { attemptWhatsAppSend, buildRefillTemplateParams, isWhatsAppCloudReady, resolveEventTemplate, shouldMarkRefillContacted } from '../../utils/whatsappCloud.ts';
 import {
   buildBatchProfitReport,
   buildControlledReconciliation,
@@ -264,6 +264,13 @@ export const AdvancedPharmacyCenter: React.FC = () => {
         toRaw: reminder.customerPhone || '',
         body: text,
         kind: 'refill',
+        templateName: resolveEventTemplate(settings, 'refill'),
+        templateParams: buildRefillTemplateParams({
+          customerName: reminder.customerName,
+          pharmacyName: settings.businessName || '',
+          medicineName: reminder.productName,
+          refillDate: reminder.dueDate,
+        }),
       });
       db.appendWhatsAppLog(logEntry);
       if (shouldMarkRefillContacted(result)) {

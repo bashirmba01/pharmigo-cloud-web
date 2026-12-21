@@ -544,6 +544,10 @@ export interface StoreSettings {
   waAccessToken?: string;
   waTemplateName?: string;
   waTemplateLang?: string; // default 'en_US'
+  // Per-event template names (approved-templates pack defaults;
+  // blank falls back to waTemplateName).
+  waTplMedicineRefill?: string; // default 'medicine_refill'
+  waTplOrderReady?: string; // default 'order_ready'
 }
 
 /** One WhatsApp Cloud API send attempt (message log row). */
@@ -553,7 +557,7 @@ export interface WhatsAppMessageLogEntry {
   to: string; // normalized 92XXXXXXXXXX (or raw input when invalid)
   provider: 'whatsapp-cloud';
   template: string | null; // template name, null = free-form text
-  kind: 'test' | 'refill' | 'manual';
+  kind: 'test' | 'refill' | 'order_ready' | 'manual';
   status: 'sent' | 'failed';
   error: string | null;
   messageId: string | null;

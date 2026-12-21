@@ -148,6 +148,8 @@ export const INITIAL_SETTINGS: StoreSettings = {
   sidebarBgVisibility: 100,
   waAlertsEnabled: false,
   waTemplateLang: "en_US",
+  waTplMedicineRefill: "medicine_refill",
+  waTplOrderReady: "order_ready",
   brandTheme: "emerald",
   brandCustomColor: "#10b981",
   brandCustomColorEnd: "#14b8a6",

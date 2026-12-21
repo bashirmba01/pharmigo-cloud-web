@@ -2156,6 +2156,30 @@ export const StoreSettingsPage: React.FC = () => {
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Refill reminder template', 'ریفِل ریمائنڈر ٹیمپلیٹ')}</label>
+                <input
+                  type="text"
+                  data-testid="wa-tpl-medicine-refill"
+                  value={settings.waTplMedicineRefill ?? 'medicine_refill'}
+                  onChange={e => setSettings(prev => ({ ...prev, waTplMedicineRefill: e.target.value }))}
+                  placeholder="medicine_refill"
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Refill reminder ke liye Meta-approved template. Khali chhoda to upar wala Template name use hoga. (Variables: naam, pharmacy, dawai, tareekh.)</p>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">{tr4('Order ready template', 'آرڈر تیار ٹیمپلیٹ')}</label>
+                <input
+                  type="text"
+                  data-testid="wa-tpl-order-ready"
+                  value={settings.waTplOrderReady ?? 'order_ready'}
+                  onChange={e => setSettings(prev => ({ ...prev, waTplOrderReady: e.target.value }))}
+                  placeholder="order_ready"
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Order tayyar/dispatch par bhejne ke liye. Khali chhoda to upar wala Template name use hoga. (Variables: naam, order number, pharmacy.)</p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

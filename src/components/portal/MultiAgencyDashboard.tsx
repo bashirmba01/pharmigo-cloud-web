@@ -24,6 +24,7 @@ import { BackupRestoreModal } from '../common/BackupRestoreModal.tsx';
 import { PartnerLiquidationModal } from './PartnerLiquidationModal.tsx';
 import { CounterSlipNotificationToast } from '../common/CounterSlipNotificationToast.tsx';
 import { BranchNetworkTrendingChart } from './BranchNetworkTrendingChart.tsx';
+import { attemptWhatsAppSend, buildOrderReadyTemplateParams, isWhatsAppCloudReady, resolveEventTemplate } from '../../utils/whatsappCloud.ts';
 
 export const MultiAgencyDashboard: React.FC = () => {
   const { user, selectedAgencyId, setSelectedAgencyId } = useAuth();
@@ -441,6 +442,38 @@ export const MultiAgencyDashboard: React.FC = () => {
     db.updateAgencyOrderStatus(orderId, status, paymentStatus);
     sound.playNotificationChime();
     setRefreshKey(prev => prev + 1);
+  };
+
+  // WhatsApp order-ready send for dispatched orders (order_ready
+  // template). Honest result: Meta error surfaces, nothing faked.
+  const [waOrderSendingId, setWaOrderSendingId] = useState<string | null>(null);
+  const handleOrderReadyWhatsApp = async (order: AgencyOrder) => {
+    if (waOrderSendingId) return;
+    setWaOrderSendingId(order.id);
+    try {
+      const text = `Assalam-o-Alaikum ${order.pharmacyName}, aapka order number ${order.orderNo} ${settings.businessName || 'pharmacy'} par tayyar hai. Barah-e-karam aa kar le jayein. Shukriya.`;
+      const { result, logEntry } = await attemptWhatsAppSend({
+        settings,
+        toRaw: order.pharmacyPhone || '',
+        body: text,
+        kind: 'order_ready',
+        templateName: resolveEventTemplate(settings, 'order_ready'),
+        templateParams: buildOrderReadyTemplateParams({
+          customerName: order.pharmacyName,
+          orderNo: order.orderNo,
+          pharmacyName: settings.businessName || '',
+        }),
+      });
+      db.appendWhatsAppLog(logEntry);
+      if (result.ok) {
+        sound.playSuccessChime?.();
+        alert(`WhatsApp sent to ${order.pharmacyName} (${result.to}) — order ${order.orderNo} ready.`);
+      } else {
+        alert(`WhatsApp failed for ${order.pharmacyName}: ${result.error || 'send failed'}`);
+      }
+    } finally {
+      setWaOrderSendingId(null);
+    }
   };
 
   // Admin Queue: Collect payment for a pending counter bill
@@ -1719,6 +1752,15 @@ export const MultiAgencyDashboard: React.FC = () => {
                             className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer"
                           >
                             Mark Delivered
+                          </button>
+                        )}
+                        {o.status === 'dispatched' && isWhatsAppCloudReady(settings) && (
+                          <button
+                            onClick={() => handleOrderReadyWhatsApp(o)}
+                            disabled={waOrderSendingId === o.id}
+                            className="ms-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] cursor-pointer disabled:opacity-50"
+                          >
+                            {waOrderSendingId === o.id ? 'Sending…' : 'Send WhatsApp'}
                           </button>
                         )}
                         {o.status === 'delivered' && (

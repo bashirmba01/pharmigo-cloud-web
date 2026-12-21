@@ -6,7 +6,11 @@
 //
 // Config lives in StoreSettings (admin-only Settings card):
 //   waAlertsEnabled, waPhoneNumberId, waAccessToken (secret),
-//   waTemplateName, waTemplateLang (default 'en_US').
+//   waTemplateName, waTemplateLang (default 'en_US'), plus per-event
+//   template names waTplMedicineRefill / waTplOrderReady (pack
+//   defaults 'medicine_refill' / 'order_ready'; blank falls back to
+//   waTemplateName). Variable order per template is fixed by the
+//   approved-templates pack (2026-12-20).
 
 import type { StoreSettings, WhatsAppMessageLogEntry } from '../types/pharmacy.ts';
 import { REDACTED } from './credentials.ts';
@@ -16,6 +20,71 @@ export interface WhatsAppCloudConfig {
   accessToken?: string;
   templateName?: string;
   templateLang?: string;
+  /** Ordered template body params ({{1}}, {{2}}, ...). Omit for the
+   *  legacy single-param behavior (whole body as {{1}}). */
+  templateParams?: unknown[];
+}
+
+/** Pack defaults for the per-event template name fields. */
+export const WA_TEMPLATE_DEFAULTS = {
+  refill: 'medicine_refill',
+  order_ready: 'order_ready',
+} as const;
+
+export type WhatsAppEventKind = keyof typeof WA_TEMPLATE_DEFAULTS;
+
+/**
+ * Meta rejects template params containing newlines/tabs, runs of
+ * spaces, empty values, or >1024 chars. Collapse all whitespace to
+ * single spaces, trim, cap at 1024, and use '-' for empty.
+ */
+export function sanitizeTemplateParam(value: unknown): string {
+  const cleaned = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 1024).trimEnd();
+  return cleaned || '-';
+}
+
+/**
+ * Per-event template name: the event field when set (undefined =
+ * pack default for settings saved before the field existed), else
+ * the general waTemplateName. '' = free-form text mode.
+ */
+export function resolveEventTemplate(
+  settings: Partial<StoreSettings> | null | undefined,
+  event: WhatsAppEventKind,
+): string {
+  const field = event === 'refill' ? settings?.waTplMedicineRefill : settings?.waTplOrderReady;
+  const chosen = field === undefined ? WA_TEMPLATE_DEFAULTS[event] : String(field || '').trim();
+  return chosen || String(settings?.waTemplateName || '').trim();
+}
+
+const WA_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** '2026-12-22' -> '22 December 2026' (pack sample format). Invalid input passes through trimmed. */
+export function formatWaDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '').trim());
+  if (!m) return String(iso || '').trim();
+  const month = WA_MONTHS[Number(m[2]) - 1];
+  if (!month) return String(iso || '').trim();
+  return `${Number(m[3])} ${month} ${m[1]}`;
+}
+
+/** medicine_refill params in pack order: {{1}} customer, {{2}} pharmacy, {{3}} medicine, {{4}} refill date. */
+export function buildRefillTemplateParams(args: {
+  customerName: string;
+  pharmacyName: string;
+  medicineName: string;
+  refillDate: string;
+}): string[] {
+  return [args.customerName || '', args.pharmacyName || '', args.medicineName || '', formatWaDate(args.refillDate || '')];
+}
+
+/** order_ready params in pack order: {{1}} customer, {{2}} order/invoice number, {{3}} pharmacy. */
+export function buildOrderReadyTemplateParams(args: {
+  customerName: string;
+  orderNo: string;
+  pharmacyName: string;
+}): string[] {
+  return [args.customerName || '', args.orderNo || '', args.pharmacyName || ''];
 }
 
 export interface WhatsAppSendResult {
@@ -55,8 +124,10 @@ export function normalizePhonePk(raw: unknown): string | null {
  * Graph API payload for one message.
  * - templateName set + 'hello_world': template, no parameters
  *   (Meta's built-in test template has no {{variables}}).
- * - templateName set (custom): template with the body as the single
- *   {{1}} parameter (Meta caps a parameter at 1024 chars).
+ * - templateName set + templateParams: ordered body parameters
+ *   ({{1}}, {{2}}, ...), each sanitized for Meta's rules.
+ * - templateName set (custom, no params): legacy — the body as the
+ *   single {{1}} parameter, sanitized the same way.
  * - no templateName: free-form text (24h-window only).
  */
 export function buildWhatsAppPayload(to: string, body: string, cfg: WhatsAppCloudConfig = {}): Record<string, any> {
@@ -67,8 +138,11 @@ export function buildWhatsAppPayload(to: string, body: string, cfg: WhatsAppClou
       language: { code: String(cfg.templateLang || 'en_US').trim() || 'en_US' },
     };
     if (templateName !== 'hello_world') {
+      const params = Array.isArray(cfg.templateParams) && cfg.templateParams.length > 0
+        ? cfg.templateParams.map(sanitizeTemplateParam)
+        : [sanitizeTemplateParam(body)];
       template.components = [
-        { type: 'body', parameters: [{ type: 'text', text: String(body || '').slice(0, 1024) }] },
+        { type: 'body', parameters: params.map(text => ({ type: 'text', text })) },
       ];
     }
     return { messaging_product: 'whatsapp', to, type: 'template', template };
@@ -154,10 +228,20 @@ export async function attemptWhatsAppSend(args: {
   toRaw: string;
   body: string;
   kind: WhatsAppMessageLogEntry['kind'];
+  /** Per-send template override (per-event sends); defaults to the
+   *  settings template. The log records the template actually used. */
+  templateName?: string;
+  /** Ordered template params; omit for legacy single-param sends. */
+  templateParams?: unknown[];
   fetchImpl?: FetchImpl;
   at?: string;
 }): Promise<{ result: WhatsAppSendResult; logEntry: WhatsAppMessageLogEntry }> {
-  const cfg = whatsappConfigFromSettings(args.settings);
+  const base = whatsappConfigFromSettings(args.settings);
+  const cfg: WhatsAppCloudConfig = {
+    ...base,
+    templateName: args.templateName !== undefined ? String(args.templateName || '').trim() : base.templateName,
+    templateParams: args.templateParams,
+  };
   const to = normalizePhonePk(args.toRaw);
   const result: WhatsAppSendResult = to
     ? await sendWhatsAppCloud(to, args.body, { ...cfg, fetchImpl: args.fetchImpl })
