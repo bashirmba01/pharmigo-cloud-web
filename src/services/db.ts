@@ -198,8 +198,9 @@ class PharmacyDbService {
     if (typeof window === 'undefined') return;
     try {
       const res = await fetch(apiUrl('/api/db/sync'), { headers: authHeaders() });
+      const syncOk = res.ok;
       let serverDb: Record<string, any> = {};
-      if (res.ok) {
+      if (syncOk) {
         const json = await res.json();
         serverDb = (json && json.data) ? json.data : (json || {});
       }
@@ -276,7 +277,12 @@ class PharmacyDbService {
           }
         }
 
-        if (Object.keys(missingOnServer).length > 0) {
+        // Only seed missing tables when the pull actually succeeded.
+        // On a failed pull (e.g. pre-login 401 on a fresh device)
+        // serverDb is {} and every table looks "missing" — pushing
+        // local seed tables then would overwrite the tenant's real
+        // cloud data the moment the backend accepts the request.
+        if (syncOk && Object.keys(missingOnServer).length > 0) {
           // Push missing tables to server database
           for (const [table, data] of Object.entries(missingOnServer)) {
             fetch(apiUrl('/api/db/update'), {

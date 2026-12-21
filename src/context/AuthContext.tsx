@@ -3,7 +3,7 @@ import { db } from '../services/db.ts';
 import { verifyPassword, hashPassword, isHashedPassword } from '../utils/passwordHash.ts';
 import { getStoredPassword, isPasswordNotSet } from '../utils/credentials.ts';
 import { subscriptionService } from '../services/subscriptionService.ts';
-import { setSessionToken, getSessionToken, clearSessionToken } from '../utils/apiConfig.ts';
+import { setSessionToken, getSessionToken, clearSessionToken, apiUrl, getTenantDomain, needsCloudTokenUpgrade } from '../utils/apiConfig.ts';
 
 export type UserRole = 'admin' | 'pharmacist' | 'cashier';
 export type PartnerType = 'Lead Partner' | 'Partner' | 'Staff Cashier' | 'Pharmacist' | 'Sales Rep / Booker';
@@ -294,7 +294,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setUser({ ...candidate, password: undefined });
     setIsAuthenticated(true);
+    upgradeCloudSession(cleanUser, cleanPass);
     return { success: true };
+  };
+
+  // Test Agent A live defect (2026-12-21): a locally-established session
+  // (Set Password flow or local-hash login on a fresh device) only ever
+  // holds a `local_…` placeholder token, which the backend rejects —
+  // cloud sync died silently and the new device showed an empty catalog
+  // while the tenant's data sat on the server. After a successful local
+  // login, trade the just-verified credentials for a backend JWT and
+  // pull the cloud snapshot. Fire-and-forget: offline devices keep the
+  // local session exactly as before.
+  const upgradeCloudSession = (username: string, password: string) => {
+    if (!needsCloudTokenUpgrade(getSessionToken(), getTenantDomain())) return;
+    fetch(apiUrl('/api/saas/verify-tenant-login'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: getTenantDomain(), username, password }),
+    })
+      .then(r => r.json().catch(() => null))
+      .then(d => {
+        const tok = d?.token || d?.sessionToken || d?.jwt || d?.accessToken;
+        if (d?.authenticated && typeof tok === 'string' && tok) {
+          setSessionToken(tok);
+          void db.initDatabaseSync();
+        }
+      })
+      .catch(() => { /* offline: local session stands */ });
   };
 
   // Round 7: cloud-verified login establishes a session from the backend
@@ -308,6 +335,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(admin ? { ...admin, password: undefined } : { ...PLACEHOLDER_SESSION, id: 'cloud_admin', username: 'admin', fullName: 'Super Admin HQ', role: 'admin', portalType: 'admin', partnerType: 'Lead Partner', agencyId: 'central', agencyName: 'Central HQ Administration' });
     setSelectedAgencyId('central');
     setIsAuthenticated(true);
+    // Pull the cloud snapshot now that a backend JWT exists — the
+    // construction-time pull ran pre-login without a token (401), so
+    // without this the device keeps showing local seed/empty data
+    // until the next full reload.
+    void db.initDatabaseSync();
     return { success: true };
   };
 

@@ -63,6 +63,21 @@ export function getSessionToken(): string | null {
   try { return sessionStorage.getItem(SESSION_TOKEN_KEY); } catch { return null; }
 }
 
+// Local (offline) sessions carry a `local_…` placeholder token. The
+// backend rejects it, so cloud sync silently dies on any device whose
+// session was established locally (Set Password flow, local-hash login)
+// until the placeholder is upgraded to a backend JWT via
+// /api/saas/verify-tenant-login. Pure helpers so the upgrade rule is
+// unit-tested (tests/session-token-upgrade.test.mjs).
+export function isLocalSessionToken(token: string | null | undefined): boolean {
+  return typeof token === 'string' && token.startsWith('local_');
+}
+
+export function needsCloudTokenUpgrade(token: string | null | undefined, tenantDomain: string | null | undefined): boolean {
+  if (!tenantDomain || !String(tenantDomain).trim()) return false;
+  return !token || isLocalSessionToken(token);
+}
+
 export function clearSessionToken(): void {
   try { sessionStorage.removeItem(SESSION_TOKEN_KEY); } catch {}
 }
