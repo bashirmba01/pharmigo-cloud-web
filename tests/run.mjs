@@ -132,3 +132,16 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [waOut], { stdio: 'inherit' });
+
+// Opening-batch MFG regression (2026-12-21): expired opening stock
+// must derive a valid MFG date instead of throwing mfg > expiry.
+const mfgOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-mfg-tests-')), 'opening-batch-mfg.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/opening-batch-mfg.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: mfgOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [mfgOut], { stdio: 'inherit' });
