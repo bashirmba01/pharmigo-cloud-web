@@ -9,6 +9,7 @@ import {
   downloadCsvFile, MAPPABLE_FIELDS, ParsedCsvResult 
 } from '../../utils/csvParser.ts';
 import { db } from '../../services/db.ts';
+import { openingMfgDate } from '../../utils/fefo.ts';
 import { Product, MedicineBatch } from '../../types/pharmacy.ts';
 import { sound } from '../../services/soundService.ts';
 
@@ -266,7 +267,10 @@ export const BulkProductImportModal: React.FC<BulkProductImportModalProps> = ({
               productId: product.id,
               productName: product.name,
               batchNo: batchNo.toUpperCase(),
-              mfgDate: new Date().toISOString().split('T')[0],
+              // Unknown MFG: derive a valid date (expiry − 24mo when
+              // already expired) instead of today, which would be
+              // after expiry for expired opening rows.
+              mfgDate: openingMfgDate(expiryDate),
               expiryDate,
               tp,
               mrp,
