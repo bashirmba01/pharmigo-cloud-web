@@ -48,7 +48,7 @@ t('missing/invalid expiry falls back to today', () => {
 
 t('ProductCatalog opening batch uses openingMfgDate (no hardcoded today)', () => {
   const src = read('src/components/inventory/ProductCatalog.tsx');
-  assert.match(src, /mfgDate: openingMfgDate\(\(newProduct as any\)\.openingExpiry\)/);
+  assert.match(src, /mfgDate: openingMfgDate\(resolveOpeningExpiry\(\(newProduct as any\)\.openingExpiry, newBatch\.expiryDate\)\)/);
   assert.doesNotMatch(src, /mfgDate: new Date\(\)\.toISOString\(\)\.split\('T'\)\[0\],\s*\n\s*expiryDate: \(newProduct as any\)\.openingExpiry/);
 });
 
