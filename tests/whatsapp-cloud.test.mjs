@@ -7,12 +7,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   attemptWhatsAppSend,
+  buildOrderReadyTemplateParams,
+  buildRefillTemplateParams,
   buildWhatsAppLogEntry,
   buildWhatsAppPayload,
+  formatWaDate,
   isWhatsAppCloudReady,
   normalizePhonePk,
   preserveWhatsAppToken,
   redactWhatsAppTokenForBackup,
+  resolveEventTemplate,
+  sanitizeTemplateParam,
   sendWhatsAppCloud,
   shouldMarkRefillContacted,
   waErrorDetail,
@@ -72,6 +77,63 @@ t('payload: blank template lang falls back to en_US', () => {
   const p = buildWhatsAppPayload('923037700067', 'b', { templateName: 'hello_world', templateLang: '  ' });
   assert.equal(p.template.language.code, 'en_US');
 });
+
+// --- per-event template params (pack order) ---
+t('payload: templateParams sent in order as body parameters', () => {
+  const p = buildWhatsAppPayload('923037700067', 'fallback body', {
+    templateName: 'medicine_refill', templateLang: 'ur',
+    templateParams: ['Ahmed Khan', 'Advanced Pharmacy', 'Panadol 500mg', '22 December 2026'],
+  });
+  assert.deepEqual(p.template.components, [{
+    type: 'body',
+    parameters: [
+      { type: 'text', text: 'Ahmed Khan' },
+      { type: 'text', text: 'Advanced Pharmacy' },
+      { type: 'text', text: 'Panadol 500mg' },
+      { type: 'text', text: '22 December 2026' },
+    ],
+  }]);
+});
+t('payload: hello_world ignores params; empty params array keeps legacy single param', () => {
+  const hw = buildWhatsAppPayload('923037700067', 'b', { templateName: 'hello_world', templateParams: ['a', 'b'] });
+  assert.equal(hw.template.components, undefined);
+  const legacy = buildWhatsAppPayload('923037700067', 'whole body', { templateName: 'custom_tpl', templateParams: [] });
+  assert.deepEqual(legacy.template.components[0].parameters, [{ type: 'text', text: 'whole body' }]);
+});
+t('sanitize: newlines/tabs/space runs collapse, trim, 1024 cap, empty -> dash', () => {
+  assert.equal(sanitizeTemplateParam('Ahmed\n\nKhan\t  Sahib'), 'Ahmed Khan Sahib');
+  assert.equal(sanitizeTemplateParam('  Panadol   500mg  '), 'Panadol 500mg');
+  assert.equal(sanitizeTemplateParam(''), '-');
+  assert.equal(sanitizeTemplateParam('   \n\t '), '-');
+  assert.equal(sanitizeTemplateParam(null), '-');
+  assert.equal(sanitizeTemplateParam(undefined), '-');
+  assert.equal(sanitizeTemplateParam('y'.repeat(1500)).length, 1024);
+  const p = buildWhatsAppPayload('923037700067', 'b', { templateName: 'medicine_refill', templateParams: ['A\nB', ''] });
+  assert.deepEqual(p.template.components[0].parameters.map(x => x.text), ['A B', '-']);
+});
+t('resolveEventTemplate: pack default, explicit field, blank falls back to waTemplateName', () => {
+  assert.equal(resolveEventTemplate({}, 'refill'), 'medicine_refill');
+  assert.equal(resolveEventTemplate({}, 'order_ready'), 'order_ready');
+  assert.equal(resolveEventTemplate({ waTplMedicineRefill: 'my_refill' }, 'refill'), 'my_refill');
+  assert.equal(resolveEventTemplate({ waTplMedicineRefill: '  ', waTemplateName: 'hello_world' }, 'refill'), 'hello_world');
+  assert.equal(resolveEventTemplate({ waTplOrderReady: '', waTemplateName: 'general_tpl' }, 'order_ready'), 'general_tpl');
+  assert.equal(resolveEventTemplate({ waTplMedicineRefill: '', waTemplateName: '' }, 'refill'), '');
+  assert.equal(resolveEventTemplate(null, 'refill'), 'medicine_refill');
+});
+t('param builders: refill pack order + date format; order_ready pack order', () => {
+  assert.equal(formatWaDate('2026-12-22'), '22 December 2026');
+  assert.equal(formatWaDate('2027-01-05'), '5 January 2027');
+  assert.equal(formatWaDate('not-a-date'), 'not-a-date');
+  assert.deepEqual(
+    buildRefillTemplateParams({ customerName: 'Ahmed Khan', pharmacyName: 'Advanced Pharmacy', medicineName: 'Panadol 500mg', refillDate: '2026-12-22' }),
+    ['Ahmed Khan', 'Advanced Pharmacy', 'Panadol 500mg', '22 December 2026'],
+  );
+  assert.deepEqual(
+    buildOrderReadyTemplateParams({ customerName: 'Ahmed Khan', orderNo: 'ORD-204', pharmacyName: 'QA Test Pharmacy' }),
+    ['Ahmed Khan', 'ORD-204', 'QA Test Pharmacy'],
+  );
+});
+
 
 // --- config / readiness ---
 t('config: settings map to provider config; redacted token treated as missing', () => {
@@ -174,6 +236,35 @@ await t('attempt: 03 number normalizes and sends via template', async () => {
   assert.equal(logEntry.kind, 'refill');
   assert.equal(shouldMarkRefillContacted(result), true);
 });
+await t('attempt: per-event template + params reach Graph payload and log records actual template', async () => {
+  const { result, logEntry } = await attemptWhatsAppSend({
+    settings: { ...settings, waTplMedicineRefill: 'medicine_refill' },
+    toRaw: '03037700067', body: 'Refill due', kind: 'refill',
+    templateName: resolveEventTemplate({ waTplMedicineRefill: 'medicine_refill' }, 'refill'),
+    templateParams: buildRefillTemplateParams({ customerName: 'Ahmed Khan', pharmacyName: 'Advanced Pharmacy', medicineName: 'Panadol 500mg', refillDate: '2026-12-22' }),
+    fetchImpl: okFetch,
+  });
+  assert.equal(result.ok, true);
+  const sent = JSON.parse(okFetch.lastInit.body);
+  assert.equal(sent.template.name, 'medicine_refill');
+  assert.deepEqual(sent.template.components[0].parameters.map(x => x.text), ['Ahmed Khan', 'Advanced Pharmacy', 'Panadol 500mg', '22 December 2026']);
+  assert.equal(logEntry.template, 'medicine_refill');
+  assert.equal(logEntry.kind, 'refill');
+});
+await t('attempt: order_ready kind + blank event field logs fallback template', async () => {
+  const s2 = { ...settings, waTemplateName: 'general_tpl', waTplOrderReady: '' };
+  const { logEntry } = await attemptWhatsAppSend({
+    settings: s2, toRaw: '03037700067', body: 'ready', kind: 'order_ready',
+    templateName: resolveEventTemplate(s2, 'order_ready'),
+    templateParams: buildOrderReadyTemplateParams({ customerName: 'Ahmed Khan', orderNo: 'ORD-204', pharmacyName: 'QA Test Pharmacy' }),
+    fetchImpl: okFetch,
+  });
+  const sent = JSON.parse(okFetch.lastInit.body);
+  assert.equal(sent.template.name, 'general_tpl');
+  assert.deepEqual(sent.template.components[0].parameters.map(x => x.text), ['Ahmed Khan', 'ORD-204', 'QA Test Pharmacy']);
+  assert.equal(logEntry.template, 'general_tpl');
+  assert.equal(logEntry.kind, 'order_ready');
+});
 
 // --- token secret handling ---
 t('backup redaction: token replaced with placeholder, other fields intact', () => {
@@ -230,6 +321,30 @@ t('wiring: types + seed defaults', () => {
   const seed = read('src/services/seedData.ts');
   assert.match(seed, /waAlertsEnabled: false/);
   assert.match(seed, /waTemplateLang: "en_US"/);
+});
+t('wiring: per-event template fields in Settings card, refill params, order-ready send', () => {
+  const types = read('src/types/pharmacy.ts');
+  assert.match(types, /waTplMedicineRefill\?: string/);
+  assert.match(types, /waTplOrderReady\?: string/);
+  assert.match(types, /'order_ready'/);
+  const seed = read('src/services/seedData.ts');
+  assert.match(seed, /waTplMedicineRefill: "medicine_refill"/);
+  assert.match(seed, /waTplOrderReady: "order_ready"/);
+  const settingsSrc = read('src/components/settings/StoreSettingsPage.tsx');
+  assert.match(settingsSrc, /data-testid="wa-tpl-medicine-refill"/);
+  assert.match(settingsSrc, /data-testid="wa-tpl-order-ready"/);
+  assert.match(settingsSrc, /waTplMedicineRefill: e\.target\.value/);
+  assert.match(settingsSrc, /waTplOrderReady: e\.target\.value/);
+  const adv = read('src/components/advanced/AdvancedPharmacyCenter.tsx');
+  assert.match(adv, /resolveEventTemplate\(settings, 'refill'\)/);
+  assert.match(adv, /buildRefillTemplateParams/);
+  assert.match(adv, /refillDate: reminder\.dueDate/);
+  const agency = read('src/components/portal/MultiAgencyDashboard.tsx');
+  assert.match(agency, /handleOrderReadyWhatsApp/);
+  assert.match(agency, /resolveEventTemplate\(settings, 'order_ready'\)/);
+  assert.match(agency, /buildOrderReadyTemplateParams/);
+  assert.match(agency, /kind: 'order_ready'/);
+  assert.match(agency, /db\.appendWhatsAppLog\(logEntry\)/);
 });
 
 console.log(`\nwhatsapp-cloud: ${passed} tests passed`);
