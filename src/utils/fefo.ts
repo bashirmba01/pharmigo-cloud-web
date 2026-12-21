@@ -238,3 +238,23 @@ export const analyzeBatchExpiry = (expiryDateStr: string): ExpiryAnalysis => {
 export const sortBatchesFEFO = (batches: MedicineBatch[]): MedicineBatch[] => {
   return [...batches].sort((a, b) => (parseExpiryDate(a.expiryDate)?.getTime() ?? Infinity) - (parseExpiryDate(b.expiryDate)?.getTime() ?? Infinity));
 };
+
+/**
+ * Manufacturing date for an opening-stock batch whose real MFG date is
+ * unknown (Add Medicine opening stock, bulk-import opening batches).
+ * Live defect (2026-12-21): these paths hardcoded mfgDate = today, so
+ * recording already-expired opening stock (a supported flow — the
+ * expired-save confirm exists for supplier-return stock) produced
+ * mfg > expiry and db.validateBatch threw "Manufacturing date cannot
+ * be after expiry date", orphaning the product with no batch. Derive
+ * a valid MFG instead: today for live stock, expiry − 24 months
+ * (typical shelf life) for already-expired stock. Always ≤ expiry.
+ */
+export const openingMfgDate = (expiryRaw: unknown, now: Date = new Date()): string => {
+  const today = dateOnly(now);
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const exp = parseExpiryDate(expiryRaw);
+  if (!exp || exp.getTime() >= today.getTime()) return iso(today);
+  const mfg = new Date(exp.getFullYear() - 2, exp.getMonth(), exp.getDate());
+  return iso(mfg);
+};
