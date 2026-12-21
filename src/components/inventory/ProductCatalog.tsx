@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Product, MedicineBatch } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
-import { analyzeBatchExpiry } from '../../utils/fefo.ts';
+import { analyzeBatchExpiry, openingMfgDate } from '../../utils/fefo.ts';
 import { MedicineImage, DOSAGE_PRESETS, DosageCategory } from '../common/MedicineImage.tsx';
 import { 
   Boxes, Search, Plus, Filter, ShieldAlert, 
@@ -302,25 +302,34 @@ export const ProductCatalog: React.FC = () => {
     if (openingQty > 0) {
       const targetBranch = effectiveBranch === 'all' ? 'central' : effectiveBranch;
       const targetAgency = agencies.find(a => a.id === targetBranch);
-      db.saveBatch({
-        id: 'b_open_' + Date.now(),
-        productId: prod.id,
-        productName: prod.name,
-        batchNo: ((newProduct as any).openingBatchNo || '').trim().toUpperCase(),
-        mfgDate: new Date().toISOString().split('T')[0],
-        expiryDate: (newProduct as any).openingExpiry,
-        tp: tpVal,
-        tpPercent: tpPct,
-        discountPercent: prod.discountPercent || 0,
-        purchaseRate: tpVal,
-        mrp: mrpVal || prod.salePrice,
-        salePrice: prod.salePrice || mrpVal,
-        stockQty: openingQty,
-        freeBonusQty: 0,
-        supplierId: '',
-        agencyId: targetBranch,
-        agencyName: targetAgency?.name || settings.businessName || 'Main Branch / Central HQ'
-      });
+      try {
+        db.saveBatch({
+          id: 'b_open_' + Date.now(),
+          productId: prod.id,
+          productName: prod.name,
+          batchNo: ((newProduct as any).openingBatchNo || '').trim().toUpperCase(),
+          // Opening MFG is unknown: derive a valid one (today, or
+          // expiry − 24 months for already-expired stock) so expired
+          // opening stock never trips mfg > expiry validation.
+          mfgDate: openingMfgDate((newProduct as any).openingExpiry),
+          expiryDate: (newProduct as any).openingExpiry,
+          tp: tpVal,
+          tpPercent: tpPct,
+          discountPercent: prod.discountPercent || 0,
+          purchaseRate: tpVal,
+          mrp: mrpVal || prod.salePrice,
+          salePrice: prod.salePrice || mrpVal,
+          stockQty: openingQty,
+          freeBonusQty: 0,
+          supplierId: '',
+          agencyId: targetBranch,
+          agencyName: targetAgency?.name || settings.businessName || 'Main Branch / Central HQ'
+        });
+      } catch (err: any) {
+        // Never orphan silently: product is saved, tell the user the
+        // batch failed and where to add it, then close cleanly.
+        alert(`Product save ho gaya, lekin opening batch save nahi hua: ${err?.message || 'Batch save nahi hua'}. Product card par "Add Batch" se batch add karen.`);
+      }
       setBatches(db.getBatches());
     }
     setProducts(db.getProducts());
