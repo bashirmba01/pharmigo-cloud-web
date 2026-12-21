@@ -250,6 +250,18 @@ export const sortBatchesFEFO = (batches: MedicineBatch[]): MedicineBatch[] => {
  * a valid MFG instead: today for live stock, expiry − 24 months
  * (typical shelf life) for already-expired stock. Always ≤ expiry.
  */
+// Add Medicine shows a default expiry (+2 years) in the opening-stock
+// date input, but the form state stays empty until the user touches
+// the field. Validation must use the date the user actually sees, or
+// saving opening stock false-alarms "expiry lazmi hai" with a valid
+// date on screen (Test Agent B, 2026-12-21).
+export const resolveOpeningExpiry = (openingExpiry: unknown, displayedDefault: unknown): string | undefined => {
+  const own = typeof openingExpiry === 'string' ? openingExpiry.trim() : '';
+  if (own) return own;
+  const dflt = typeof displayedDefault === 'string' ? displayedDefault.trim() : '';
+  return dflt || undefined;
+};
+
 export const openingMfgDate = (expiryRaw: unknown, now: Date = new Date()): string => {
   const today = dateOnly(now);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
