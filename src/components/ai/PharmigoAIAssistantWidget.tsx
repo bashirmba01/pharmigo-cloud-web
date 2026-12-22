@@ -75,6 +75,9 @@ interface Message {
 
 interface PharmigoAIAssistantWidgetProps {
   onNavigateTab?: (tab: NavTab) => void;
+  /** Hide the floating launcher (POS billing: it covered the checkout
+      CTA; the header Pharmigo AI button remains available). */
+  hideLauncher?: boolean;
 }
 
 let masterCatalogCache: Product[] = [];
@@ -102,7 +105,7 @@ if (typeof window !== 'undefined') {
   loadMasterCatalogOnce();
 }
 
-export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps> = ({ onNavigateTab }) => {
+export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps> = ({ onNavigateTab, hideLauncher }) => {
   const { language } = useLanguage();
   const isUrduBase = language === 'ur';
 
@@ -1611,8 +1614,8 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
     <>
       {/* Universal Floating Draggable Robot AI Launcher (Matching Shopigo) */}
       <div
-        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 10 } : undefined}
-        className={`z-10 select-none touch-none ${!dragPos ? 'fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] md:bottom-[128px] end-4' : ''}`}
+        style={dragPos ? { position: 'fixed', left: `${dragPos.x}px`, top: `${dragPos.y}px`, zIndex: 5 } : undefined}
+        className={`z-[5] select-none touch-none ${hideLauncher && !isOpen ? 'hidden' : ''} ${!dragPos ? 'fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-6 end-4 md:end-6' : ''}`}
       >
         <button
           type="button"
@@ -1626,7 +1629,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
             }
             setIsOpen((prev) => !prev);
           }}
-          className={`relative w-12 h-12 rounded-full text-white shadow-2xl border-2 transition-transform duration-200 hover:scale-110 active:scale-95 cursor-grab active:cursor-grabbing flex items-center justify-center backdrop-blur-md ${
+          className={`relative w-11 h-11 rounded-full text-white shadow-2xl border-2 transition-transform duration-200 hover:scale-110 active:scale-95 cursor-grab active:cursor-grabbing flex items-center justify-center backdrop-blur-md ${
             isOpen
               ? 'bg-amber-500 border-amber-300 ring-4 ring-amber-400/40 shadow-amber-500/50'
               : 'bg-gradient-to-tr from-emerald-600 via-teal-600 to-indigo-600 border-white/40 shadow-emerald-500/40'
@@ -1634,7 +1637,7 @@ export const PharmigoAIAssistantWidget: React.FC<PharmigoAIAssistantWidgetProps>
           title={isUrduBase ? 'اسمارٹ فارمیسی AI روبوٹ (ڈریگ کر کے کہیں بھی لے جائیں / کلک کریں)' : 'Smart AI Copilot (Drag to reposition / Click to open)'}
           aria-label="AI Assistant"
         >
-          <span className="text-2xl leading-none select-none">🤖</span>
+          <span className="text-lg leading-none select-none" aria-hidden="true">🤖</span>
           <span className="flex h-2.5 w-2.5 absolute top-0 end-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white" />
