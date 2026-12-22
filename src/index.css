@@ -949,10 +949,13 @@ html:not(.dark) .kpi-card .text-slate-500 {
 /* Page/tab transition: 200ms fade + rise on every route change */
 @keyframes pageIn {
   from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
+/* fill-mode backwards (not both): a retained transform creates a
+   stacking context that traps every in-page modal below the AI FAB
+   and the mobile bottom nav (UI sweep 2026-12-22). */
 .page-transition {
-  animation: pageIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Animated tab underline (segmented controls + mobile nav) */
@@ -1387,10 +1390,30 @@ html, body {
     min-height: 40px;
   }
 
+  /* POS cart on phones: batch/unit/cost columns hide so product,
+     qty, line total and delete fit 390px with no sideways swipe
+     (total was clipped off-screen — UI sweep 2026-12-22). */
+  .pos-col-batch, .pos-col-unit, .pos-col-cost {
+    display: none;
+  }
+
   /* Charts and media never push past their card. */
   svg, img, canvas {
     max-width: 100%;
   }
+}
+
+/* Scrollable tab rows: right-edge fade signals more tabs off-screen
+   instead of a hard-clipped button (UI sweep 2026-12-22). */
+.scroll-fade-x {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+/* Sidebar nav: bottom fade so the half-visible next item reads as
+   scrollable, not stacked under the Branch Fleet card. */
+.nav-scroll-fade {
+  mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
 }
 
 /* POS mobile checkout bar: sits above the fixed bottom nav
