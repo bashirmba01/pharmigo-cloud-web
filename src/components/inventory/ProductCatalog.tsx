@@ -16,6 +16,7 @@ import { sound } from '../../services/soundService.ts';
 import { BulkProductImportModal } from './BulkProductImportModal.tsx';
 import { ModalShell, ConfirmModal } from '../common/ModalShell.tsx';
 import { EmptyState } from '../common/EmptyState.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { exportProductsToCsv, downloadCsvFile } from '../../utils/csvParser.ts';
 
 export const ProductCatalog: React.FC = () => {
@@ -38,6 +39,10 @@ export const ProductCatalog: React.FC = () => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddBatchSupplier, setShowAddBatchSupplier] = useState(false);
+  const [, setSupplierRefresh] = useState(0);
+  const knownCompanies = useMemo(() => Array.from(new Set(products.map(p => p.company).filter(Boolean))), [products]);
+  const knownUnits = useMemo(() => Array.from(new Set([...products.map(p => p.packSizeUnit).filter(Boolean), 'Tablets', 'Capsules', 'Bottles', 'Vials', 'Strips', 'Sachets', 'Tubes'])), [products]);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [selectedProductForBatch, setSelectedProductForBatch] = useState<Product | null>(null);
 
@@ -792,13 +797,13 @@ export const ProductCatalog: React.FC = () => {
                           </div>
 
                           <div className="flex items-center gap-2 self-end sm:self-auto">
-                            <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">{b.expiryDate}</span>
+                            <span className="text-slate-500 dark:text-slate-400 font-mono text-[10px] whitespace-nowrap shrink-0">{b.expiryDate}</span>
                             <div className="flex items-center gap-1 font-mono">
-                              <span className="font-bold text-slate-900 dark:text-white bg-slate-200 dark:bg-slate-900 px-2 py-0.5 rounded">
+                              <span className="font-bold text-slate-900 dark:text-white bg-slate-200 dark:bg-slate-900 px-2 py-0.5 rounded whitespace-nowrap shrink-0">
                                 {b.stockQty} packs
                               </span>
                               {(b.freeBonusQty || 0) > 0 && (
-                                <span className="text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded" title={`Purchased: ${purchasedQty}, Free Bonus: ${b.freeBonusQty}`}>
+                                <span className="text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0" title={`Purchased: ${purchasedQty}, Free Bonus: ${b.freeBonusQty}`}>
                                   +{b.freeBonusQty} Bonus
                                 </span>
                               )}
@@ -806,7 +811,7 @@ export const ProductCatalog: React.FC = () => {
                             <button
                               onClick={() => handleDeleteBatch(b)}
                               title="Delete Batch / بیچ حذف کریں"
-                              className="p-1 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+                              className="min-w-[40px] min-h-[40px] grid place-items-center rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1122,11 +1127,15 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">{t('company_name')}</label>
                   <input
                     type="text"
-                    placeholder="e.g. GlaxoSmithKline"
+                    list="pharmigo-companies"
+                    placeholder="e.g. GlaxoSmithKline (ya nayi company likhen)"
                     value={newProduct.company}
                     onChange={e => setNewProduct({ ...newProduct, company: e.target.value })}
                     className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                   />
+                  <datalist id="pharmigo-companies">
+                    {knownCompanies.map(c => <option key={c} value={c} />)}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Pack Size (Units in Box)</label>
@@ -1356,14 +1365,35 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Supplier / Distributor (سپلائر)</label>
                   <select
                     value={newBatch.supplierId || ''}
-                    onChange={e => setNewBatch({ ...newBatch, supplierId: e.target.value })}
+                    onChange={e => {
+                      if (e.target.value === '__add_new_supplier__') { setShowAddBatchSupplier(true); return; }
+                      setNewBatch({ ...newBatch, supplierId: e.target.value });
+                    }}
                     className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
                   >
                     <option value="">— Cash / Direct Stock Entry —</option>
                     {db.getSuppliers().map(s => (
                       <option key={s.id} value={s.id}>{s.name} ({s.company})</option>
                     ))}
+                    <option value="__add_new_supplier__">+ Naya Supplier Add Karein</option>
                   </select>
+                  {showAddBatchSupplier && (
+                    <InlineAddForm
+                      fields={[
+                        { key: 'name', label: 'Supplier name', required: true },
+                        { key: 'phone', label: 'Phone', type: 'tel', placeholder: '0300-1234567' },
+                        { key: 'company', label: 'Company', placeholder: 'e.g. GSK' },
+                      ]}
+                      onCancel={() => setShowAddBatchSupplier(false)}
+                      onSave={v => {
+                        const supp = { id: 'sup_' + Date.now(), name: v.name.trim(), phone: (v.phone || '').trim(), company: (v.company || '').trim(), address: '', currentPayable: 0, contactPerson: '', isActive: true };
+                        db.saveSupplier(supp);
+                        setSupplierRefresh(prev => prev + 1);
+                        setNewBatch({ ...newBatch, supplierId: supp.id });
+                        setShowAddBatchSupplier(false);
+                      }}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -1708,10 +1738,15 @@ export const ProductCatalog: React.FC = () => {
                   <input
                     type="text"
                     required
+                    list="pharmigo-companies-edit"
+                    placeholder="Company select karen ya nayi likhen"
                     value={editingProduct.company}
                     onChange={e => setEditingProduct({ ...editingProduct, company: e.target.value })}
                     className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                   />
+                  <datalist id="pharmigo-companies-edit">
+                    {knownCompanies.map(c => <option key={c} value={c} />)}
+                  </datalist>
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -1752,10 +1787,15 @@ export const ProductCatalog: React.FC = () => {
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Unit</label>
                   <input
                     type="text"
+                    list="pharmigo-units"
+                    placeholder="Tablets / Capsules / nayi unit likhen"
                     value={editingProduct.packSizeUnit}
                     onChange={e => setEditingProduct({ ...editingProduct, packSizeUnit: e.target.value })}
                     className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                   />
+                  <datalist id="pharmigo-units">
+                    {knownUnits.map(u => <option key={u} value={u} />)}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Rack / Shelf Location</label>
