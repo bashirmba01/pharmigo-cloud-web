@@ -214,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           the Branch Fleet card + footer below never overlap nav items) */}
       <div
         onScroll={hideRailTip}
-        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${rail ? 'px-2' : 'px-3'} py-4 space-y-6 custom-scrollbar`}
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden nav-scroll-fade ${rail ? 'px-2' : 'px-3'} py-3 space-y-4 custom-scrollbar`}
       >
         {navGroups.map((group, gIdx) => (
           <div key={gIdx} className="space-y-1.5">
