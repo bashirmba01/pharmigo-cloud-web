@@ -53,6 +53,7 @@ await build({
 });
 execFileSync(process.execPath, [paidOut], { stdio: 'inherit' });
 execFileSync(process.execPath, ['tests/mobile-responsive.test.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/ui-sweep-dec22.test.mjs'], { stdio: 'inherit' });
 
 const slipOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-slip-tests-')), 'slip-header.test.bundle.mjs');
 await build({
