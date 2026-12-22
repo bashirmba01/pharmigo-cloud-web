@@ -858,7 +858,7 @@ export const MultiAgencyDashboard: React.FC = () => {
                 {formatMoney(scopedMetrics.totalPendingDrawerCash + scopedMetrics.totalVaultCash)}
               </div>
             </div>
-            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 border-t border-slate-200/50 dark:border-slate-800/50 pt-1 truncate" title={`Tills: ${formatMoney(scopedMetrics.totalPendingDrawerCash)} | Remitted: ${formatMoney(scopedMetrics.totalRemittedToHQ)}`}>
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 border-t border-slate-200/50 dark:border-slate-800/50 pt-1 flex flex-wrap gap-x-2" title={`Tills: ${formatMoney(scopedMetrics.totalPendingDrawerCash)} | Remitted: ${formatMoney(scopedMetrics.totalRemittedToHQ)}`}>
               Tills: {formatMoney(scopedMetrics.totalPendingDrawerCash)} | Remitted: {formatMoney(scopedMetrics.totalRemittedToHQ)}
             </div>
           </div>
