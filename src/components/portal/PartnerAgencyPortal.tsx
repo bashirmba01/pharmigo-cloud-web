@@ -19,6 +19,7 @@ import { PartnerOverviewTab } from './PartnerOverviewTab.tsx';
 import { StaffIdCardModal } from '../print/StaffIdCardModal.tsx';
 import { OfficialLetterheadModal } from '../print/OfficialLetterheadModal.tsx';
 import { CentralWarehouseConsole } from './CentralWarehouseConsole.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { AgencyBranch, Product, Employee, Expense, SaleInvoice, Customer, CustomerType, MedicineBatch, BranchCounter, CashSubmission, PartnerDeposit, SalaryPayment, AgencyOrder, AgencyOrderItem, AgencyNotification, PricingRule, BookerFinancialProfile, BookerSettlementRecord } from '../../types/pharmacy.ts';
 import { sound } from '../../services/soundService.ts';
 import { buildDueReminderWhatsAppUrl } from '../../utils/whatsapp.ts';
@@ -238,6 +239,7 @@ export const PartnerAgencyPortal: React.FC = () => {
   const [staffRole, setStaffRole] = useState<string>('Counter Sales');
   const [customRole, setCustomRole] = useState('');
   const [staffCounter, setStaffCounter] = useState('Counter 1');
+  const [showInlineStaffCounter, setShowInlineStaffCounter] = useState(false);
   const [staffSalary, setStaffSalary] = useState<string>('35000');
   const [staffSalaryType, setStaffSalaryType] = useState<'monthly' | 'daily' | 'fixed'>('monthly');
   const [staffCanLogin, setStaffCanLogin] = useState(true);
@@ -5094,14 +5096,29 @@ export const PartnerAgencyPortal: React.FC = () => {
                   <label className="block font-bold text-slate-300 mb-1">Assigned Counter (کاؤنٹر)</label>
                   <select
                     value={staffCounter}
-                    onChange={e => setStaffCounter(e.target.value)}
+                    onChange={e => { if (e.target.value === '__add_new_counter__') { setShowInlineStaffCounter(true); return; } setStaffCounter(e.target.value); }}
                     className="w-full py-2 px-3 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500"
                   >
                     <option value="None / General Floor">None / General Floor (جنرل ڈیوٹی)</option>
                     {(branchCounters.length > 0 ? branchCounters.map(c => c.name) : (currentAgency.counters || ['Counter 1'])).map((c, i) => (
                       <option key={i} value={c}>{c}</option>
                     ))}
+                                      <option value="__add_new_counter__">+ Naya Counter Add Karein</option>
                   </select>
+                  {showInlineStaffCounter && (
+                    <InlineAddForm fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 5 (Night Desk)', required: true }]}
+                      onCancel={() => setShowInlineStaffCounter(false)}
+                      onSave={v => {
+                        const name = v.name.trim();
+                        db.saveBranchCounter({
+                          id: `cnt_${currentAgency.code.toLowerCase().replace('-', '')}_${Date.now().toString().slice(-4)}`,
+                          name, code: `C-${Date.now().toString().slice(-2)}`, agencyId: currentAgency.id,
+                          agencyName: currentAgency.name, openingCash: 0, totalCollected: 0,
+                          totalSubmitted: 0, closingCash: 0, status: 'active',
+                        });
+                        setStaffCounter(name); setRefreshKey(prev => prev + 1); setShowInlineStaffCounter(false);
+                      }} />
+                  )}
                 </div>
               </div>
 
@@ -7174,14 +7191,29 @@ export const PartnerAgencyPortal: React.FC = () => {
                   </label>
                   <select
                     value={staffCounter}
-                    onChange={e => setStaffCounter(e.target.value)}
+                    onChange={e => { if (e.target.value === '__add_new_counter__') { setShowInlineStaffCounter(true); return; } setStaffCounter(e.target.value); }}
                     className="w-full py-2 px-3 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500 font-mono"
                   >
                     {branchCounters.map(c => (
                       <option key={c.id} value={c.name}>{c.name} ({c.code})</option>
                     ))}
                     {branchCounters.length === 0 && <option value="Counter 1">Counter 1</option>}
+                                      <option value="__add_new_counter__">+ Naya Counter Add Karein</option>
                   </select>
+                  {showInlineStaffCounter && (
+                    <InlineAddForm fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 5 (Night Desk)', required: true }]}
+                      onCancel={() => setShowInlineStaffCounter(false)}
+                      onSave={v => {
+                        const name = v.name.trim();
+                        db.saveBranchCounter({
+                          id: `cnt_${currentAgency.code.toLowerCase().replace('-', '')}_${Date.now().toString().slice(-4)}`,
+                          name, code: `C-${Date.now().toString().slice(-2)}`, agencyId: currentAgency.id,
+                          agencyName: currentAgency.name, openingCash: 0, totalCollected: 0,
+                          totalSubmitted: 0, closingCash: 0, status: 'active',
+                        });
+                        setStaffCounter(name); setRefreshKey(prev => prev + 1); setShowInlineStaffCounter(false);
+                      }} />
+                  )}
                 </div>
               </div>
 
