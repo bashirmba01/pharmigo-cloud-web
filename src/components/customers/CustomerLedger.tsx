@@ -98,7 +98,10 @@ export const CustomerLedger: React.FC = () => {
 
   const displayedCustomers = useMemo(() => {
     if (activeBranchFilter === 'all' || !activeBranchFilter) return customers;
-    return customers.filter(c => c.agencyId === activeBranchFilter || c.id === 'c1');
+    // Unassigned customers (legacy / POS inline-created) belong to the
+    // central shop — hiding them under the Central filter made khata
+    // accounts vanish (UI sweep 2026-12-22).
+    return customers.filter(c => c.agencyId === activeBranchFilter || c.id === 'c1' || (!c.agencyId && (activeBranchFilter === 'central' || activeBranchFilter === 'ag1')));
   }, [customers, activeBranchFilter]);
 
   const totalOutstandingAll = displayedCustomers.reduce((sum, c) => sum + c.currentDue, 0);
@@ -259,9 +262,9 @@ export const CustomerLedger: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="text-end">
+                <div className="text-end shrink-0">
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">Khata Due</div>
-                  <div className={`text-base font-black font-mono ${cust.currentDue > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  <div className={`text-base font-black font-mono whitespace-nowrap ${cust.currentDue > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                     {formatMoney(cust.currentDue, settings.currencySymbol)}
                   </div>
                 </div>

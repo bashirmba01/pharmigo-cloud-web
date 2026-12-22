@@ -663,12 +663,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
             {/* Counter Bills Queue Button */}
             <button
               type="button"
               onClick={() => setShowQueueModal(true)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black transition-all hover:scale-105 active:scale-95 cursor-pointer border ${
+              className={`flex items-center justify-center whitespace-nowrap min-h-[44px] gap-2 px-4 py-2.5 rounded-2xl text-xs font-black transition-all hover:scale-105 active:scale-95 cursor-pointer border ${
                 allPendingBills.length > 0
                   ? 'bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/30 animate-pulse font-black'
                   : 'bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border-slate-700 font-bold'
@@ -685,28 +685,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
 
             <button
               onClick={() => onNavigate('pos')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95"
+              className="flex items-center justify-center whitespace-nowrap min-h-[44px] gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 active:scale-95"
             >
               <ShoppingBag className="w-4 h-4 stroke-[2.5]" />
               <span>{t('btn_quick_sale')} (F2)</span>
             </button>
             <button
               onClick={() => onNavigate('purchase')}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105"
+              className="flex items-center justify-center whitespace-nowrap min-h-[44px] gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105 cursor-pointer"
             >
               <Package className="w-4 h-4 text-emerald-400" />
               <span>{t('btn_quick_purchase')}</span>
             </button>
             <button
               onClick={() => onNavigate('returns')}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105"
+              className="flex items-center justify-center whitespace-nowrap min-h-[44px] gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 text-cyan-400" />
               <span>{t('btn_quick_return')}</span>
             </button>
             <button
               onClick={() => onNavigate('expenses')}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105"
+              className="flex items-center justify-center whitespace-nowrap min-h-[44px] gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700 text-xs font-bold transition-all hover:scale-105 cursor-pointer"
             >
               <Receipt className="w-4 h-4 text-rose-400" />
               <span>{t('btn_quick_expense')}</span>

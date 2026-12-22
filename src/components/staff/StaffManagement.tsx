@@ -8,6 +8,7 @@ import { formatMoney } from '../../utils/money.ts';
 import { sound } from '../../services/soundService.ts';
 import { AgencyCashMemoModal } from '../print/AgencyCashMemoModal.tsx';
 import { ModalShell, ConfirmModal } from '../common/ModalShell.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { StaffIdCardModal } from '../print/StaffIdCardModal.tsx';
 import { OfficialLetterheadModal } from '../print/OfficialLetterheadModal.tsx';
 import { 
@@ -55,6 +56,7 @@ export const StaffManagement: React.FC = () => {
   const [stats, setStats] = useState(() => db.getCashierPerformanceStats());
   const [employees, setEmployees] = useState<Employee[]>(() => db.getEmployees());
   const [refreshKey, setRefreshKey] = useState(0);
+  const [showAddCounterFor, setShowAddCounterFor] = useState<'new' | 'edit' | null>(null);
 
   const agencies = useMemo(() => db.getAgencies(), [refreshKey]);
   const allDeposits = useMemo(() => db.getPartnerDeposits(), [refreshKey]);
@@ -2954,7 +2956,7 @@ export const StaffManagement: React.FC = () => {
                   </label>
                   <select
                     value={newStaff.counterNo}
-                    onChange={e => setNewStaff(prev => ({ ...prev, counterNo: e.target.value }))}
+                    onChange={e => { if (e.target.value === '__add_new_counter__') { setShowAddCounterFor('new'); return; } setNewStaff(prev => ({ ...prev, counterNo: e.target.value })); }}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none cursor-pointer"
                   >
                     <option value="None / General Floor">None / General Floor (جنرل ڈیوٹی)</option>
@@ -2963,7 +2965,12 @@ export const StaffManagement: React.FC = () => {
                         🖥️ {cntr}
                       </option>
                     ))}
-                  </select>
+                    <option value="__add_new_counter__">+ Naya Counter Add Karein</option>                  </select>
+                  {showAddCounterFor === 'new' && (
+                    <InlineAddForm fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 5 (Night Desk)', required: true }]}
+                      onCancel={() => setShowAddCounterFor(null)}
+                      onSave={v => { const name = v.name.trim(); db.addCounter(name); setNewStaff(prev => ({ ...prev, counterNo: name })); setRefreshKey(prev => prev + 1); setShowAddCounterFor(null); }} />
+                  )}
                 </div>
 
                 {/* Job Role */}
@@ -3308,7 +3315,7 @@ export const StaffManagement: React.FC = () => {
                   </label>
                   <select
                     value={editStaffForm.counterNo}
-                    onChange={e => setEditStaffForm(prev => ({ ...prev, counterNo: e.target.value }))}
+                    onChange={e => { if (e.target.value === '__add_new_counter__') { setShowAddCounterFor('edit'); return; } setEditStaffForm(prev => ({ ...prev, counterNo: e.target.value })); }}
                     className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold text-xs focus:ring-1 focus:ring-indigo-500 focus:outline-none cursor-pointer"
                   >
                     <option value="None / General Floor">None / General Floor (جنرل ڈیوٹی)</option>
@@ -3317,7 +3324,12 @@ export const StaffManagement: React.FC = () => {
                         🖥️ {cntr}
                       </option>
                     ))}
-                  </select>
+                    <option value="__add_new_counter__">+ Naya Counter Add Karein</option>                  </select>
+                  {showAddCounterFor === 'edit' && (
+                    <InlineAddForm fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 5 (Night Desk)', required: true }]}
+                      onCancel={() => setShowAddCounterFor(null)}
+                      onSave={v => { const name = v.name.trim(); db.addCounter(name); setEditStaffForm(prev => ({ ...prev, counterNo: name })); setRefreshKey(prev => prev + 1); setShowAddCounterFor(null); }} />
+                  )}
                 </div>
 
                 {/* Designation / Role */}

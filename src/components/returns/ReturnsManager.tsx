@@ -3,6 +3,7 @@ import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { db } from '../../services/db.ts';
 import { SalesReturn, SupplierDebitNote, Supplier } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { 
   RotateCcw, Plus, Search, AlertCircle, CheckCircle2, X, 
   Truck, FileText, Printer, Building2, Calendar, AlertTriangle,
@@ -50,6 +51,7 @@ export const ReturnsManager: React.FC = () => {
   const products = db.getProducts();
   const [showNewDebitNoteModal, setShowNewDebitNoteModal] = useState(false);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(suppliers[0]?.id || '');
+  const [showAddDistributor, setShowAddDistributor] = useState(false);
   const [selectedBatchItems, setSelectedBatchItems] = useState<{
     [batchId: string]: { selected: boolean; returnQty: number; reason: 'near_expiry' | 'expired' | 'damaged' | 'batch_recall' }
   }>({});
@@ -484,13 +486,34 @@ export const ReturnsManager: React.FC = () => {
                   <label className="block text-slate-400 font-bold mb-1">Select Pharmaceutical Distributor *</label>
                   <select
                     value={selectedSupplierId}
-                    onChange={e => setSelectedSupplierId(e.target.value)}
+                    onChange={e => {
+                      if (e.target.value === '__add_new_supplier__') { setShowAddDistributor(true); return; }
+                      setSelectedSupplierId(e.target.value);
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white font-bold"
                   >
                     {suppliers.map(s => (
                       <option key={s.id} value={s.id}>{s.name} ({s.phone || 'Distributor'})</option>
                     ))}
+                    <option value="__add_new_supplier__">+ Naya Supplier Add Karein</option>
                   </select>
+                  {showAddDistributor && (
+                    <InlineAddForm
+                      fields={[
+                        { key: 'name', label: 'Supplier name', required: true },
+                        { key: 'phone', label: 'Phone', type: 'tel', placeholder: '0300-1234567' },
+                        { key: 'company', label: 'Company', placeholder: 'e.g. GSK' },
+                      ]}
+                      onCancel={() => setShowAddDistributor(false)}
+                      onSave={v => {
+                        const supp: Supplier = { id: 'sup_' + Date.now(), name: v.name.trim(), phone: (v.phone || '').trim(), company: (v.company || '').trim(), address: '', currentPayable: 0, contactPerson: '', isActive: true };
+                        db.saveSupplier(supp);
+                        setSelectedSupplierId(supp.id);
+                        setRefreshKey(k => k + 1);
+                        setShowAddDistributor(false);
+                      }}
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1">Debit Memo Remarks / Dispatch Notes</label>

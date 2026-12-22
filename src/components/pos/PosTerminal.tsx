@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { buildStockIndex, stockFor } from '../../utils/posStock.ts';
 import { EmptyState } from '../common/EmptyState.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { WantBookModal } from './WantBookModal.tsx';
 import { AlternativeMedicinesModal } from './AlternativeMedicinesModal.tsx';
@@ -228,6 +229,14 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   const [splitDigital, setSplitDigital] = useState<number>(0);
   const [digitalProvider, setDigitalProvider] = useState<string>('JazzCash / EasyPaisa');
   const [posError, setPosError] = useState<string | null>(null);
+  // Inline add-customer (UI sweep 2026-12-22): new khata customer
+  // without leaving the billing screen.
+  const [showAddCustomer, setShowAddCustomer] = useState(false);
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustPhone, setNewCustPhone] = useState('');
+  const [showAddCounter, setShowAddCounter] = useState(false);
+  const [customProvider, setCustomProvider] = useState('');
+  const [showCustomProvider, setShowCustomProvider] = useState(false);
 
   // Round 11: surface cart-level expiry blocks (line mutated after its
   // batch expired, held basket resumed with expired lines) in the POS
@@ -1201,7 +1210,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         
         {/* Cashier & Counter Official Status Dossier Bar */}
         <div className="mb-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <BrandLogo settings={settings} baseHeight={32} className="shrink-0" />
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-gradient-to-tr from-emerald-600 to-teal-400 text-slate-950 flex items-center justify-center font-bold text-xs flex-shrink-0 shadow-sm border border-emerald-500/20">
               {user.photo ? (
@@ -1211,12 +1220,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-black text-slate-900 dark:text-white text-xs truncate max-w-[120px] sm:max-w-none">{user.fullName}</span>
+              <div className="flex flex-col items-stretch gap-1.5 w-full min-w-0 sm:flex-row sm:flex-wrap sm:items-center">
+                <span className="font-black text-slate-900 dark:text-white text-xs truncate max-w-full sm:max-w-none shrink min-w-0">{user.fullName}</span>
                 <select
                   value={activeCounterNo}
-                  onChange={e => setActiveCounterNo(e.target.value)}
-                  className="max-w-[168px] sm:max-w-none truncate px-2 py-1 min-h-[36px] rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold font-mono text-[11px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  onChange={e => {
+                    if (e.target.value === '__add_new_counter__') { setShowAddCounter(true); return; }
+                    setActiveCounterNo(e.target.value);
+                  }}
+                  className="flex-1 min-w-[138px] max-w-full sm:flex-none sm:max-w-none px-2 py-1 min-h-[40px] rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold font-sans sm:font-mono text-[11px] cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   title={tLabel('Switch Active Counter', 'کاؤنٹر تبدیل کریں')}
                 >
                   {availableCounters.map(cnt => (
@@ -1224,6 +1236,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       📍 {cnt}
                     </option>
                   ))}
+                  <option value="__add_new_counter__" className="bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 font-bold">+ Naya Counter Add Karein</option>
                 </select>
               </div>
               <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
@@ -1231,6 +1244,19 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <span>•</span>
                 <span>🏢 {effectiveAgencyName}</span>
               </div>
+              {showAddCounter && (
+                <InlineAddForm
+                  fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 5 (Night Desk)', required: true }]}
+                  onCancel={() => setShowAddCounter(false)}
+                  onSave={v => {
+                    const name = v.name.trim();
+                    db.addCounter(name);
+                    setRefreshKey(prev => prev + 1);
+                    setActiveCounterNo(name);
+                    setShowAddCounter(false);
+                  }}
+                />
+              )}
             </div>
           </div>
 
@@ -1579,6 +1605,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 value={customer.id}
                 onChange={e => {
                   const selId = e.target.value;
+                  if (selId === '__add_new_customer__') {
+                    setShowAddCustomer(true);
+                    return;
+                  }
                   if (selId === 'c1') {
                     setCustomer(WALK_IN_CUSTOMER);
                     setCustomerAddress('');
@@ -1602,7 +1632,64 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     {c.name} {c.currentDue > 0 ? `(Khata: ${formatMoney(c.currentDue, settings)})` : ''}
                   </option>
                 ))}
+                <option value="__add_new_customer__" className="bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 font-bold">
+                  + Naya Customer Add Karein
+                </option>
               </select>
+              {showAddCustomer && (
+                <div className="mt-2 p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+                  <input
+                    type="text"
+                    value={newCustName}
+                    onChange={e => setNewCustName(e.target.value)}
+                    placeholder="Customer name *"
+                    autoFocus
+                    className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    type="tel"
+                    value={newCustPhone}
+                    onChange={e => setNewCustPhone(e.target.value)}
+                    placeholder="Phone (0300-1234567)"
+                    className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={!newCustName.trim()}
+                      onClick={() => {
+                        const cust = {
+                          id: 'c_' + Date.now(),
+                          name: newCustName.trim(),
+                          phone: newCustPhone.trim(),
+                          type: 'retail' as const,
+                          creditLimit: 20000,
+                          currentDue: 0,
+                          address: '',
+                          agencyId: branchId && branchId !== 'all' ? branchId : undefined,
+                          isActive: true,
+                        };
+                        db.saveCustomer(cust);
+                        setRefreshKey(prev => prev + 1);
+                        setCustomer(cust);
+                        setShowAddCustomer(false);
+                        setNewCustName('');
+                        setNewCustPhone('');
+                      }}
+                      className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black cursor-pointer"
+                    >
+                      Save & Select
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddCustomer(false)}
+                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1713,23 +1800,23 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
             {/* Quick Doctor / Prescriber input in Retail mode */}
             {businessMode === 'retail' && (
-              <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-full sm:w-auto">
                 <Stethoscope className="w-3.5 h-3.5 text-cyan-500 flex-shrink-0" />
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{tLabel('Doctor (Optional):', 'ڈاکٹر (اختیاری):')}</span>
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">{tLabel('Doctor (Optional):', 'ڈاکٹر (اختیاری):')}</span>
                 <input
                   type="text"
                   value={doctorName}
                   onChange={e => setDoctorName(e.target.value)}
                   placeholder="Doctor Name"
-                  className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none w-28"
+                  className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none flex-1 min-w-0 sm:w-28 sm:flex-none"
                 />
-                <span className="text-[10px] text-slate-400">| 📞</span>
+                <span className="text-[10px] text-slate-400 shrink-0">| 📞</span>
                 <input
                   type="tel"
                   value={doctorPhone}
                   onChange={e => setDoctorPhone(e.target.value)}
                   placeholder="0300-1234567"
-                  className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none w-28 font-mono"
+                  className="bg-transparent text-slate-900 dark:text-white font-semibold text-xs focus:outline-none w-[104px] shrink-0 font-mono"
                 />
               </div>
             )}
@@ -1750,7 +1837,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         </div>
 
         {/* Cart Items Table */}
-        <div className="flex-1 table-scroll overflow-y-auto mt-2 custom-scrollbar min-h-[220px] lg:min-h-0">
+        <div className="flex-1 table-scroll overflow-y-auto mt-2 custom-scrollbar min-h-[220px] lg:min-h-0 pb-24 lg:pb-0">
           {items.length === 0 ? (
             <div className="h-full flex flex-col p-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
@@ -1858,15 +1945,15 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               )}
             </div>
           ) : (
-            <table className="w-full min-w-[600px] sticky-first-col text-xs text-start">
+            <table className="w-full min-w-[340px] sm:min-w-[640px] sticky-first-col text-xs text-start">
               <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] sticky top-0 bg-white/95 dark:bg-slate-900/90 backdrop-blur z-10">
                 <tr>
                   <th className="pb-2 text-start font-bold ps-2">{t('item_col_product')}</th>
                   {activePosConfig.showBatchColumn !== false && (
-                    <th className="pb-2 text-start font-bold">{t('item_col_batch')}</th>
+                    <th className="pos-col-batch pb-2 text-start font-bold whitespace-nowrap">{t('item_col_batch')}</th>
                   )}
                   {activePosConfig.showUnitColumn !== false && (
-                    <th className="pb-2 text-center font-bold">{t('item_col_unit')}</th>
+                    <th className="pos-col-unit pb-2 text-center font-bold">{t('item_col_unit')}</th>
                   )}
                   <th className="pb-2 text-center font-bold">{tLabel('Qty', 'تعداد')}</th>
                   {activePosConfig.showTpColumn !== false && (
@@ -1879,7 +1966,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     <th className="pb-2 text-center font-bold text-amber-600 dark:text-amber-400">{tLabel('Bonus', 'بونس')}</th>
                   )}
                   {activePosConfig.showPurchasePriceColumn && (
-                    <th className="pb-2 text-center font-bold">
+                    <th className="pos-col-cost pb-2 text-center font-bold">
                       <button
                         type="button"
                         onClick={toggleRevealAllCost}
@@ -1891,7 +1978,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       </button>
                     </th>
                   )}
-                  <th className="pb-2 text-end font-bold">{t('item_col_total')}</th>
+                  <th className="pb-2 text-end font-bold whitespace-nowrap pe-1">{t('item_col_total')}</th>
                   <th className="pb-2 text-center font-bold pe-2"></th>
                 </tr>
               </thead>
@@ -1909,10 +1996,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       {/* Product Name */}
                       <td className="py-2.5 ps-2">
                         <div className="flex items-center gap-2.5">
-                          <MedicineImage product={item} size="sm" />
+                          <span className="hidden min-[1500px]:block shrink-0"><MedicineImage product={item} size="sm" /></span>
                           <div className="min-w-0">
                             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
-                              <span className="truncate max-w-[150px] sm:max-w-[220px]">{item.productName}</span>
+                              <span className="truncate max-w-[96px] sm:max-w-[150px] min-[1500px]:max-w-[190px]" title={item.productName}>{item.productName}</span>
                               {item.isNarcotic && (
                                 <span className="px-1 py-0.2 rounded bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-[8px] font-black">
                                   NARCOTIC
@@ -1933,8 +2020,8 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
                       {/* Batch & FEFO Expiry Badge */}
                       {activePosConfig.showBatchColumn !== false && (
-                        <td className="py-2.5">
-                          <div className="font-mono text-slate-700 dark:text-slate-300 font-bold">{item.batchNo}</div>
+                        <td className="pos-col-batch py-2.5 pe-2 whitespace-nowrap">
+                          <div className="font-mono text-slate-700 dark:text-slate-300 font-bold whitespace-nowrap">{item.batchNo}</div>
                           <span className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-bold border ${expAnalysis.badgeColor}`}>
                             {expAnalysis.badgeTextEn} ({item.expiryDate})
                           </span>
@@ -1948,12 +2035,12 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
                       {/* Dispense Unit (Pack vs Strip vs Tablet) */}
                       {activePosConfig.showUnitColumn !== false && (
-                        <td className="py-2.5 text-center">
+                        <td className="pos-col-unit py-2.5 text-center">
                           <select
                             value={item.unitType}
                             onChange={e => changeUnitType(item.id, e.target.value as UnitDispenseType)}
                             tabIndex={-1}
-                            className="py-1.5 px-2 min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold focus:outline-none"
+                            className="py-1.5 px-1.5 max-w-[82px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold focus:outline-none"
                           >
                             <option value="pack">{t('unit_pack')}</option>
                             <option value="strip">{t('unit_strip')}</option>
@@ -1969,7 +2056,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
                             tabIndex={-1}
-                            className="w-10 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-9 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
                           >
                             <Minus className="w-4 h-4" />
                           </button>
@@ -2021,14 +2108,14 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                 return;
                               }
                             }}
-                            className="w-11 py-1 px-0.5 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white shadow-sm"
+                            className="w-10 py-1 px-0.5 text-center font-mono font-bold text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white shadow-sm"
                             title={tLabel("Quantity - enter number or press ↑/↓, Enter to proceed", "تعداد - نمبر لکھیں یا ↑/↓ دبائیں")}
                           />
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             tabIndex={-1}
-                            className="w-10 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-9 h-10 grid place-items-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
                           >
                             <Plus className="w-4 h-4" />
                           </button>
@@ -2199,7 +2286,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
                       {/* 5. Purchase Price (Cost) with Eye Peek */}
                       {activePosConfig.showPurchasePriceColumn && (
-                        <td className="py-2.5 text-center">
+                        <td className="pos-col-cost py-2.5 text-center">
                           {(() => {
                             const isRevealed = revealAllCost || revealedCostItemIds.has(item.id);
                             const costVal = item.purchaseRate !== undefined ? item.purchaseRate : (item.tp !== undefined ? item.tp : (item.mrp ? Math.round(item.mrp * 0.85) : item.unitPrice));
@@ -2225,7 +2312,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                                     </div>
                                   </div>
                                 ) : (
-                                  <span className="font-mono text-slate-400 tracking-widest text-[11px] select-none">
+                                  <span className="font-mono text-slate-400 tracking-normal text-[10px] select-none whitespace-nowrap">
                                     ••••••
                                   </span>
                                 )}
@@ -2236,7 +2323,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                       )}
 
                       {/* Line Total */}
-                      <td className="py-2.5 text-end font-mono font-black text-emerald-600 dark:text-emerald-400">
+                      <td className="py-2.5 pe-1 text-end font-mono font-black whitespace-nowrap text-emerald-600 dark:text-emerald-400">
                         {formatMoney(item.lineTotal, settings.currencySymbol)}
                       </td>
 
@@ -2246,7 +2333,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           type="button"
                           onClick={() => removeFromCart(item.id)}
                           tabIndex={-1}
-                          className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                          className="min-w-[40px] min-h-[40px] grid place-items-center rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                           title="Remove item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -3052,7 +3139,10 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 <label className="block text-slate-400 mb-1 font-semibold">Digital Channel</label>
                 <select
                   value={digitalProvider}
-                  onChange={e => setDigitalProvider(e.target.value)}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_provider__') { setShowCustomProvider(true); return; }
+                    setDigitalProvider(e.target.value);
+                  }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-white"
                 >
                   <option>JazzCash</option>
@@ -3060,7 +3150,16 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                   <option>Debit / Credit Card</option>
                   <option>Meezan Bank Transfer</option>
                   <option>HBL Bank Transfer</option>
+                  {customProvider && <option>{customProvider}</option>}
+                  <option value="__add_new_provider__">+ Naya Bank / Account Add Karein</option>
                 </select>
+                {showCustomProvider && (
+                  <InlineAddForm
+                    fields={[{ key: 'name', label: 'Bank / account name', placeholder: 'e.g. Allied Bank Transfer', required: true }]}
+                    onCancel={() => setShowCustomProvider(false)}
+                    onSave={v => { setCustomProvider(v.name.trim()); setDigitalProvider(v.name.trim()); setBillDigitalProvider(v.name.trim()); setShowCustomProvider(false); }}
+                  />
+                )}
               </div>
 
               <div className="flex gap-2 mt-2">
@@ -3622,9 +3721,18 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                             <input type="number" min="0" value={billSplitDigital || ''} onChange={e => { const v = roundMoney(Math.min(finalTotal, Math.max(0, parseFloat(e.target.value) || 0))); setBillSplitDigital(v); setBillSplitCash(roundMoney(Math.max(0, finalTotal - v))); }} className="mt-1 w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/40 text-end font-mono text-sm font-black text-slate-900 dark:text-white" />
                           </label>
                         </div>
-                        <select value={billDigitalProvider} onChange={e => setBillDigitalProvider(e.target.value)} className="w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white">
+                        <select value={billDigitalProvider} onChange={e => { if (e.target.value === '__add_new_provider__') { setShowCustomProvider(true); return; } setBillDigitalProvider(e.target.value); }} className="w-full py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white">
                           <option>JazzCash</option><option>EasyPaisa</option><option>Debit / Credit Card</option><option>Meezan Bank Transfer</option><option>HBL Bank Transfer</option>
+                          {customProvider && <option>{customProvider}</option>}
+                          <option value="__add_new_provider__">+ Naya Bank / Account Add Karein</option>
                         </select>
+                        {showCustomProvider && (
+                          <InlineAddForm
+                            fields={[{ key: 'name', label: 'Bank / account name', placeholder: 'e.g. Allied Bank Transfer', required: true }]}
+                            onCancel={() => setShowCustomProvider(false)}
+                            onSave={v => { setCustomProvider(v.name.trim()); setDigitalProvider(v.name.trim()); setBillDigitalProvider(v.name.trim()); setShowCustomProvider(false); }}
+                          />
+                        )}
                         <div className="text-[11px] font-mono text-slate-500">Split total: {formatMoney(roundMoney((billSplitCash || 0) + (billSplitDigital || 0)), settings)} / {formatMoney(finalTotal, settings)}</div>
                       </div>
                     ) : billPaymentMode === 'credit' ? (

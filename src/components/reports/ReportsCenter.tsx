@@ -653,7 +653,7 @@ export const ReportsCenter: React.FC = () => {
       </div>
 
       {/* Tabs Switcher Bar */}
-      <div ref={tabBarRef} className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto overflow-y-hidden flex-nowrap no-print custom-scrollbar scroll-smooth max-w-full min-w-0 scroll-px-2">
+      <div ref={tabBarRef} className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto overflow-y-hidden flex-nowrap no-print custom-scrollbar scroll-smooth max-w-full min-w-0 scroll-px-2 scroll-fade-x">
         {[
           { id: 'sales_audit' as const, label: 'Sales & Counter Audit (سیلز و کاؤنٹر)', icon: Receipt },
           { id: 'inventory' as const, label: 'Medicine Stock (اسٹاک انوینٹری)', icon: ShoppingBag },

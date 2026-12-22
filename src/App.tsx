@@ -375,7 +375,7 @@ const AppContent: React.FC = () => {
       </nav>
 
       {/* Worldwide Floating Pharmigo AI Assistant Widget */}
-      <PharmigoAIAssistantWidget onNavigateTab={(tab) => setCurrentTab(tab)} />
+      <PharmigoAIAssistantWidget onNavigateTab={(tab) => setCurrentTab(tab)} hideLauncher={currentTab === 'pos'} />
     </div>
   );
 };

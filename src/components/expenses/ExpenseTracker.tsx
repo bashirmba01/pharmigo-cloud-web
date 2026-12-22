@@ -28,6 +28,14 @@ export const ExpenseTracker: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [monthFilter, setMonthFilter] = useState<string>(getLocalDateKey().slice(0, 7));
   const [expSearch, setExpSearch] = useState<string>('');
+  // Inline add-category (UI sweep 2026-12-22)
+  const [customCategory, setCustomCategory] = useState('');
+  const [editCustomCategory, setEditCustomCategory] = useState('');
+  const DEFAULT_CATEGORIES = ['Shop Rent', 'Electricity & Utilities', 'Staff Tea & Refreshment', 'Generator Fuel', 'Packaging & Polythene Bags', 'Maintenance & Repairs', 'Software & Stationery', 'Other Miscellaneous'];
+  const allCategories = useMemo(() => {
+    const extra = expenses.map(e => e.category).filter(c => c && !DEFAULT_CATEGORIES.includes(c));
+    return [...DEFAULT_CATEGORIES, ...Array.from(new Set(extra))];
+  }, [expenses]);
   const [toastMsg, setToastMsg] = useState<string>('');
 
   const [newExp, setNewExp] = useState({
@@ -90,6 +98,11 @@ export const ExpenseTracker: React.FC = () => {
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Math.round((parseFloat(newExp.amount) || 0) * 100) / 100;
+    if (!newExp.category.trim()) {
+      setToastMsg('Category name likhen ya list se select karen.');
+      setTimeout(() => setToastMsg(''), 3500);
+      return;
+    }
     if (amt <= 0) {
       setToastMsg('Expense amount 0 se zyada hona chahiye.');
       setTimeout(() => setToastMsg(''), 3500);
@@ -254,14 +267,7 @@ export const ExpenseTracker: React.FC = () => {
           className="py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
         >
           <option value="all">All Categories (تمام اخراجات)</option>
-          <option>Shop Rent</option>
-          <option>Electricity & Utilities</option>
-          <option>Staff Tea & Refreshment</option>
-          <option>Generator Fuel</option>
-          <option>Packaging & Polythene Bags</option>
-          <option>Maintenance & Repairs</option>
-          <option>Software & Stationery</option>
-          <option>Other Miscellaneous</option>
+          {allCategories.map(c => <option key={c}>{c}</option>)}
         </select>
       </div>
 
@@ -381,19 +387,26 @@ export const ExpenseTracker: React.FC = () => {
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Expense Category *</label>
                 <select
-                  value={newExp.category}
-                  onChange={e => setNewExp({ ...newExp, category: e.target.value })}
+                  value={allCategories.includes(newExp.category) ? newExp.category : '__add_new_category__'}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_category__') { setNewExp({ ...newExp, category: customCategory }); return; }
+                    setNewExp({ ...newExp, category: e.target.value });
+                  }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
                 >
-                  <option>Shop Rent</option>
-                  <option>Electricity & Utilities</option>
-                  <option>Staff Tea & Refreshment</option>
-                  <option>Generator Fuel</option>
-                  <option>Packaging & Polythene Bags</option>
-                  <option>Maintenance & Repairs</option>
-                  <option>Software & Stationery</option>
-                  <option>Other Miscellaneous</option>
+                  {allCategories.map(c => <option key={c}>{c}</option>)}
+                  <option value="__add_new_category__">+ Nayi Category Add Karein</option>
                 </select>
+                {!allCategories.includes(newExp.category) && (
+                  <input
+                    type="text"
+                    value={customCategory}
+                    autoFocus
+                    onChange={e => { setCustomCategory(e.target.value); setNewExp({ ...newExp, category: e.target.value }); }}
+                    placeholder="New category name * (e.g. Courier / Delivery)"
+                    className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-emerald-500"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -455,19 +468,22 @@ export const ExpenseTracker: React.FC = () => {
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Expense Category *</label>
                 <select
-                  value={editingExp.category}
-                  onChange={e => setEditingExp({ ...editingExp, category: e.target.value })}
+                  value={allCategories.includes(editingExp.category) ? editingExp.category : '__add_new_category__'}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_category__') { setEditingExp({ ...editingExp, category: editCustomCategory }); return; }
+                    setEditingExp({ ...editingExp, category: e.target.value });
+                  }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold"
                 >
-                  <option>Shop Rent</option>
-                  <option>Electricity & Utilities</option>
-                  <option>Staff Tea & Refreshment</option>
-                  <option>Generator Fuel</option>
-                  <option>Packaging & Polythene Bags</option>
-                  <option>Maintenance & Repairs</option>
-                  <option>Software & Stationery</option>
-                  <option>Other Miscellaneous</option>
+                  {allCategories.map(c => <option key={c}>{c}</option>)}
+                  <option value="__add_new_category__">+ Nayi Category Add Karein</option>
                 </select>
+                {!allCategories.includes(editingExp.category) && (
+                  <input type="text" value={editCustomCategory} autoFocus
+                    onChange={e => { setEditCustomCategory(e.target.value); setEditingExp({ ...editingExp, category: e.target.value }); }}
+                    placeholder="New category name *"
+                    className="mt-2 w-full py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-emerald-500" />
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

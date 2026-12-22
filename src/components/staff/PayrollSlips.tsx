@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { db } from '../../services/db.ts';
 import { Employee, PayrollSlip, VoucherConfig } from '../../types/pharmacy.ts';
 import { formatMoney } from '../../utils/money.ts';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { 
   Wallet, Printer, CheckCircle2, UserCheck, X, Building2, 
   Receipt, FileText, Check, ShieldCheck, Trash2, Plus 
@@ -14,7 +15,9 @@ export const PayrollSlips: React.FC = () => {
   const { user } = useAuth();
   const settings = db.getSettings();
   const voucherConfig = db.getVoucherConfig();
-  const employees = db.getEmployees();
+  const [empRefresh, setEmpRefresh] = useState(0);
+  const employees = useMemo(() => db.getEmployees(), [empRefresh]);
+  const [showAddStaff, setShowAddStaff] = useState(false);
 
   const monthOptions = useMemo(() => {
     const out: string[] = [];
@@ -421,7 +424,10 @@ export const PayrollSlips: React.FC = () => {
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-bold">Select Staff Member *</label>
                 <select
                   value={genEmpId}
-                  onChange={e => setGenEmpId(e.target.value)}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_staff__') { setShowAddStaff(true); return; }
+                    setGenEmpId(e.target.value);
+                  }}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold"
                 >
                   {employees.map(emp => (
@@ -429,7 +435,36 @@ export const PayrollSlips: React.FC = () => {
                       {emp.name} ({emp.role}) — Base: {formatMoney(emp.salary || 0, settings.currencySymbol)}
                     </option>
                   ))}
+                  <option value="__add_new_staff__">+ Naya Staff Add Karein</option>
                 </select>
+                {showAddStaff && (
+                  <InlineAddForm
+                    fields={[
+                      { key: 'name', label: 'Staff name', required: true },
+                      { key: 'phone', label: 'Phone', type: 'tel', placeholder: '0300-1234567' },
+                      { key: 'salary', label: 'Monthly salary (Rs)', type: 'number', required: true },
+                    ]}
+                    onCancel={() => setShowAddStaff(false)}
+                    onSave={v => {
+                      const emp: Employee = {
+                        id: 'emp_' + Date.now(),
+                        name: v.name.trim(),
+                        phone: (v.phone || '').trim(),
+                        role: 'Counter Sales',
+                        salary: Math.max(0, parseFloat(v.salary) || 0),
+                        salaryType: 'monthly',
+                        canLogin: false,
+                        joinDate: new Date().toISOString().split('T')[0],
+                        isActive: true,
+                        agencyId: user.agencyId,
+                      };
+                      db.saveEmployee(emp);
+                      setEmpRefresh(k => k + 1);
+                      setGenEmpId(emp.id);
+                      setShowAddStaff(false);
+                    }}
+                  />
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

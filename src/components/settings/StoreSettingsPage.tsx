@@ -1126,7 +1126,7 @@ export const StoreSettingsPage: React.FC = () => {
                       {isActive && <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#10b981]" />}
                     </div>
                     <div className="min-w-0 w-full">
-                      <div className="text-xs font-black truncate leading-tight">
+                      <div className="text-xs font-black leading-tight line-clamp-2 min-h-[2rem]">
                         {tabItem.title}
                       </div>
                       <div className={`text-[10px] truncate mt-0.5 leading-tight ${
@@ -1826,7 +1826,7 @@ export const StoreSettingsPage: React.FC = () => {
                 </div>
 
                 <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full min-w-[560px] text-xs text-start">
+                  <table className="w-full min-w-[520px] text-xs text-start">
                     <thead className="text-slate-400 border-b border-slate-800 text-[11px]">
                       <tr>
                         <th className="pb-2 text-start font-bold ps-2">Product Description</th>
@@ -1902,7 +1902,7 @@ export const StoreSettingsPage: React.FC = () => {
                             <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold whitespace-nowrap">👁️ {formatMoney(440, settings)}</span>
                           </td>
                         )}
-                        <td className="py-2.5 text-end font-mono font-bold text-emerald-400 pe-2">
+                        <td className="py-2.5 text-end font-mono font-bold text-emerald-400 pe-2 whitespace-nowrap">
                           {posSubTab === 'retail' ? formatMoney(5500, settings) : formatMoney(4675, settings)}
                         </td>
                       </tr>
@@ -1951,7 +1951,7 @@ export const StoreSettingsPage: React.FC = () => {
                             <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold whitespace-nowrap">👁️ {formatMoney(305, settings)}</span>
                           </td>
                         )}
-                        <td className="py-2.5 text-end font-mono font-bold text-emerald-400 pe-2">
+                        <td className="py-2.5 text-end font-mono font-bold text-emerald-400 pe-2 whitespace-nowrap">
                           {posSubTab === 'retail' ? formatMoney(1900, settings) : formatMoney(1615, settings)}
                         </td>
                       </tr>

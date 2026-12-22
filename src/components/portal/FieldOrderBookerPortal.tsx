@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext.tsx';
 import { db } from '../../services/db.ts';
 import { formatMoney } from '../../utils/money.ts';
 import { MedicineImage } from '../common/MedicineImage.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { sound } from '../../services/soundService.ts';
 import { AgencyOrder, AgencyOrderItem, Product, AgencyNotification, Customer, CustomerType, BookerSettlementRecord } from '../../types/pharmacy.ts';
 import { buildAgencyOrderWhatsAppUrl, formatAgencyOrderSlipWhatsAppText } from '../../utils/whatsapp.ts';
@@ -79,6 +80,8 @@ export const FieldOrderBookerPortal: React.FC = () => {
   const [depositAmountInput, setDepositAmountInput] = useState<string>('');
   const [depositMethod, setDepositMethod] = useState<'cash' | 'bank_transfer' | 'easypaisa'>('cash');
   const [depositCounter, setDepositCounter] = useState<string>('Counter 1 (Main Cashier)');
+  const [extraCounters, setExtraCounters] = useState<string[]>([]);
+  const [showAddDepositCounter, setShowAddDepositCounter] = useState(false);
   const [depositNote, setDepositNote] = useState<string>('');
   const [depositSuccessVoucher, setDepositSuccessVoucher] = useState<BookerSettlementRecord | null>(null);
 
@@ -2749,13 +2752,30 @@ export const FieldOrderBookerPortal: React.FC = () => {
                 </label>
                 <select
                   value={depositCounter}
-                  onChange={e => setDepositCounter(e.target.value)}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_counter__') { setShowAddDepositCounter(true); return; }
+                    setDepositCounter(e.target.value);
+                  }}
                   className="w-full py-2 px-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:outline-none focus:border-emerald-500"
                 >
-                  {(selectedAgency.counters || ['Counter 1 (Main Cashier)', 'Counter 2 (Dispenser)']).map(cnt => (
+                  {Array.from(new Set([...(selectedAgency.counters || ['Counter 1 (Main Cashier)', 'Counter 2 (Dispenser)']), ...extraCounters])).map(cnt => (
                     <option key={cnt} value={cnt}>{cnt}</option>
                   ))}
+                  <option value="__add_new_counter__">+ Naya Counter Add Karein</option>
                 </select>
+                {showAddDepositCounter && (
+                  <InlineAddForm
+                    fields={[{ key: 'name', label: 'Counter name', placeholder: 'Counter 3', required: true }]}
+                    onCancel={() => setShowAddDepositCounter(false)}
+                    onSave={v => {
+                      const name = v.name.trim();
+                      db.addCounter(name);
+                      setExtraCounters(prev => [...prev, name]);
+                      setDepositCounter(name);
+                      setShowAddDepositCounter(false);
+                    }}
+                  />
+                )}
               </div>
 
               {/* Payment Mode Selector */}

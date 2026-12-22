@@ -12,6 +12,7 @@ import {
 import { sound } from '../../services/soundService.ts';
 import { analyzeBatchExpiry } from '../../utils/fefo.ts';
 import { ConfirmModal } from '../common/ModalShell.tsx';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 
 interface PurchaseDraftItem {
   tempId: string;
@@ -53,6 +54,14 @@ export const PurchaseInvoices: React.FC = () => {
 
   // Supplier & Invoice Header Details
   const [selectedSupplier, setSelectedSupplier] = useState<string>(suppliers[0]?.id || '');
+  // Inline add-supplier (UI sweep 2026-12-22): new distributor
+  // without leaving the purchase invoice form.
+  const [showAddSupplier, setShowAddSupplier] = useState(false);
+  const [newSuppName, setNewSuppName] = useState('');
+  const [newSuppPhone, setNewSuppPhone] = useState('');
+  const [newSuppCompany, setNewSuppCompany] = useState('');
+  const [showAddMedicine, setShowAddMedicine] = useState(false);
+  const [showAddBatchSupplier, setShowAddBatchSupplier] = useState(false);
   const [invoiceNo, setInvoiceNo] = useState<string>('');
   const [destinationAgencyId, setDestinationAgencyId] = useState<string>('central');
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -579,7 +588,10 @@ export const PurchaseInvoices: React.FC = () => {
                 </label>
                 <select
                   value={selectedSupplier}
-                  onChange={e => setSelectedSupplier(e.target.value)}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_supplier__') { setShowAddSupplier(true); return; }
+                    setSelectedSupplier(e.target.value);
+                  }}
                   className="w-full py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
                   {suppliers.map(s => (
@@ -587,7 +599,45 @@ export const PurchaseInvoices: React.FC = () => {
                       {s.name} ({s.company || 'Distributor'}) — Payable: {formatMoney(s.currentPayable, settings)}
                     </option>
                   ))}
+                  <option value="__add_new_supplier__">+ Naya Supplier Add Karein</option>
                 </select>
+                {showAddSupplier && (
+                  <div className="mt-2 p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+                    <input type="text" value={newSuppName} onChange={e => setNewSuppName(e.target.value)} placeholder="Supplier / distributor name *" autoFocus
+                      className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
+                    <input type="tel" value={newSuppPhone} onChange={e => setNewSuppPhone(e.target.value)} placeholder="Phone (0300-1234567)"
+                      className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
+                    <input type="text" value={newSuppCompany} onChange={e => setNewSuppCompany(e.target.value)} placeholder="Company (e.g. GSK, Abbott)"
+                      className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
+                    <div className="flex gap-2">
+                      <button type="button" disabled={!newSuppName.trim()}
+                        onClick={() => {
+                          const supp: Supplier = {
+                            id: 'sup_' + Date.now(),
+                            name: newSuppName.trim(),
+                            phone: newSuppPhone.trim(),
+                            company: newSuppCompany.trim(),
+                            address: '',
+                            currentPayable: 0,
+                            contactPerson: '',
+                            isActive: true,
+                          };
+                          db.saveSupplier(supp);
+                          setSelectedSupplier(supp.id);
+                          setRefreshKey(prev => prev + 1);
+                          setShowAddSupplier(false);
+                          setNewSuppName(''); setNewSuppPhone(''); setNewSuppCompany('');
+                        }}
+                        className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black cursor-pointer">
+                        Save & Select
+                      </button>
+                      <button type="button" onClick={() => setShowAddSupplier(false)}
+                        className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold cursor-pointer">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -663,6 +713,14 @@ export const PurchaseInvoices: React.FC = () => {
                 </p>
               </div>
 
+              <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddMedicine(prev => !prev)}
+                className="px-4 py-3 min-h-[44px] rounded-2xl bg-white dark:bg-slate-800 border border-emerald-500/50 text-emerald-700 dark:text-emerald-300 font-black text-xs flex items-center gap-2 cursor-pointer transition-all hover:scale-105"
+              >
+                + Nayi Medicine Add Karein
+              </button>
               {/* Big Prominent Catalog Picker Trigger */}
               <button
                 type="button"
@@ -678,7 +736,47 @@ export const PurchaseInvoices: React.FC = () => {
                   {products.length} Items
                 </span>
               </button>
+              </div>
             </div>
+            {showAddMedicine && (
+              <InlineAddForm
+                saveLabel="Save & Invoice Me Add Karein"
+                fields={[
+                  { key: 'name', label: 'Medicine name', placeholder: 'e.g. Panadol 500mg', required: true },
+                  { key: 'salt', label: 'Salt / formula', placeholder: 'e.g. Paracetamol' },
+                  { key: 'company', label: 'Company', placeholder: 'e.g. GSK' },
+                  { key: 'mrp', label: 'MRP (Rs)', type: 'number', required: true },
+                  { key: 'tp', label: 'TP / purchase rate (Rs)', type: 'number' },
+                ]}
+                onCancel={() => setShowAddMedicine(false)}
+                onSave={v => {
+                  const mrp = Math.max(0, parseFloat(v.mrp) || 0);
+                  const tp = Math.max(0, parseFloat(v.tp) || Math.round(mrp * 0.85));
+                  const prod: Product = {
+                    id: 'prod_' + Date.now(),
+                    name: v.name.trim(),
+                    salt: (v.salt || '').trim(),
+                    company: (v.company || '').trim() || 'Pharma Co.',
+                    category: 'Tablets',
+                    packSize: 1,
+                    packSizeUnit: 'Tablets',
+                    salePrice: mrp,
+                    mrp,
+                    tp,
+                    sku: '',
+                    brand: v.name.trim().split(' ')[0],
+                    rackLocation: '',
+                    isNarcotic: false,
+                    minStockAlert: 10,
+                    isActive: true,
+                  };
+                  db.saveProduct(prod);
+                  setRefreshKey(prev => prev + 1);
+                  addProductToDraft(prod, 50);
+                  setShowAddMedicine(false);
+                }}
+              />
+            )}
 
             {/* Quick Inline Search & Add */}
             <div className="relative pt-2">
@@ -1604,7 +1702,10 @@ export const PurchaseInvoices: React.FC = () => {
                 <label className="block text-slate-700 dark:text-slate-300 mb-1 font-semibold">Distributor / Supplier</label>
                 <select
                   value={editingBatch.supplierId || ''}
-                  onChange={e => setEditingBatch({ ...editingBatch, supplierId: e.target.value })}
+                  onChange={e => {
+                    if (e.target.value === '__add_new_batch_supplier__') { setShowAddBatchSupplier(true); return; }
+                    setEditingBatch({ ...editingBatch, supplierId: e.target.value });
+                  }}
                   className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
                 >
                   <option value="">-- Direct / Unknown Supplier --</option>
@@ -1613,7 +1714,29 @@ export const PurchaseInvoices: React.FC = () => {
                       {s.name} ({s.company})
                     </option>
                   ))}
+                  <option value="__add_new_batch_supplier__">+ Naya Supplier Add Karein</option>
                 </select>
+                {showAddBatchSupplier && (
+                  <InlineAddForm
+                    fields={[
+                      { key: 'name', label: 'Supplier name', placeholder: 'Supplier / distributor name', required: true },
+                      { key: 'phone', label: 'Phone', type: 'tel', placeholder: '0300-1234567' },
+                      { key: 'company', label: 'Company', placeholder: 'Company (e.g. GSK, Abbott)' },
+                    ]}
+                    onCancel={() => setShowAddBatchSupplier(false)}
+                    onSave={v => {
+                      const supp: Supplier = {
+                        id: 'sup_' + Date.now(), name: v.name.trim(), phone: (v.phone || '').trim(),
+                        company: (v.company || '').trim(), address: '', currentPayable: 0,
+                        contactPerson: '', isActive: true,
+                      };
+                      db.saveSupplier(supp);
+                      setEditingBatch({ ...editingBatch, supplierId: supp.id });
+                      setRefreshKey(prev => prev + 1);
+                      setShowAddBatchSupplier(false);
+                    }}
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

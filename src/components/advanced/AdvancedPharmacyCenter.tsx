@@ -5,6 +5,7 @@ import {
   X, ClipboardList, Truck, Wallet, Ban, PhoneCall, Clock3, EyeOff, Send
 } from 'lucide-react';
 import { db } from '../../services/db.ts';
+import { InlineAddForm } from '../common/InlineAddForm.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { formatMoney } from '../../utils/money.ts';
@@ -119,6 +120,7 @@ export const AdvancedPharmacyCenter: React.FC = () => {
     refresh(result.success, result.message);
   };
 
+  const [addSupplierForPo, setAddSupplierForPo] = React.useState<string | null>(null);
   const assignSupplier = (po: PurchaseOrderDraft, supplierId: string) => {
     const supplier = data.suppliers.find(s => s.id === supplierId);
     if (!supplier) return;
@@ -321,7 +323,7 @@ export const AdvancedPharmacyCenter: React.FC = () => {
         </div>
       )}
 
-      <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
+      <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar scroll-fade-x">
         {tabs.map(t => (
           <button
             key={t.id}
@@ -404,9 +406,13 @@ export const AdvancedPharmacyCenter: React.FC = () => {
                     <span className="text-xs text-slate-500">{po.totalQty} packs · est. {formatMoney(po.estimatedTotal)} · received {po.receivedQty}/{po.totalQty}{po.expectedDate ? ` · expected ${po.expectedDate}` : ''}</span>
                     <span className="ms-auto flex flex-wrap gap-2">
                       {po.status === 'draft' && po.supplierId === 'unassigned' && (
-                        <select className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs font-bold" defaultValue="" onChange={e => assignSupplier(po, e.target.value)}>
+                        <select className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 min-h-[40px] text-xs font-bold" defaultValue="" onChange={e => {
+                          if (e.target.value === '__add_new_supplier__') { setAddSupplierForPo(po.id); return; }
+                          assignSupplier(po, e.target.value);
+                        }}>
                           <option value="" disabled>Assign supplier…</option>
                           {data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          <option value="__add_new_supplier__">+ Naya Supplier Add Karein</option>
                         </select>
                       )}
                       {po.status === 'draft' && <button className={btnGhost} onClick={() => poAction(po, 'approve')}><CheckCircle2 className="w-3.5 h-3.5" /> Approve</button>}
@@ -415,6 +421,23 @@ export const AdvancedPharmacyCenter: React.FC = () => {
                       {po.receivedQty === 0 && !['received', 'cancelled'].includes(po.status) && <button className={btnGhost} onClick={() => poAction(po, 'cancel')}><Ban className="w-3.5 h-3.5" /> Cancel</button>}
                     </span>
                   </div>
+                  {addSupplierForPo === po.id && (
+                    <InlineAddForm
+                      fields={[
+                        { key: 'name', label: 'Supplier name', required: true },
+                        { key: 'phone', label: 'Phone', type: 'tel', placeholder: '0300-1234567' },
+                        { key: 'company', label: 'Company', placeholder: 'e.g. GSK' },
+                      ]}
+                      onCancel={() => setAddSupplierForPo(null)}
+                      onSave={v => {
+                        const supp = { id: 'sup_' + Date.now(), name: v.name.trim(), phone: (v.phone || '').trim(), company: (v.company || '').trim(), address: '', currentPayable: 0, contactPerson: '', isActive: true };
+                        db.saveSupplier(supp);
+                        setAddSupplierForPo(null);
+                        const result = db.updatePurchaseOrderDraft(po.id, { supplierId: supp.id, supplierName: supp.name, supplierPhone: supp.phone }, actor);
+                        refresh(result.success, result.message);
+                      }}
+                    />
+                  )}
                   <details className="mt-2">
                     <summary className="text-xs font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer">Lines ({po.lines.length})</summary>
                     <div className="overflow-x-auto mt-2"><table className="min-w-full"><thead><tr><th className={thCls}>Medicine</th><th className={thCls}>Ordered</th><th className={thCls}>Received</th><th className={thCls}>Unit Cost</th><th className={thCls}>Line Total</th><th className={thCls}>Stock at Order</th></tr></thead>
