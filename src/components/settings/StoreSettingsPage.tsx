@@ -29,6 +29,8 @@ import {
 import { autoBackupService, AutoBackupConfig, BackupSnapshot } from '../../services/autoBackupService.ts';
 import { SUPPORTED_CURRENCIES, COUNTRY_PRESETS, formatCurrency } from '../../utils/currency.ts';
 import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
+import { subscriptionService } from '../../services/subscriptionService.ts';
+import { RecoveryKeyGateOverlay, RecoveryKeySettingsCard } from '../auth/RecoveryKeyGate.tsx';
 
 type SettingsTab = 'pos_billing' | 'whatsapp_sms' | 'thermal_designer' | 'a4_memo_designer' | 'voucher_designer' | 'business_profile' | 'counters' | 'legal_warranty' | 'erp_preferences' | 'backup' | 'subscription_licensing';
 
@@ -78,6 +80,7 @@ export const StoreSettingsPage: React.FC = () => {
   const [newAdminPwd, setNewAdminPwd] = useState('');
   const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
   const [pwdUpdateMsg, setPwdUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [rotatedRecoveryKey, setRotatedRecoveryKey] = useState('');
 
   const handleChangeAdminPassword = async () => {
     const pwd = newAdminPwd.trim();
@@ -98,7 +101,10 @@ export const StoreSettingsPage: React.FC = () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ domain: getTenantDomain(), username: 'admin', newPassword: pwd }),
-    }).catch(() => {});
+    })
+      .then((r) => r.json().catch(() => ({})))
+      .then((d) => { if (d?.recoveryKey) setRotatedRecoveryKey(d.recoveryKey); })
+      .catch(() => {});
     setNewAdminPwd('');
     setConfirmAdminPwd('');
     setPwdUpdateMsg({ ok: true, text: 'Admin password updated! Use your new password next time you sign in.' });
@@ -5394,6 +5400,21 @@ export const StoreSettingsPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Recovery Key card (admin only): hash-only on server, rotate with re-entry */}
+          <RecoveryKeySettingsCard
+            isAdmin={isSuperAdmin}
+            defaultUsername="admin"
+            onRotate={(u, p) => subscriptionService.rotateRecoveryKey(u, p)}
+          />
+          {rotatedRecoveryKey && (
+            <RecoveryKeyGateOverlay
+              recoveryKey={rotatedRecoveryKey}
+              heading="Aap ki Nayi Recovery Key"
+              proceedLabel="Band Karein"
+              onProceed={() => setRotatedRecoveryKey('')}
+            />
+          )}
 
           <button
             type="submit"
