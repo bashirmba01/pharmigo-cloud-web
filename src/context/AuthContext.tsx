@@ -115,7 +115,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (username: string, password: string, branchId?: string) => { success: boolean; error?: string; code?: string; account?: { id: string; username: string; fullName: string } };
   loginWithPin: (username: string, pin: string, branchId?: string) => { success: boolean; error?: string; code?: string };
-  setPasswordWithProof: (accountId: string, proofType: 'key' | 'cloud', proofValue: string, newPassword: string) => Promise<{ success: boolean; message?: string }>;
+  setPasswordWithProof: (accountId: string, proofType: 'key' | 'cloud', proofValue: string, newPassword: string) => Promise<{ success: boolean; message?: string; recoveryKey?: string }>;
   setEmployeePin: (employeeId: string, pin: string) => { success: boolean; message?: string };
   loginAs: (role: UserRole) => void;
   switchAccount: (account: UserSession) => void;
@@ -506,11 +506,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     proofType: 'key' | 'cloud',
     proofValue: string,
     newPassword: string
-  ): Promise<{ success: boolean; message?: string }> => {
+  ): Promise<{ success: boolean; message?: string; recoveryKey?: string }> => {
     const cleanNew = newPassword.trim();
     if (cleanNew.length < 8) {
       return { success: false, message: 'Naya password kam az kam 8 characters ka ho. / New password must be at least 8 characters.' };
     }
+    let rotatedRecoveryKey: string | undefined;
     const accounts = getDynamicAccounts();
     const account = accounts.find(a => a.id === accountId);
     if (!account) return { success: false, message: 'Account nahi mila. / Account not found.' };
@@ -535,6 +536,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!cloudRes.ok) {
           return { success: false, message: cloudRes.message || 'Cloud par password update nahi hua. Dobara koshish karen.' };
         }
+        // Rotated one-time key: caller shows the gated screen pre-login.
+        rotatedRecoveryKey = cloudRes.recoveryKey;
       }
     }
 
@@ -550,7 +553,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       db.saveAgency({ ...ag, passwordHash: hashed, mustChangePassword: false });
     }
     refreshAccounts();
-    return { success: true, message: 'Password set ho gaya. Ab login karen. / Password set. You can log in now.' };
+    return { success: true, message: 'Password set ho gaya. Ab login karen. / Password set. You can log in now.', recoveryKey: rotatedRecoveryKey };
   };
 
   return (
