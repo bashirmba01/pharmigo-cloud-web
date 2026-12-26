@@ -224,6 +224,9 @@ class SubscriptionService {
   }
 
   public async syncSaasDomainStatus(): Promise<{ online: boolean; status?: string; updated?: boolean }> {
+    // Recovery-key gate open: background/interval sync must not unlock
+    // (and unmount the key screen) before the user saves the key.
+    if (this.recoveryGatePending) return { online: true, updated: false };
     if (typeof window === 'undefined' || !navigator.onLine) {
       return { online: false };
     }
@@ -566,7 +569,7 @@ class SubscriptionService {
     }
   }
 
-  public async startCloudWebTrial(): Promise<{ success: boolean; message: string }> {
+  public async startCloudWebTrial(): Promise<{ success: boolean; message: string; recoveryKey?: string }> {
     if (isElectronApp()) {
       return {
         success: false,
@@ -590,8 +593,12 @@ class SubscriptionService {
       if (!res.ok || !data.ok) {
         return { success: false, message: data.message || 'Trial cannot be started for this IP/domain.' };
       }
-      await this.syncSaasDomainStatus();
-      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!' };
+      // Recovery-key gate: with a one-time key in the response, defer
+      // sync/unlock until the gated key screen is confirmed, else this
+      // screen unmounts before the key can be read.
+      if (data.recoveryKey) this.recoveryGatePending = true;
+      else await this.syncSaasDomainStatus();
+      return { success: true, message: data.message || '1-Month (30-Day) Free Trial activated!', recoveryKey: data.recoveryKey || undefined };
     } catch {
       return this.startWebTrial();
     }
@@ -1650,7 +1657,7 @@ class SubscriptionService {
     }
   }
 
-  public async updatePasswordWithRecovery(recoveryToken: string | undefined, newPassword: string): Promise<{ ok: boolean; message?: string }> {
+  public async updatePasswordWithRecovery(recoveryToken: string | undefined, newPassword: string): Promise<{ ok: boolean; message?: string; recoveryKey?: string }> {
     const domain = getTenantDomain();
     try {
       const res = await fetch(`${getApiBaseUrl() || 'https://api.mbasofthub.com'}/api/saas/update-tenant-password`, {
@@ -1663,9 +1670,40 @@ class SubscriptionService {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: !!res.ok && !!data?.ok, message: data?.message };
+      // Backend rotates the recovery key here and returns the new one
+      // once — callers MUST show it on the gated screen before login.
+      return { ok: !!res.ok && !!data?.ok, message: data?.message, recoveryKey: data?.recoveryKey || undefined };
     } catch {
       return { ok: false, message: 'Unable to reach cloud authentication server.' };
+    }
+  }
+
+  /**
+   * Self-service recovery-key rotation (Settings, admin only). Server
+   * stores only the hash, so the existing key can never be re-shown;
+   * username+password re-entry mints a NEW key, old one dies.
+   */
+  private recoveryGatePending = false;
+
+  /** Called by the gated key screen's proceed button before sync/unlock. */
+  public clearRecoveryGate(): void {
+    this.recoveryGatePending = false;
+  }
+
+  public async rotateRecoveryKey(username: string, password: string): Promise<{ success: boolean; message: string; recoveryKey?: string }> {
+    try {
+      const res = await fetch(apiUrl('/api/saas/rotate-recovery-key'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: getTenantDomain(), username: username.trim().toLowerCase(), password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.recoveryKey) {
+        return { success: false, message: data?.message || data?.error || 'Recovery Key nahi ban saki — username/password check karein' };
+      }
+      return { success: true, message: data.message || 'Nayi Recovery Key ban gayi hai', recoveryKey: data.recoveryKey };
+    } catch {
+      return { success: false, message: 'Server se rabta nahi ho saka — dobara koshish karein' };
     }
   }
 }
