@@ -175,3 +175,7 @@ await build({
   logLevel: 'error',
 });
 execFileSync(process.execPath, [oedOut], { stdio: 'inherit' });
+
+// Recovery-key gate regression (2026-12-26): one-time key must be
+// shown checkbox-gated before unlock/login; Settings rotation card.
+execFileSync(process.execPath, ['tests/recovery-key-gate.test.mjs'], { stdio: 'inherit' });

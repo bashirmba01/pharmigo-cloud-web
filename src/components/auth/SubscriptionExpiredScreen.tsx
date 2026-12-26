@@ -7,6 +7,7 @@ import {
 import { subscriptionService, SubscriptionHealth, isElectronApp, isCloudSaasMode } from '../../services/subscriptionService.ts';
 import { getTenantDomain } from '../../utils/apiConfig.ts';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import { RecoveryKeyGateOverlay } from './RecoveryKeyGate.tsx';
 
 interface SubscriptionExpiredScreenProps {
   health: SubscriptionHealth;
@@ -31,6 +32,7 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
   const [activationStatus, setActivationStatus] = useState<{ success?: boolean; message?: string } | null>(null);
   const [isActivating, setIsActivating] = useState(false);
   const [copiedHwid, setCopiedHwid] = useState(false);
+  const [pendingRecoveryKey, setPendingRecoveryKey] = useState('');
 
   // Auto-sync shared license from host PC server & Online Cloud continuously
   React.useEffect(() => {
@@ -43,10 +45,11 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
       });
     };
 
+    if (pendingRecoveryKey) return; // key gate open: never auto-unlock past it
     doSync();
     const interval = setInterval(doSync, 15000);
     return () => clearInterval(interval);
-  }, [onRefresh]);
+  }, [onRefresh, pendingRecoveryKey]);
 
   const hwid = subscriptionService.getStandaloneLicense().machineFingerprint;
   const isSaas = isCloudSaasMode();
@@ -97,6 +100,22 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
     }
     setIsActivating(false);
   };
+
+  if (pendingRecoveryKey) {
+    return (
+      <RecoveryKeyGateOverlay
+        recoveryKey={pendingRecoveryKey}
+        heading="Aap ki Recovery Key"
+        proceedLabel="Portal Mein Jayein"
+        onProceed={async () => {
+          setPendingRecoveryKey('');
+          subscriptionService.clearRecoveryGate();
+          await subscriptionService.syncSaasDomainStatus();
+          onRefresh();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-4 select-none overflow-y-auto">
@@ -210,7 +229,10 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
               onClick={async () => {
                 setActivationStatus(null);
                 const res = await subscriptionService.startCloudWebTrial();
-                if (res.success) {
+                if (res.success && res.recoveryKey) {
+                  setActivationStatus({ success: true, message: res.message });
+                  setPendingRecoveryKey(res.recoveryKey);
+                } else if (res.success) {
                   setActivationStatus({ success: true, message: res.message });
                   setTimeout(() => onRefresh(), 800);
                 } else {
