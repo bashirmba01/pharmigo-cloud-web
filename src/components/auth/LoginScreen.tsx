@@ -12,6 +12,7 @@ import { BrandLogo } from '../common/BrandLogo.tsx';
 import { CLOUD_BACKEND_URL, getTenantDomain } from '../../utils/apiConfig.ts';
 import { subscriptionService } from '../../services/subscriptionService.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
+import { RecoveryKeyGateOverlay } from './RecoveryKeyGate.tsx';
 
 interface PortalTarget {
   id: string; // 'hq' or agency.id
@@ -71,6 +72,7 @@ export const LoginScreen: React.FC = () => {
   const [showRecoveryPwd, setShowRecoveryPwd] = useState(false);
   const [recoveryMsg, setRecoveryMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [pendingRecoveryKey, setPendingRecoveryKey] = useState<{ key: string; proceed: () => void } | null>(null);
   // Round 12: Set Password flow (account has no password hash on this device)
   const [setPwdAccount, setSetPwdAccount] = useState<{ id: string; username: string; fullName: string } | null>(null);
   const [setPwdKey, setSetPwdKey] = useState('');
@@ -102,6 +104,27 @@ export const LoginScreen: React.FC = () => {
     setSetPwdBusy(false);
     if (!res.success) {
       setSetPwdMsg({ ok: false, text: res.message || tr('Could not set password.', 'پاس ورڈ سیٹ نہیں ہوا۔') });
+      return;
+    }
+    if (res.recoveryKey) {
+      // Rotated one-time key: gated screen BEFORE completing login.
+      const acct = setPwdAccount;
+      const pwd = setPwdNew.trim();
+      setPendingRecoveryKey({
+        key: res.recoveryKey,
+        proceed: () => {
+          const loginRes = login(acct.username, pwd, selectedPortalId);
+          if (loginRes.success) {
+            setSetPwdAccount(null);
+            setSetPwdKey(''); setSetPwdNew(''); setSetPwdConfirm('');
+            setError('');
+          } else {
+            setSetPwdMsg({ ok: true, text: tr('Password set. Please log in with your new password.', 'پاس ورڈ سیٹ ہو گیا۔ نئے پاس ورڈ سے لاگ ان کریں۔') });
+            setPassword('');
+            setSetPwdAccount(null);
+          }
+        },
+      });
       return;
     }
     const loginRes = login(setPwdAccount.username, setPwdNew.trim(), selectedPortalId);
@@ -137,6 +160,7 @@ export const LoginScreen: React.FC = () => {
       setRecoveryMsg({ ok: false, text: tr('Password must be at least 4 characters.', 'پاس ورڈ کم از کم 4 حروف کا ہونا ضروری ہے۔') });
       return;
     }
+    let rotatedKey: string | undefined;
     if (recoveryToken) {
       setRecoveryBusy(true);
       const cloudRes = await subscriptionService.updatePasswordWithRecovery(recoveryToken, cleanNew);
@@ -145,17 +169,25 @@ export const LoginScreen: React.FC = () => {
         setRecoveryMsg({ ok: false, text: cloudRes.message || tr('Recovery token expired. Please verify your key again.', 'ریکوری ٹوکن ختم ہو گیا ہے۔ دوبارہ تصدیق کریں۔') });
         return;
       }
+      rotatedKey = cloudRes.recoveryKey;
     }
     const res = resetAdminPassword(cleanNew);
     if (!res.success) {
       setRecoveryMsg({ ok: false, text: res.message || 'Password too short.' });
       return;
     }
-    setUsername(res.username);
-    setPassword(cleanNew);
-    setRecoveryToken(undefined);
-    setShowRecovery(false);
-    setError('');
+    const finishReset = () => {
+      setUsername(res.username);
+      setPassword(cleanNew);
+      setRecoveryToken(undefined);
+      setShowRecovery(false);
+      setError('');
+    };
+    if (rotatedKey) {
+      setPendingRecoveryKey({ key: rotatedKey, proceed: finishReset });
+    } else {
+      finishReset();
+    }
   };
 
   React.useEffect(() => {
@@ -329,6 +361,17 @@ export const LoginScreen: React.FC = () => {
       }
     }, 200);
   };
+
+  if (pendingRecoveryKey) {
+    return (
+      <RecoveryKeyGateOverlay
+        recoveryKey={pendingRecoveryKey.key}
+        heading="Aap ki Nayi Recovery Key"
+        proceedLabel="Login Par Jayein"
+        onProceed={() => { const p = pendingRecoveryKey.proceed; setPendingRecoveryKey(null); p(); }}
+      />
+    );
+  }
 
   return (
     <div className={`min-h-[100dvh] w-full flex items-start sm:items-center justify-center p-3 sm:p-4 lg:p-6 relative overflow-x-hidden ${
