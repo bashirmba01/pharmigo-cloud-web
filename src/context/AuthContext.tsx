@@ -4,6 +4,7 @@ import { verifyPassword, hashPassword, isHashedPassword } from '../utils/passwor
 import { getStoredPassword, isPasswordNotSet } from '../utils/credentials.ts';
 import { subscriptionService } from '../services/subscriptionService.ts';
 import { setSessionToken, getSessionToken, clearSessionToken, apiUrl, getTenantDomain, needsCloudTokenUpgrade } from '../utils/apiConfig.ts';
+import { isSameDomain } from '../utils/keyResolve.ts';
 
 export type UserRole = 'admin' | 'pharmacist' | 'cashier';
 export type PartnerType = 'Lead Partner' | 'Partner' | 'Staff Cashier' | 'Pharmacist' | 'Sales Rep / Booker';
@@ -311,7 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     fetch(apiUrl('/api/saas/verify-tenant-login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ domain: getTenantDomain(), username, password }),
+      body: JSON.stringify({ domain: getTenantDomain(), username, password, productCode: 'PHM' }),
     })
       .then(r => r.json().catch(() => null))
       .then(d => {
@@ -531,8 +532,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!res.verified) {
         return { success: false, message: res.message || 'Key durust nahi hai. / Key could not be verified.' };
       }
+      if (res.domain && !isSameDomain(res.domain, getTenantDomain())) {
+        // Key sahi hai lekin doosri shop ki hai — is shop ka password
+        // is se set nahi hoga; sahi domain batao, confuse mat karo.
+        return {
+          success: false,
+          message: `Ye key ${res.shopName || res.domain} (${res.domain}) ki hai — is shop ki nahi. Apni shop ke domain par ja kar wahan password set karein.`,
+        };
+      }
       if (res.recoveryToken) {
-        const cloudRes = await subscriptionService.updatePasswordWithRecovery(res.recoveryToken, cleanNew);
+        const cloudRes = await subscriptionService.updatePasswordWithRecovery(res.recoveryToken, cleanNew, res.domain);
         if (!cloudRes.ok) {
           return { success: false, message: cloudRes.message || 'Cloud par password update nahi hua. Dobara koshish karen.' };
         }
