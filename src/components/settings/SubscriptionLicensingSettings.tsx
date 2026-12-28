@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { subscriptionService, SubscriptionHealth, DeploymentMode, isCloudSaasMode } from '../../services/subscriptionService.ts';
 import { getTenantDomain } from '../../utils/apiConfig.ts';
+import { classifyKey, isSameDomain, shopFoundConfirmText, type ResolvedShop } from '../../utils/keyResolve.ts';
 import { MobilePortalModal } from '../common/MobilePortalModal.tsx';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 
@@ -20,6 +21,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
   const [inputKey, setInputKey] = useState('');
   const [clientName, setClientName] = useState(health.tenantName || 'Main Pharmacy');
   const [activationMsg, setActivationMsg] = useState<{ success?: boolean; text?: string } | null>(null);
+  const [pendingResolve, setPendingResolve] = useState<ResolvedShop | null>(null);
 
   const [copiedHwid, setCopiedHwid] = useState(false);
 
@@ -41,13 +43,60 @@ export const SubscriptionLicensingSettings: React.FC = () => {
   const handleActivateKey = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputKey.trim()) return;
-    const res = await subscriptionService.activateCloudOrStandaloneKey(inputKey, clientName);
-    setActivationMsg({ success: res.success, text: res.message });
+    // Cloud license key: pehle shop resolve karke confirm dikhao —
+    // doosri shop ki key is shop par chup chaap nahi lagni chahiye,
+    // aur sahi key ko "ghalat" bhi nahi kehna.
+    if (isCloudSaasMode() && classifyKey(inputKey) === 'license' && !pendingResolve) {
+      const shop = await subscriptionService.resolveLicenseKey(inputKey);
+      if (shop.found && shop.domain) {
+        setPendingResolve(shop);
+        setActivationMsg(null);
+        return;
+      }
+      if (!shop.unreachable) {
+        setActivationMsg({ success: false, text: shop.message });
+        return;
+      }
+    }
+    const resolvedDomain = pendingResolve?.domain;
+    setPendingResolve(null);
+    const res = await subscriptionService.activateCloudOrStandaloneKey(inputKey, clientName, resolvedDomain);
+    if (res.success && res.domain && !isSameDomain(res.domain, getTenantDomain())) {
+      setActivationMsg({
+        success: true,
+        text: `${res.message} Note: ye key ${res.shopName || res.domain} (${res.domain}) ki thi, wahi shop activate hui hai — is shop ka license waisa ka waisa hai.`,
+      });
+    } else {
+      setActivationMsg({ success: res.success, text: res.message });
+    }
     if (res.success) {
       setInputKey('');
       refreshAll();
     }
   };
+
+  const resolveConfirmBox = pendingResolve ? (
+    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 space-y-2">
+      <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+        {shopFoundConfirmText(pendingResolve, getTenantDomain())}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+        >
+          Haan, Aage Barhein — Activate Karein
+        </button>
+        <button
+          type="button"
+          onClick={() => setPendingResolve(null)}
+          className="flex-1 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer"
+        >
+          Nahi, Key Dobara Check Karoon Ga
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   const handleCopy = (text: string, type: 'hwid' = 'hwid') => {
     navigator.clipboard.writeText(text);
@@ -285,7 +334,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
                   <input
                     type="text"
                     value={inputKey}
-                    onChange={e => setInputKey(e.target.value)}
+                    onChange={e => { setInputKey(e.target.value); setPendingResolve(null); }}
                     placeholder="MBA-SAAS-PHM-XXXX-XXXX-XXXXXXXX-XXXXXX"
                     className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold tracking-wider focus:outline-none focus:border-emerald-500"
                   />
@@ -298,6 +347,10 @@ export const SubscriptionLicensingSettings: React.FC = () => {
                     <span>Activate Portal Key</span>
                   </button>
                 </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Domain likhne ki zaroorat nahi — license key se aap ki shop khud mil jayegi.
+                </p>
+                {resolveConfirmBox}
                 {activationMsg && (
                   <div className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
                     activationMsg.success
@@ -492,7 +545,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
               <input
                 type="text"
                 value={inputKey}
-                onChange={e => setInputKey(e.target.value)}
+                onChange={e => { setInputKey(e.target.value); setPendingResolve(null); }}
                 placeholder="MBA-PHM-XXXX-XXXX-XXXXXXXX-XXXXXX"
                 className="sm:col-span-2 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold tracking-wider focus:outline-none focus:border-indigo-500"
               />
@@ -512,6 +565,7 @@ export const SubscriptionLicensingSettings: React.FC = () => {
               </button>
             </div>
 
+            {resolveConfirmBox}
             {activationMsg && (
               <div className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
                 activationMsg.success 
