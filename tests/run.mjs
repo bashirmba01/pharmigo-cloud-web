@@ -179,3 +179,16 @@ execFileSync(process.execPath, [oedOut], { stdio: 'inherit' });
 // Recovery-key gate regression (2026-12-26): one-time key must be
 // shown checkbox-gated before unlock/login; Settings rotation card.
 execFileSync(process.execPath, ['tests/recovery-key-gate.test.mjs'], { stdio: 'inherit' });
+
+// Key/domain UX regression (2026-12-28): resolve-key confirm, license
+// key domain optional, recovery key domain lazmi, login needsDomain.
+const krOut = join(mkdtempSync(join(tmpdir(), 'pharmigo-keyresolve-tests-')), 'key-resolve.test.bundle.mjs');
+await build({
+  entryPoints: ['tests/key-resolve.test.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: krOut,
+  logLevel: 'error',
+});
+execFileSync(process.execPath, [krOut], { stdio: 'inherit' });
