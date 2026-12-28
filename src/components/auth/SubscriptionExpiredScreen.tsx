@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { subscriptionService, SubscriptionHealth, isElectronApp, isCloudSaasMode } from '../../services/subscriptionService.ts';
 import { getTenantDomain } from '../../utils/apiConfig.ts';
+import { classifyKey, isSameDomain, shopFoundConfirmText, switchToTenantDomain, type ResolvedShop } from '../../utils/keyResolve.ts';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
 import { RecoveryKeyGateOverlay } from './RecoveryKeyGate.tsx';
 
@@ -33,6 +34,7 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
   const [isActivating, setIsActivating] = useState(false);
   const [copiedHwid, setCopiedHwid] = useState(false);
   const [pendingRecoveryKey, setPendingRecoveryKey] = useState('');
+  const [pendingResolve, setPendingResolve] = useState<ResolvedShop | null>(null);
 
   // Auto-sync shared license from host PC server & Online Cloud continuously
   React.useEffect(() => {
@@ -89,12 +91,43 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
     setIsActivating(true);
     setActivationStatus(null);
 
-    const res = await subscriptionService.activateCloudOrStandaloneKey(activationKey, health.tenantName);
+    // License key: pehle shop resolve karke confirm dikhao. Sahi key
+    // ghalat domain par dalne se "key ghalat hai" nahi aana chahiye —
+    // key apni shop khud bata deti hai, domain likhna lazmi nahi.
+    if (isSaas && classifyKey(activationKey) === 'license' && !pendingResolve) {
+      const shop = await subscriptionService.resolveLicenseKey(activationKey);
+      if (shop.found && shop.domain) {
+        setPendingResolve(shop);
+        setIsActivating(false);
+        return;
+      }
+      if (!shop.unreachable) {
+        setActivationStatus({ success: false, message: shop.message });
+        setIsActivating(false);
+        return;
+      }
+      // Resolve nahi ho saka: seedha activate try karo, server auto-detect karega.
+    }
+    const resolvedDomain = pendingResolve?.domain;
+    const resolvedName = pendingResolve?.shopName;
+    setPendingResolve(null);
+
+    const res = await subscriptionService.activateCloudOrStandaloneKey(activationKey, resolvedName || health.tenantName, resolvedDomain);
     if (res.success) {
       setActivationStatus({ success: true, message: res.message });
-      setTimeout(() => {
-        onRefresh();
-      }, 1000);
+      if (res.domain && !isSameDomain(res.domain, getTenantDomain())) {
+        // Key doosri shop ki thi aur wahi activate hui — sahi shop par le jao.
+        setTimeout(() => {
+          switchToTenantDomain(res.domain as string, {
+            tenantStorageKey: 'mba_pharmigo_tenant',
+            flash: `License activate ho gaya — Shop mil gayi: ${res.shopName || res.domain} (${res.domain}). Yahan login karein.`,
+          });
+        }, 900);
+      } else {
+        setTimeout(() => {
+          onRefresh();
+        }, 1000);
+      }
     } else {
       setActivationStatus({ success: false, message: res.message });
     }
@@ -377,7 +410,7 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
                 id="activation-key-input"
                 type="text"
                 value={activationKey}
-                onChange={e => setActivationKey(e.target.value)}
+                onChange={e => { setActivationKey(e.target.value); setPendingResolve(null); }}
                 placeholder={isSaas ? "MBA-SAAS-PHM-XXXX-XXXX-XXXXXXXX-XXXXXX" : "MBA-PHM-XXXX-XXXX-XXXXXXXX-XXXXXX"}
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-mono text-xs focus:outline-none focus:border-emerald-500 tracking-wider"
               />
@@ -390,6 +423,34 @@ export const SubscriptionExpiredScreen: React.FC<SubscriptionExpiredScreenProps>
               </button>
             </div>
 
+            {isSaas && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Domain likhne ki zaroorat nahi — license key se aap ki shop khud mil jayegi.
+              </p>
+            )}
+            {pendingResolve && (
+              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 space-y-2">
+                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  {shopFoundConfirmText(pendingResolve, getTenantDomain())}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={isActivating}
+                    className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    Haan, Aage Barhein — Activate Karein
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingResolve(null)}
+                    className="flex-1 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer"
+                  >
+                    Nahi, Key Dobara Check Karoon Ga
+                  </button>
+                </div>
+              </div>
+            )}
             {activationStatus && (
               <div className={`p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 ${
                 activationStatus.success 
